@@ -29,13 +29,35 @@ def test_svg_assets_generate_and_validate_from_receipt(tmp_path: Path) -> None:
     assert how_path.name == "how-lora-cartridge-works.svg"
     assert bench_path.name == "benchmark-results.svg"
 
-    validate_svg_file(how_path)
-    validate_svg_file(bench_path)
+    validate_svg_file(how_path, require_schematic=True)
+    validate_svg_file(bench_path, require_benchmark=True)
 
     how_xml = ET.fromstring(how_path.read_text(encoding="utf-8"))
     bench_xml = ET.fromstring(bench_path.read_text(encoding="utf-8"))
-    assert how_xml.attrib.get("viewBox") == "0 0 1200 680"
+    assert how_xml.attrib.get("viewBox") == "0 0 1200 760"
+    assert how_xml.attrib.get("data-diagram") == "architecture-schematic"
     assert bench_xml.attrib.get("viewBox") == "0 0 1200 640"
+    assert bench_xml.attrib.get("data-diagram") == "benchmark-telemetry"
+
+    # Schematic richness assertions (M1)
+    def _local(tag: str) -> str:
+        return tag.split("}", 1)[-1].lower()
+
+    how_elems = list(how_xml.iter())
+    animate_motions = [e for e in how_elems if _local(e.tag) == "animatemotion"]
+    animate_transforms = [e for e in how_elems if _local(e.tag) == "animatetransform"]
+    dock_tags = {e.attrib.get("data-dock") for e in how_elems if e.attrib.get("data-dock")}
+    neural_layers = [e for e in how_elems if e.attrib.get("data-role") == "neural-layer"]
+    shape_count = sum(
+        1
+        for e in how_elems
+        if _local(e.tag) in {"rect", "circle", "path", "polygon", "line", "polyline", "ellipse"}
+    )
+    assert len(animate_motions) >= 3
+    assert len(animate_transforms) >= 2
+    assert {"cartridge", "lora"}.issubset(dock_tags)
+    assert len(neural_layers) >= 4
+    assert shape_count >= 25
 
     how_txt = how_path.read_text(encoding="utf-8")
     bench_txt = bench_path.read_text(encoding="utf-8")
@@ -68,6 +90,9 @@ def test_svg_assets_generate_and_validate_from_receipt(tmp_path: Path) -> None:
         assert required in bench_txt, f"Missing {required!r} in benchmark-results.svg"
     assert "tok/s" not in bench_txt
     assert "tok/s" not in how_txt
+    assert " | " not in bench_txt
+    suite_rows = [e for e in bench_xml.iter() if e.attrib.get("data-role") == "suite-row"]
+    assert len(suite_rows) == 6
 
 
 def test_svg_assets_updates_with_runtime_receipt(tmp_path: Path) -> None:
@@ -92,20 +117,37 @@ def test_svg_assets_updates_with_runtime_receipt(tmp_path: Path) -> None:
         encoding="utf-8",
     )
 
+    out_base = tmp_path / "base_svgs"
+    base = generate_all_svgs(
+        receipt_path=MAIN_RECEIPT,
+        output_dir=out_base,
+    )
+    base_bench_xml = ET.fromstring(base["benchmark_results"].read_text(encoding="utf-8"))
+    base_ink_bar = next(
+        e for e in base_bench_xml.iter() if e.attrib.get("data-bar") == "inkling-overall-after"
+    )
+
     out_dir = tmp_path / "svgs"
     out = generate_all_svgs(
         receipt_path=MAIN_RECEIPT,
         output_dir=out_dir,
         runtime_receipt_path=local_receipt,
     )
-    validate_svg_file(out["how_it_works"])
-    validate_svg_file(out["benchmark_results"])
+    validate_svg_file(out["how_it_works"], require_schematic=True)
+    validate_svg_file(out["benchmark_results"], require_benchmark=True)
 
     bench_txt = out["benchmark_results"].read_text(encoding="utf-8")
     assert "93.8%" in bench_txt
     assert "15/16" in bench_txt
     assert "94.2%" in bench_txt
     assert "tok/s" not in bench_txt
+    assert " | " not in bench_txt
+
+    override_bench_xml = ET.fromstring(bench_txt)
+    override_ink_bar = next(
+        e for e in override_bench_xml.iter() if e.attrib.get("data-bar") == "inkling-overall-after"
+    )
+    assert float(override_ink_bar.attrib["width"]) > float(base_ink_bar.attrib["width"])
 
 
 @pytest.mark.parametrize(
@@ -170,8 +212,75 @@ def test_committed_svgs_are_valid_and_match_receipt() -> None:
     bench_path = REPO_ROOT / "assets" / "benchmark-results.svg"
     assert how_path.is_file()
     assert bench_path.is_file()
-    validate_svg_file(how_path)
-    validate_svg_file(bench_path)
+    validate_svg_file(how_path, require_schematic=True)
+    validate_svg_file(bench_path, require_benchmark=True)
+
+
+def test_svg_validator_tspan_nested_groups_and_spaced_lines(tmp_path: Path) -> None:
+    from cartridge_forge.svg_assets import SVGValidationError, validate_svg_file
+
+    spaced_svg = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 240">'
+        "<style>@keyframes p{from{opacity:0}to{opacity:1}}</style>"
+        '<g transform="translate(20, 20)">'
+        '<text x="10" y="20" font-size="14">Line One'
+        '<tspan x="10" dy="22">Line Two</tspan>'
+        '<tspan x="10" dy="22">Line Three</tspan>'
+        "</text></g></svg>"
+    )
+    spaced_path = tmp_path / "spaced_tspan.svg"
+    spaced_path.write_text(spaced_svg, encoding="utf-8")
+    res = validate_svg_file(spaced_path)
+    assert res["text_elements"] >= 3
+
+    overlap_inline_tspan = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 200">'
+        "<style>@keyframes p{from{opacity:0}to{opacity:1}}</style>"
+        '<text x="20" y="50" font-size="16">First Span<tspan dx="-50" dy="0">Overlap Span</tspan></text>'
+        "</svg>"
+    )
+    p1 = tmp_path / "overlap_inline.svg"
+    p1.write_text(overlap_inline_tspan, encoding="utf-8")
+    with pytest.raises(SVGValidationError):
+        validate_svg_file(p1)
+
+    overlap_tight_dy = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 200">'
+        "<style>@keyframes p{from{opacity:0}to{opacity:1}}</style>"
+        '<g transform="translate(30, 40)">'
+        '<text x="10" y="20" font-size="16">Upper Line<tspan x="10" dy="4">Colliding Line</tspan></text>'
+        "</g></svg>"
+    )
+    p2 = tmp_path / "overlap_dy.svg"
+    p2.write_text(overlap_tight_dy, encoding="utf-8")
+    with pytest.raises(SVGValidationError):
+        validate_svg_file(p2)
+
+
+def test_svg_validator_rejects_stub_schematic_and_pipe_benchmark(tmp_path: Path) -> None:
+    from cartridge_forge.svg_assets import SVGValidationError, validate_svg_file
+
+    stub_svg = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 760">'
+        "<style>@keyframes p{from{opacity:0}to{opacity:1}}</style>"
+        '<rect x="10" y="10" width="100" height="40"/>'
+        '<text x="20" y="35" font-size="14">Stub diagram</text></svg>'
+    )
+    stub_path = tmp_path / "stub_schematic.svg"
+    stub_path.write_text(stub_svg, encoding="utf-8")
+    with pytest.raises(SVGValidationError):
+        validate_svg_file(stub_path, require_schematic=True)
+
+    pipe_bench_svg = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 640" data-diagram="benchmark-telemetry">'
+        "<style>@keyframes p{from{opacity:0}to{opacity:1}}</style>"
+        '<text x="40" y="60" font-size="12">BFCL_v3 | Qwen: 5/6 -&gt; 6/6 | Ink: 3/6 -&gt; 5/6</text>'
+        "</svg>"
+    )
+    pipe_path = tmp_path / "pipe_bench.svg"
+    pipe_path.write_text(pipe_bench_svg, encoding="utf-8")
+    with pytest.raises(SVGValidationError):
+        validate_svg_file(pipe_path, require_benchmark=True)
 
 
 def test_license_is_apache_2_0() -> None:

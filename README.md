@@ -19,7 +19,7 @@ Fine-tuning one giant monolithic LoRA causes catastrophic forgetting and still b
 2. **Memory Cartridges (260 `.kvtc` Packs):** Domain knowledge is pre-distilled into KV-cache tensors, PCA-compressed **`33.82x`** (`0.9993` cosine similarity), and injected at `messages[first_user_idx]` for **`100% APC` (Automatic Prefix Caching)**.
 
 <p align="center">
-  <img src="./assets/how-lora-cartridge-works.svg" alt="How LoRA-Cartridge Works: Zero-Copy Skill Routing + 33.82x KVTC Memory" width="100%"/>
+  <img src="./assets/how-lora-cartridge-works.svg" alt="How LoRA-Cartridge Works: Animated Spatial Blueprint of Snap-In KVTC Memory Cartridges and Plug-In Skill LoRA Chips" width="100%"/>
 </p>
 
 ---
@@ -29,7 +29,7 @@ Fine-tuning one giant monolithic LoRA causes catastrophic forgetting and still b
 Evaluated end-to-end against real `llama-server` + `SwarmGateway` HTTP endpoints across a 16-case standardized suite (`BFCL_v3`, `MultiTurn_Agent`, `IFEval`, `HumanEvalFix`, `Diff_SearchReplace`, `LongContext_SWA_MRCR`):
 
 <p align="center">
-  <img src="./assets/benchmark-results.svg" alt="LoRA-Cartridge Verified A/B Benchmark Results" width="100%"/>
+  <img src="./assets/benchmark-results.svg" alt="LoRA-Cartridge Verified A/B Benchmark Results with Per-Suite Dual-Model Progress Bars" width="100%"/>
 </p>
 
 | Model Checkpoint | Before (Base GGUF) | After (LoRA-Cartridge) | Lift | Key Breakthrough |

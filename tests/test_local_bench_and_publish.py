@@ -610,8 +610,18 @@ def test_publish_release_bundle_builder_enforces_nc_split_and_path_sanitization(
         "loras_qwen35_124.tar.gz",
         "loras_inkling2_124.tar.gz",
     ]
-    for fname in expected_archives + ["swarm_index.json", "inkling_cured.jinja", "README.md"]:
+    for fname in expected_archives + [
+        "swarm_index.json",
+        "inkling_cured.jinja",
+        "README.md",
+        "how-lora-cartridge-works.svg",
+        "benchmark-results.svg",
+    ]:
         assert (stage_dir / fname).is_file(), f"Missing staged file {fname}"
+
+    for svg_name in ("how-lora-cartridge-works.svg", "benchmark-results.svg"):
+        assert svg_name in res["staged_files"], f"Missing {svg_name} in staged_files"
+        assert (stage_dir / svg_name).read_bytes() == (REPO_ROOT / "assets" / svg_name).read_bytes()
 
     # Verify README.md matches hf_dataset_card/README.md
     assert (stage_dir / "README.md").read_text(encoding="utf-8") == (

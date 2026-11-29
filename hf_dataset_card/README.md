@@ -43,7 +43,7 @@ On standardized 16-case A/B evaluation (`BFCL_v3`, `MultiTurn_Agent`, `IFEval`, 
 ## Visual Architecture & Benchmark Results (Animated SVGs)
 
 ### 1. How KVTC Cartridges & Zero-Copy Orthogonal LoRAs Connect Automatically
-![How LoRA-Cartridge Works — Animated Architecture](./how-lora-cartridge-works.svg)
+![How LoRA-Cartridge Works — Animated Spatial Architecture Blueprint](./how-lora-cartridge-works.svg)
 
 <details>
 <summary><b>Interactive Step-by-Step Walkthrough: What happens on every query? (Click to expand)</b></summary>
@@ -55,7 +55,7 @@ On standardized 16-case A/B evaluation (`BFCL_v3`, `MultiTurn_Agent`, `IFEval`, 
 </details>
 
 ### 2. Standardized 16-Case Quality & Capability Benchmark Comparison
-![Standardized Benchmark Results — Qwen3.8-27B & Inkling-2-Mini](./benchmark-results.svg)
+![Standardized Benchmark Results — Qwen3.8-27B & Inkling-2-Mini Per-Suite Dual-Bar Lift](./benchmark-results.svg)
 
 <details>
 <summary><b>Per-Suite Breakdown (`BFCL_v3`, `MultiTurn_Agent`, `IFEval`, `HumanEvalFix`, `Diff_SearchReplace`, `LongContext_SWA_MRCR`)</b></summary>

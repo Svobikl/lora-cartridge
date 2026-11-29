@@ -479,6 +479,13 @@ def run_publish_release(
     card_src = REPO_ROOT / "hf_dataset_card" / "README.md"
     if not card_src.is_file():
         raise FileNotFoundError(f"HF dataset card missing at {card_src.as_posix()}")
+    svg_sources = [
+        ("how-lora-cartridge-works.svg", REPO_ROOT / "assets" / "how-lora-cartridge-works.svg"),
+        ("benchmark-results.svg", REPO_ROOT / "assets" / "benchmark-results.svg"),
+    ]
+    for svg_name, svg_src in svg_sources:
+        if not svg_src.is_file():
+            raise FileNotFoundError(f"Release SVG asset missing at {svg_src.as_posix()}")
 
     counts = {
         "commercial_cartridges": len(commercial_carts),
@@ -519,7 +526,13 @@ def run_publish_release(
                     "loras_qwen35_124.tar.gz",
                     "loras_inkling2_124.tar.gz",
                 ],
-                "planned_files": ["swarm_index.json", "inkling_cured.jinja", "README.md"],
+                "planned_files": [
+                    "swarm_index.json",
+                    "inkling_cured.jinja",
+                    "README.md",
+                    "how-lora-cartridge-works.svg",
+                    "benchmark-results.svg",
+                ],
             },
             REPO_ROOT,
         )
@@ -557,11 +570,17 @@ def run_publish_release(
     staged_readme_path = st_dir / "README.md"
     shutil.copy2(card_src, staged_readme_path)
 
-    for extra_name, extra_path in (
+    extra_paths: list[tuple[str, Path]] = [
         ("swarm_index.json", staged_idx_path),
         ("inkling_cured.jinja", staged_jinja_path),
         ("README.md", staged_readme_path),
-    ):
+    ]
+    for svg_name, svg_src in svg_sources:
+        staged_svg_path = st_dir / svg_name
+        shutil.copy2(svg_src, staged_svg_path)
+        extra_paths.append((svg_name, staged_svg_path))
+
+    for extra_name, extra_path in extra_paths:
         staged_files[extra_name] = {
             "bytes": extra_path.stat().st_size,
             "sha256": _sha256_file(extra_path),

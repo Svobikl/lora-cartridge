@@ -51,8 +51,16 @@
       "sha256": "ddea25755f896a3fe084f9bc7e3fd4a38406419049d0030d77746099c7386443"
     },
     "README.md": {
-      "bytes": 10315,
-      "sha256": "e99f6b4dd92ae87c237ea914c16e9042acd4bfcb908c0b0cc5bb546d0609fc0b"
+      "bytes": 15081,
+      "sha256": "3a2a4973d27a02835df280705fca015787a298526e63601e4b98b7b0677be246"
+    },
+    "how-lora-cartridge-works.svg": {
+      "bytes": 12306,
+      "sha256": "f793e5647c18ceda02b6015eba5f943b77aa093902cd92ebab2b1cf5cc646cbf"
+    },
+    "benchmark-results.svg": {
+      "bytes": 9201,
+      "sha256": "53d86348a29d98a4af7cd257b2b4d5854e8c4feee205813bd675c1aaa8e77f56"
     }
   },
   "published": {
@@ -60,6 +68,8 @@
     "hf_commit": "518800609d8db3bf4d87549137bc36d3e2ec3eb3",
     "hf_live_files": [
       "README.md",
+      "how-lora-cartridge-works.svg",
+      "benchmark-results.svg",
       "swarm_index.json",
       "inkling_cured.jinja",
       "cartridges_commercial_245.tar.gz",

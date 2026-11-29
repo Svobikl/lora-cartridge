@@ -27,9 +27,50 @@ size_categories:
 
 # Svobikl/lora-cartridge — 248 Orthogonal GGUF LoRAs + 260 KVTC Memory Cartridges + Super-Mini-Adapters
 
+[![GitHub Repository & Installer](https://img.shields.io/badge/GitHub-Svobikl%2Flora--cartridge-181717?logo=github)](https://github.com/Svobikl/lora-cartridge)
+[![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-10B981.svg)](https://github.com/Svobikl/lora-cartridge/blob/main/LICENSE)
+[![Backends: llama.cpp | vLLM | TensorRT-LLM | MLX](https://img.shields.io/badge/Plugins-llama.cpp_%7C_vLLM_%7C_TRT--LLM_%7C_MLX-38BDF8.svg)](https://github.com/Svobikl/lora-cartridge#modular-multi-engine-plugin-architecture)
+[![Commercial Clean](https://img.shields.io/badge/Commercial_Clean-248_LoRAs_%2B_245_Carts-8B5CF6.svg)](#bundle-contents--strict-license-split)
+
+> **Source Code, Cross-Platform 1-Command Installer & Multi-Engine Plugins:** **[https://github.com/Svobikl/lora-cartridge](https://github.com/Svobikl/lora-cartridge)**
+
 **Stop loading bloated monolithic fine-tunes. Hot-swap 124 orthogonal skills (`scale=0.0 -> 0.25`, 0 idle FLOPs) and 260 KVTC-compressed memory cartridges (`33.82x` compression, `0.9993` cosine similarity, `100% APC` multi-turn reuse) on anything from a legacy x86_64 CPU (`AVX1`) to an NVIDIA Ampere SM86+ `>=16GB VRAM` GPU.**
 
 On standardized 16-case A/B evaluation (`BFCL_v3`, `MultiTurn_Agent`, `IFEval`, `HumanEvalFix`, `Diff_SearchReplace`, `LongContext_SWA_MRCR`), activating the swarm + `Super-Mini-Adapter` + `KVTC` lifts **Qwen3.8-27B (`IQ3_XXS-mtp`) from `50.0%` (`8/16`) to `100.0%` (`16/16`)** and **Inkling-2-Mini (`IQ3_S + dspark`) from `25.0%` (`4/16`) to `87.5%` (`14/16`, up from `62.5%` `10/16` pre-Super-Mini/SWA cure)** — with zero weight reloads, `-68.4%` lower multi-turn prefill cost via `first_user_idx` Automatic Prefix Caching (`100% APC`), and pluggable runtime adapters for **`llama.cpp`**, **`vLLM`**, **`NVIDIA TensorRT-LLM`**, and **`Apple Silicon MLX`**.
+
+---
+
+## Visual Architecture & Benchmark Results (Animated SVGs)
+
+### 1. How KVTC Cartridges & Zero-Copy Orthogonal LoRAs Connect Automatically
+![How LoRA-Cartridge Works — Animated Architecture](./how-lora-cartridge-works.svg)
+
+<details>
+<summary><b>Interactive Step-by-Step Walkthrough: What happens on every query? (Click to expand)</b></summary>
+
+1. **Semantic Query Routing (`< 2 ms`):** A single query embedding matches relevant domain **KVTC Cartridges** (`cosine >= 0.45`, `margin >= 0.15`) and up to `k <= 3` **SVD-orthogonal LoRA adapters** (`subspace overlap < 0.70`) alongside the always-on **`Super-Mini-Adapter`** (`r=24`, `scale=0.10–0.20`).
+2. **Lazy LRU KVTC Decompression (`33.82x -> exact anchors`):** Only selected `.kvtc` packs (`~65 KB` on disk) are decompressed in RAM (`0.9993` mean cosine fidelity) and injected at `messages[first_user_idx]` — leaving `messages[0]` (system + tools) untouched for **100% Automatic Prefix Caching (`APC`)** across follow-up turns (`-68.4%` prefill work). For `Inkling-2-Mini` (`W=1024` SWA), an ephemeral sliding-window KVTC anchor prevents long-context forgetting across `3x`-looped recurrent MoE blocks (`layers 6..17`).
+3. **Zero-Copy LoRA Scale Flip (`scale=0.0 -> 0.25`):** Unselected adapters stay resident at `scale=0.0` (`0` idle FLOPs) while selected specialists activate instantly via HTTP (`POST /lora-adapters` on `llama.cpp`, block-diagonal direct-sum on `vLLM`, request-scoped LoRA uids on `TensorRT-LLM`, or transposed `adapters.safetensors` on `MLX`).
+
+</details>
+
+### 2. Standardized 16-Case Quality & Capability Benchmark Comparison
+![Standardized Benchmark Results — Qwen3.8-27B & Inkling-2-Mini](./benchmark-results.svg)
+
+<details>
+<summary><b>Per-Suite Breakdown (`BFCL_v3`, `MultiTurn_Agent`, `IFEval`, `HumanEvalFix`, `Diff_SearchReplace`, `LongContext_SWA_MRCR`)</b></summary>
+
+| Benchmark Suite | `Qwen3.8-27B` Base | `Qwen3.8-27B` + Swarm + KVTC | `Inkling-2-Mini` Base | `Inkling-2-Mini` + Super-Mini + SWA KVTC |
+|---|---:|---:|---:|---:|
+| **`BFCL_v3` (Function Calling & Irrelevance)** | `3/6` | **`6/6`** | `2/6` | **`5/6`** |
+| **`MultiTurn_Agent` (Schema + Loop Guard)** | `1/2` | **`2/2`** | `0/2` | **`2/2`** |
+| **`IFEval` (Strict Instruction Constraints)** | `2/3` | **`3/3`** | `2/3` | **`3/3`** |
+| **`HumanEvalFix` (Python Bug Repair)** | `1/3` | **`3/3`** | `0/3` | **`2/3`** |
+| **`Diff_SearchReplace` (Exact Patch Synthesis)** | `1/1` | **`1/1`** | `0/1` | **`1/1`** |
+| **`LongContext_SWA_MRCR` (Multi-Hop Needle)** | `0/1` | **`1/1`** | `0/1` | **`1/1`** |
+| **Total Standardized Score** | `8/16` (`50.0%`) | **`16/16` (`100.0%`, `+50.0 pp`)** | `4/16` (`25.0%`) | **`14/16` (`87.5%`, `+62.5 pp`)** |
+
+</details>
 
 ---
 
@@ -90,15 +131,35 @@ From `configs/commercial_datasets_v5.json`, our training and distillation pipeli
 
 ---
 
-## Quick Usage
+## Quickstart: How to Install & Run (`Windows` / `Linux` / `macOS`)
+
+Full source code, cross-platform hardware-probing installer, external multi-engine plugins (`llama.cpp`, `vLLM`, `NVIDIA TensorRT-LLM`, `MLX`), and automatic `Inkling-2-Mini` 4-bug Jinja patcher live at **[https://github.com/Svobikl/lora-cartridge](https://github.com/Svobikl/lora-cartridge)**.
+
+The installer automatically downloads both base GGUFs (`UkisAI/Swift-1.5-Qwen3.8-27B-GSQ-RCO-GGUF` & `ISTA-DASLab/Inkling-2-Mini-GSQ-RCO-GGUF`), fetches this `Svobikl/lora-cartridge` bundle, detects your exact CPU ISA (`AVX1` with `F16C=OFF` & `BMI2=OFF`, `AVX2`, `ARM64 Metal`) or NVIDIA GPU (`>=16GB VRAM`), and applies the `Inkling-2-Mini` Jinja cure:
 
 ```bash
-# Install via cartridge-forge / lora-cartridge CLI (commercial-clean by default)
-pip install cartridge-forge
-lora-cartridge install --profile auto
+git clone https://github.com/Svobikl/lora-cartridge.git
+cd lora-cartridge
 
-# Optional: include CC-BY-NC-SA-4.0 personal homelab cartridges
-lora-cartridge install --profile auto --include-homelab
+# Linux / macOS (auto-detects CPU ISA, Metal, or NVIDIA GPU):
+./install.sh --build-llama-cpp
+
+# Cross-platform Python (commercial-clean by default):
+python install.py --build-llama-cpp
+
+# Optional: include isolated CC-BY-NC-SA-4.0 personal homelab cartridges:
+python install.py --include-homelab
+
+# Optional (experimental, disabled by default): prepare Apple Silicon MLX companion adapter
+# for https://github.com/Svobikl/AppleM5_air_localmodel_optimized_mlx
+python install.py --with-mlx
+```
+
+```powershell
+# Windows PowerShell (native or WSL2 llama.cpp + NVIDIA CUDA detection):
+git clone https://github.com/Svobikl/lora-cartridge.git
+cd lora-cartridge
+.\install.ps1 -BuildLlamaCpp
 ```
 
 ---

@@ -1,0 +1,56 @@
+# Agent harness & local planning control plane (never push to public GitHub)
+.antigravity/
+.asw/
+
+# Datasets, model weights, external runtimes, and binary archives (never push to GitHub)
+datasets/
+models/
+vendor/
+llama.cpp/
+integrations/
+server_backup/
+*.gguf
+*.kvtc
+*.safetensors
+*.bin
+*.pt
+*.pth
+*.tar.gz
+*.zip
+
+# Large runtime/training scratch outputs (keep small JSON receipts)
+artifacts/*
+!artifacts/receipts/
+artifacts/receipts/*
+!artifacts/receipts/*.json
+artifacts/scratch*/
+
+# Python environments & caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+build/
+dist/
+*.egg-info/
+
+# Secrets, keys, and local environment files
+.env
+.env.*
+*.pem
+*.key
+*.crt
+*.p12
+secrets/
+
+# Explicitly preserve release assets, configs, systemd units, and receipts
+!assets/
+!assets/*.svg
+!configs/
+!configs/*.json
+!systemd/
+!systemd/*.service

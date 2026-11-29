@@ -1,0 +1,73 @@
+{
+  "commercial_license_allowlist": [
+    "apache-2.0",
+    "mit",
+    "cc-by-4.0",
+    "cc-by-sa-4.0",
+    "cc-by-sa-3.0",
+    "odc-by",
+    "cc0-1.0",
+    "cz-public-domain-s3-121-2000"
+  ],
+  "lora_adapters": {
+    "policy-strict": [
+      {"id": "HuggingFaceTB/smoltalk2", "subset": "smol-constraints", "license": "apache-2.0", "commercial_ok": true},
+      {"id": "HuggingFaceTB/smoltalk", "subset": "smol-constraints,smol-rewrite", "license": "apache-2.0", "commercial_ok": true},
+      {"id": "allenai/tulu-3-sft-personas-instruction-following", "subset": "default", "license": "odc-by", "commercial_ok": true},
+      {"id": "nvidia/Llama-Nemotron-Post-Training-Dataset", "subset": "instruction_following", "license": "cc-by-4.0", "commercial_ok": true}
+    ],
+    "policy-agent": [
+      {"id": "Team-ACE/ToolACE", "subset": "default", "license": "apache-2.0", "commercial_ok": true},
+      {"id": "Salesforce/xlam-function-calling-60k", "subset": "default", "license": "cc-by-4.0", "commercial_ok": true},
+      {"id": "nvidia/When2Call", "subset": "sft", "license": "cc-by-4.0", "commercial_ok": true, "role": "tool_abstention_and_missing_param_clarification"},
+      {"id": "NousResearch/Hermes-3-Dataset", "subset": "function_calling", "license": "apache-2.0", "commercial_ok": true},
+      {"id": "NousResearch/hermes-function-calling-v1", "subset": "default", "license": "apache-2.0", "commercial_ok": true},
+      {"id": "glaiveai/glaive-function-calling-v2", "subset": "default", "license": "apache-2.0", "commercial_ok": true},
+      {"id": "SWE-bench/SWE-smith", "subset": "verified_trajectories", "license": "mit", "commercial_ok": true},
+      {"id": "OpenCoder-LLM/opc-sft-stage2", "subset": "default", "license": "mit", "commercial_ok": true}
+    ],
+    "policy-grounded": [
+      {"id": "THUDM/LongCite-45k", "subset": "default", "license": "apache-2.0", "commercial_ok": true, "role": "sentence_level_span_citations"},
+      {"id": "hotpotqa/hotpot_qa", "subset": "distractor", "license": "cc-by-sa-4.0", "commercial_ok": true},
+      {"id": "google-research-datasets/natural_questions", "subset": "default", "license": "cc-by-sa-3.0", "commercial_ok": true},
+      {"id": "ibm-research/duorc", "subset": "ParaphraseRC", "license": "mit", "commercial_ok": true},
+      {"id": "CohereLabs/aya_collection", "subset": "ces,eng", "license": "apache-2.0", "commercial_ok": true},
+      {"id": "CohereLabs/aya_dataset", "subset": "ces,eng", "license": "apache-2.0", "commercial_ok": true},
+      {"id": "multi_eurlex", "subset": "cs,en", "license": "cc-by-4.0", "commercial_ok": true},
+      {"id": "hynky/czech_news_dataset_v2", "subset": "default", "license": "odc-by", "commercial_ok": true}
+    ],
+    "replay_15pct_mix": [
+      {"id": "HuggingFaceTB/smoltalk2", "weight": 0.10, "license": "apache-2.0", "commercial_ok": true},
+      {"id": "nvidia/OpenMathInstruct-2", "weight": 0.05, "license": "cc-by-4.0", "commercial_ok": true}
+    ]
+  },
+  "atlaskv_knowledge_bases": {
+    "atlas-align-kv": [
+      {"source": "HKUST-KnowComp/AtlasKV", "artifact": "ATLAS-Wiki-QKV, ATLAS-CC-QKV", "license": "mit", "commercial_ok": true},
+      {"source": "wikimedia/wikipedia", "artifact": "20260301.cs, 20260301.en", "license": "cc-by-sa-3.0", "commercial_ok": true},
+      {"source": "Wikidata Truthy Dump", "artifact": "latest-truthy.nt.bz2", "license": "cc0-1.0", "commercial_ok": true}
+    ],
+    "cz-eu-law-kv": [
+      {"source": "Open Data e-Sbirka (MV CR)", "artifact": "Sbirka zakonu a mezinarodnich smluv (458/2000, 283/2021, 264/2025, 89/2012 Sb.)", "license": "cz-public-domain-s3-121-2000", "commercial_ok": true},
+      {"source": "NALUS Ustavni soud & rozhodnuti.justice.cz", "artifact": "Official Czech Court Rulings Open API", "license": "cz-public-domain-s3-121-2000", "commercial_ok": true},
+      {"source": "multi_eurlex", "artifact": "Czech (cs) EU Directives & Regulations (NIS2, AI Act, GDPR, RED III)", "license": "cc-by-4.0", "commercial_ok": true},
+      {"source": "ERU & PPDS Priloha c. 4", "artifact": "CEZ Distribuce / EG.D / PREdistribuce grid connection specs", "license": "cz-public-domain-s3-121-2000", "commercial_ok": true}
+    ],
+    "fve-modbus-kv": [
+      {"source": "github:sunspec/models", "artifact": "JSON/SMDXML Models 1, 101-103, 120-124, 160, 701-715 (IEEE 1547), 802 (BESS)", "license": "apache-2.0", "commercial_ok": true},
+      {"source": "github:nielsbasjes/modbus-schema", "artifact": "Structured YAML Modbus device schemas", "license": "apache-2.0", "commercial_ok": true},
+      {"source": "Vendor Public Modbus-TCP Specs", "artifact": "Victron VenusOS CCGX, Fronius Gen24/Symo, Sungrow, GoodWe, Huawei Solar", "license": "vendor-public-spec", "commercial_ok": true}
+    ],
+    "vms-onvif-kv": [
+      {"source": "github:onvif/specs", "artifact": "WSDL/XSD Profile S, G, T, M (devicemgmt, media2, events, ptz, analytics)", "license": "onvif-spec", "commercial_ok": true},
+      {"source": "github:bluenviron/mediamtx & blakeblackshear/frigate", "artifact": "RTSP/WebRTC/NVR pipeline schemas", "license": "mit", "commercial_ok": true},
+      {"source": "IETF RFC 7826 & Public Camera OpenAPI", "artifact": "RTSP 2.0, Axis VAPIX, Milestone MIP, Hikvision ISAPI public schemas", "license": "public-spec", "commercial_ok": true}
+    ]
+  },
+  "quarantined_eval_only_non_commercial": [
+    {"id": "udold/czech-legal-sft-dataset", "license": "cc-by-nc-4.0", "commercial_ok": false, "allowed_use": "offline_eval_only"},
+    {"id": "overthelex/cz-court-decisions", "license": "cc-by-nc-sa-4.0", "commercial_ok": false, "allowed_use": "offline_eval_only"},
+    {"id": "PatronusAI/HaluBench", "license": "cc-by-nc-2.0", "commercial_ok": false, "allowed_use": "offline_eval_only"},
+    {"id": "ServiceNow-AI/R1-Distill-SFT", "license": "cc-by-nc-sa-4.0", "commercial_ok": false, "allowed_use": "offline_eval_only"}
+  ]
+}

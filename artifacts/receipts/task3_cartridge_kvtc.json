@@ -1,0 +1,85 @@
+{
+  "task_id": "Task 3 (Wave 2 \u2014 Parallel Lane B)",
+  "title": "Cartridges++ Spec & KVTC Transform Codec (M2)",
+  "status": "PASSED",
+  "files": [
+    "src/cartridge_forge/cartridge_spec.py",
+    "src/cartridge_forge/kvtc_codec.py",
+    "tests/test_cartridge_and_kvtc.py"
+  ],
+  "file_sha256": {
+    "src/cartridge_forge/cartridge_spec.py": "94ea74f83e00e8419176db6abecbe039c915f0a385eb7e654463687257e48fd0",
+    "src/cartridge_forge/kvtc_codec.py": "aa59a81e892740d3e15f1a755ae64c781411b1a8ac2ca8c80162c09e073368fd",
+    "tests/test_cartridge_and_kvtc.py": "8378019d7e62aa207e7c142e62f674fc257d323f73ec4b227db27fd2070eabf2"
+  },
+  "cartridges_plus_plus_qa": {
+    "packs_validated": [
+      "sunspec_40071",
+      "ha_light_turn_on"
+    ],
+    "entity_span_weights": [
+      1.0,
+      3.0,
+      1.0,
+      3.0,
+      3.0,
+      3.0,
+      3.0,
+      3.0,
+      1.0
+    ],
+    "composed_sorted_ids": [
+      "ha_light_turn_on",
+      "sunspec_40071"
+    ],
+    "composed_shape": [
+      16,
+      64
+    ],
+    "composed_sha256": "e7d305d93c200bb8b1a1058d443ad8a406dec3e98aa186bb400987bf802d3feb",
+    "safetensors_bf16_max_abs_err": 0.0077631473541259766
+  },
+  "kvtc_qa_benchmarks": {
+    "4x256": {
+      "shape": [
+        4,
+        256
+      ],
+      "raw_bytes": 4096,
+      "compressed_bytes": 154,
+      "compression_ratio": 26.5974025974026,
+      "cosine_similarity": 0.9994864620956391,
+      "mse": 0.00028971383840596584,
+      "bit_counts": {
+        "8": 16,
+        "4": 18,
+        "2": 28,
+        "0": 2
+      },
+      "avx1_safe": true
+    },
+    "8x128": {
+      "shape": [
+        8,
+        128
+      ],
+      "raw_bytes": 4096,
+      "compressed_bytes": 154,
+      "compression_ratio": 26.5974025974026,
+      "cosine_similarity": 0.9996925913882493,
+      "mse": 0.00031312490364804774,
+      "bit_counts": {
+        "8": 13,
+        "4": 3,
+        "2": 6,
+        "0": 42
+      },
+      "avx1_safe": true
+    }
+  },
+  "verification": {
+    "layer1": "python -m py_compile src/cartridge_forge/cartridge_spec.py src/cartridge_forge/kvtc_codec.py tests/test_cartridge_and_kvtc.py (exit 0)",
+    "layer2": "rtk pytest tests/test_cartridge_and_kvtc.py -v (25 passed)",
+    "layer3": "Real-surface Cartridges++ BF16 safetensors + KVTC [4,256] & [8,128] roundtrip PASSED"
+  }
+}

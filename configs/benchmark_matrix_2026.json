@@ -1,0 +1,157 @@
+{
+  "schema_version": "5.0.0",
+  "gate_suite": "2026_benchmark_and_commercial_license_matrix",
+  "pass_pow_k": {
+    "formula": "C(c, k) / C(n, k)",
+    "k_values": [1, 4, 8],
+    "reference_check": {
+      "n": 8,
+      "c": 4,
+      "k": 4,
+      "expected_numerator": 1,
+      "expected_denominator": 70,
+      "expected_value": 0.014285714285714285
+    }
+  },
+  "ece_calibration": {
+    "num_bins": 10,
+    "binning": "uniform_0_to_1",
+    "max_ece": 0.05
+  },
+  "terminal_panic_loop": {
+    "min_repeat_streak": 3,
+    "detect_consecutive_identical_commands": true,
+    "detect_cjk_cyrillic_bleed": true,
+    "rewrite_degenerate_free_chat_sampling": {
+      "from_temperature": 0.0,
+      "from_repetition_penalty": 1.0,
+      "to_temperature": 0.6,
+      "to_top_p": 0.95,
+      "to_presence_penalty": 0.4
+    }
+  },
+  "eval_only_quarantine": {
+    "forbid_in_lora_training": true,
+    "forbid_in_commercial_cartridge_export": true,
+    "sha256_leakage_scan_required": true,
+    "quarantined_datasets": [
+      {
+        "id": "TIGER-Lab/MMLU-Pro",
+        "alias": "MMLU-Pro",
+        "role": "eval_only",
+        "reason": "held_out_benchmark_contamination_guard"
+      },
+      {
+        "id": "google/frames-benchmark",
+        "alias": "frames-benchmark",
+        "role": "eval_only",
+        "reason": "held_out_benchmark_contamination_guard"
+      },
+      {
+        "id": "udold/czech-legal-sft-dataset",
+        "alias": "czech-legal-sft-dataset",
+        "license": "cc-by-nc-4.0",
+        "role": "eval_only",
+        "reason": "non_commercial_license"
+      },
+      {
+        "id": "overthelex/cz-court-decisions",
+        "alias": "cz-court-decisions",
+        "license": "cc-by-nc-sa-4.0",
+        "role": "eval_only",
+        "reason": "non_commercial_license"
+      },
+      {
+        "id": "PatronusAI/HaluBench",
+        "alias": "HaluBench",
+        "license": "cc-by-nc-2.0",
+        "role": "eval_only",
+        "reason": "non_commercial_license"
+      },
+      {
+        "id": "ServiceNow-AI/R1-Distill-SFT",
+        "alias": "R1-Distill-SFT",
+        "license": "cc-by-nc-sa-4.0",
+        "role": "eval_only",
+        "reason": "non_commercial_license"
+      }
+    ]
+  },
+  "commercial_license_gates": {
+    "allowlist": [
+      "apache-2.0",
+      "mit",
+      "cc-by-4.0",
+      "cc-by-sa-4.0",
+      "cc-by-sa-3.0",
+      "odc-by",
+      "cc0-1.0",
+      "cz-public-domain-s3-121-2000"
+    ],
+    "forbidden_lora_licenses": [
+      "cc-by-nc-2.0",
+      "cc-by-nc-4.0",
+      "cc-by-nc-sa-4.0"
+    ],
+    "personal_homelab_cartridge_only_sources": [
+      {
+        "id": "home-assistant-docs",
+        "domain": "home-assistant.io",
+        "license": "cc-by-nc-sa-4.0",
+        "scope": "personal_homelab_cartridge_only"
+      },
+      {
+        "id": "home-assistant-dev-docs",
+        "domain": "developers.home-assistant",
+        "license": "cc-by-nc-sa-4.0",
+        "scope": "personal_homelab_cartridge_only"
+      },
+      {
+        "id": "esphome-docs",
+        "domain": "esphome-docs",
+        "license": "cc-by-nc-sa-4.0",
+        "scope": "personal_homelab_cartridge_only"
+      }
+    ],
+    "min_commercial_loras": 120,
+    "target_commercial_loras": 124,
+    "min_cartridges": 240,
+    "target_cartridges": 245,
+    "zero_cc_by_nc_in_loras": true
+  },
+  "kvtc_gates": {
+    "min_compression_ratio": 16.0,
+    "min_cosine_similarity": 0.995,
+    "calibration_only_pca_fit": true,
+    "bit_allocations": [8, 4, 2, 0],
+    "entropy_codec": "zlib",
+    "avx1_safe_only": true
+  },
+  "cartridges_plus_plus_gates": {
+    "replay_lambda": 0.15,
+    "min_general_replay_ratio": 0.15,
+    "entity_span_kl_weight": 3.0,
+    "entity_span_patterns": [
+      "numeric_registers",
+      "section_paragraph_symbols",
+      "hex_constants",
+      "yaml_keys"
+    ],
+    "max_prompt_tokens_k": 512,
+    "canonical_dtype": "bfloat16",
+    "routing_margin_min": 0.15,
+    "max_active_cartridges": 2,
+    "canonical_id_sort_required": true
+  },
+  "subspace_and_orchestration_gates": {
+    "max_subspace_overlap": 0.70,
+    "direct_sum_max_abs_diff": 1e-6,
+    "max_active_loras_per_request": 3,
+    "max_lora_rank": 48,
+    "max_cpu_loras": 128,
+    "max_gpu_loras": 16,
+    "lru_composite_capacity": 64,
+    "required_tool_stop_token": "</tool_call>",
+    "prompt_embeds_injection_position": "first_user_idx"
+  }
+}

@@ -1,0 +1,2040 @@
+{
+  "schema_version": "5.0.0",
+  "package_version": "v5.4",
+  "summary": {
+    "total_sources": 124,
+    "huggingface_count": 82,
+    "non_hf_count": 42,
+    "github_schemas_count": 13,
+    "ml_docs_count": 11,
+    "tech_docs_count": 18,
+    "personal_homelab_cartridge_only_count": 3,
+    "eval_only_count": 2
+  },
+  "sources": [
+    {
+      "id": "AlicanKiraz0/All-CVE-Records-Training-Dataset",
+      "manifest_key": "AlicanKiraz0__All-CVE-Records-Training-Dataset",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/AlicanKiraz0__All-CVE-Records-Training-Dataset",
+      "license": "apache-2.0",
+      "role": "lora_train",
+      "lora_families": [
+        6
+      ],
+      "cartridge_pillars": [
+        3
+      ],
+      "files": 2,
+      "bytes": 475303427,
+      "mb": 453.28
+    },
+    {
+      "id": "AlicanKiraz0/Cybersecurity-Dataset-Fenrir-v2.1",
+      "manifest_key": "AlicanKiraz0__Cybersecurity-Dataset-Fenrir-v2.1",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/AlicanKiraz0__Cybersecurity-Dataset-Fenrir-v2.1",
+      "license": "apache-2.0",
+      "role": "lora_train",
+      "lora_families": [
+        6
+      ],
+      "cartridge_pillars": [],
+      "files": 3,
+      "bytes": 433541523,
+      "mb": 413.46
+    },
+    {
+      "id": "Alignment-Lab-AI/Lawyer-Instruct",
+      "manifest_key": "Alignment-Lab-AI__Lawyer-Instruct",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/Alignment-Lab-AI__Lawyer-Instruct",
+      "license": "apache-2.0",
+      "role": "lora_train",
+      "lora_families": [
+        8
+      ],
+      "cartridge_pillars": [],
+      "files": 2,
+      "bytes": 6124011,
+      "mb": 5.84
+    },
+    {
+      "id": "BAAI/IndustryCorpus2_artificial_intelligence_machine_learning",
+      "manifest_key": "BAAI__IndustryCorpus2_artificial_intelligence_machine_learning",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/BAAI__IndustryCorpus2_artificial_intelligence_machine_learning",
+      "license": "apache-2.0",
+      "role": "lora_train",
+      "lora_families": [
+        4
+      ],
+      "cartridge_pillars": [
+        4
+      ],
+      "files": 3,
+      "bytes": 872361725,
+      "mb": 831.95
+    },
+    {
+      "id": "CZLC/cermat_czech_open",
+      "manifest_key": "CZLC__cermat_czech_open",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/CZLC__cermat_czech_open",
+      "license": "cc-by-sa-4.0",
+      "role": "lora_train",
+      "lora_families": [
+        7
+      ],
+      "cartridge_pillars": [],
+      "files": 2,
+      "bytes": 621655,
+      "mb": 0.59
+    },
+    {
+      "id": "ChanceFocus/flare-finqa",
+      "manifest_key": "ChanceFocus__flare-finqa",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/ChanceFocus__flare-finqa",
+      "license": "mit",
+      "role": "lora_train",
+      "lora_families": [
+        8
+      ],
+      "cartridge_pillars": [],
+      "files": 4,
+      "bytes": 16196942,
+      "mb": 15.45
+    },
+    {
+      "id": "ChristianAzinn/json-training",
+      "manifest_key": "ChristianAzinn__json-training",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/ChristianAzinn__json-training",
+      "license": "apache-2.0",
+      "role": "lora_train",
+      "lora_families": [
+        3
+      ],
+      "cartridge_pillars": [],
+      "files": 3,
+      "bytes": 44835736,
+      "mb": 42.76
+    },
+    {
+      "id": "CohereLabs/aya_dataset",
+      "manifest_key": "CohereLabs__aya_dataset",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/CohereLabs__aya_dataset",
+      "license": "apache-2.0",
+      "role": "lora_train",
+      "lora_families": [
+        7
+      ],
+      "cartridge_pillars": [],
+      "files": 5,
+      "bytes": 140158069,
+      "mb": 133.67
+    },
+    {
+      "id": "Crownelius/Creative-Writing-Sonnet4.6-Cleaned",
+      "manifest_key": "Crownelius__Creative-Writing-Sonnet4.6-Cleaned",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/Crownelius__Creative-Writing-Sonnet4.6-Cleaned",
+      "license": "mit",
+      "role": "lora_train",
+      "lora_families": [
+        5
+      ],
+      "cartridge_pillars": [],
+      "files": 3,
+      "bytes": 4454897,
+      "mb": 4.25
+    },
+    {
+      "id": "CyberNative/Code_Vulnerability_Security_DPO",
+      "manifest_key": "CyberNative__Code_Vulnerability_Security_DPO",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/CyberNative__Code_Vulnerability_Security_DPO",
+      "license": "apache-2.0",
+      "role": "lora_train",
+      "lora_families": [
+        6
+      ],
+      "cartridge_pillars": [],
+      "files": 5,
+      "bytes": 7877743,
+      "mb": 7.51
+    },
+    {
+      "id": "DNadia/pytorch-nn-architectures-dataset",
+      "manifest_key": "DNadia__pytorch-nn-architectures-dataset",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/DNadia__pytorch-nn-architectures-dataset",
+      "license": "mit",
+      "role": "lora_train",
+      "lora_families": [
+        4
+      ],
+      "cartridge_pillars": [],
+      "files": 609,
+      "bytes": 1059583,
+      "mb": 1.01
+    },
+    {
+      "id": "DataCreatorAI/Anti-Sycophancy-DPO",
+      "manifest_key": "DataCreatorAI__Anti-Sycophancy-DPO",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/DataCreatorAI__Anti-Sycophancy-DPO",
+      "license": "apache-2.0",
+      "role": "lora_train",
+      "lora_families": [
+        5
+      ],
+      "cartridge_pillars": [],
+      "files": 2,
+      "bytes": 2717975,
+      "mb": 2.59
+    },
+    {
+      "id": "HuggingFaceH4/ultrachat_200k",
+      "manifest_key": "HuggingFaceH4__ultrachat_200k",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/HuggingFaceH4__ultrachat_200k",
+      "license": "mit",
+      "role": "lora_train",
+      "lora_families": [
+        1
+      ],
+      "cartridge_pillars": [],
+      "files": 5,
+      "bytes": 813208571,
+      "mb": 775.54
+    },
+    {
+      "id": "HuggingFaceTB/smoltalk",
+      "manifest_key": "HuggingFaceTB__smoltalk",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/HuggingFaceTB__smoltalk",
+      "license": "apache-2.0",
+      "role": "lora_train",
+      "lora_families": [
+        3
+      ],
+      "cartridge_pillars": [],
+      "files": 9,
+      "bytes": 109156206,
+      "mb": 104.1
+    },
+    {
+      "id": "HuggingFaceTB/smoltalk2",
+      "manifest_key": "HuggingFaceTB__smoltalk2",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/HuggingFaceTB__smoltalk2",
+      "license": "apache-2.0",
+      "role": "lora_train",
+      "lora_families": [
+        1
+      ],
+      "cartridge_pillars": [],
+      "files": 3,
+      "bytes": 386682974,
+      "mb": 368.77
+    },
+    {
+      "id": "Monster-Code/Pytorch-Code-10K",
+      "manifest_key": "Monster-Code__Pytorch-Code-10K",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/Monster-Code__Pytorch-Code-10K",
+      "license": "apache-2.0",
+      "role": "lora_train",
+      "lora_families": [
+        2,
+        4
+      ],
+      "cartridge_pillars": [],
+      "files": 109,
+      "bytes": 41576864,
+      "mb": 39.65
+    },
+    {
+      "id": "Muennighoff/natural-instructions",
+      "manifest_key": "Muennighoff__natural-instructions",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/Muennighoff__natural-instructions",
+      "license": "apache-2.0",
+      "role": "lora_train",
+      "lora_families": [
+        1
+      ],
+      "cartridge_pillars": [],
+      "files": 878,
+      "bytes": 4290424666,
+      "mb": 4091.67
+    },
+    {
+      "id": "NousResearch/Hermes-3-Dataset",
+      "manifest_key": "NousResearch__Hermes-3-Dataset",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/NousResearch__Hermes-3-Dataset",
+      "license": "apache-2.0",
+      "role": "lora_train",
+      "lora_families": [
+        3
+      ],
+      "cartridge_pillars": [],
+      "files": 2,
+      "bytes": 1695003557,
+      "mb": 1616.48
+    },
+    {
+      "id": "NousResearch/hermes-function-calling-v1",
+      "manifest_key": "NousResearch__hermes-function-calling-v1",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/NousResearch__hermes-function-calling-v1",
+      "license": "apache-2.0",
+      "role": "lora_train",
+      "lora_families": [
+        3
+      ],
+      "cartridge_pillars": [],
+      "files": 6,
+      "bytes": 66774246,
+      "mb": 63.68
+    },
+    {
+      "id": "Open-Orca/SlimOrca-Dedup",
+      "manifest_key": "Open-Orca__SlimOrca-Dedup",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/Open-Orca__SlimOrca-Dedup",
+      "license": "mit",
+      "role": "lora_train",
+      "lora_families": [
+        1
+      ],
+      "cartridge_pillars": [],
+      "files": 4,
+      "bytes": 307317383,
+      "mb": 293.08
+    },
+    {
+      "id": "OpenAssistant/oasst2",
+      "manifest_key": "OpenAssistant__oasst2",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/OpenAssistant__oasst2",
+      "license": "apache-2.0",
+      "role": "lora_train",
+      "lora_families": [
+        7
+      ],
+      "cartridge_pillars": [],
+      "files": 9,
+      "bytes": 348397046,
+      "mb": 332.26
+    },
+    {
+      "id": "OpenCoder-LLM/opc-sft-stage2",
+      "manifest_key": "OpenCoder-LLM__opc-sft-stage2",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/OpenCoder-LLM__opc-sft-stage2",
+      "license": "mit",
+      "role": "lora_train",
+      "lora_families": [
+        2
+      ],
+      "cartridge_pillars": [],
+      "files": 6,
+      "bytes": 537382772,
+      "mb": 512.49
+    },
+    {
+      "id": "Qwen/ProcessBench",
+      "manifest_key": "Qwen__ProcessBench",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/Qwen__ProcessBench",
+      "license": "apache-2.0",
+      "role": "lora_train",
+      "lora_families": [
+        4
+      ],
+      "cartridge_pillars": [],
+      "files": 5,
+      "bytes": 8166502,
+      "mb": 7.79
+    },
+    {
+      "id": "SLoonker/RL-Claude-Creative-Writing-SFT",
+      "manifest_key": "SLoonker__RL-Claude-Creative-Writing-SFT",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/SLoonker__RL-Claude-Creative-Writing-SFT",
+      "license": "mit",
+      "role": "lora_train",
+      "lora_families": [
+        5
+      ],
+      "cartridge_pillars": [],
+      "files": 2,
+      "bytes": 2173082,
+      "mb": 2.07
+    },
+    {
+      "id": "SWE-bench/SWE-smith",
+      "manifest_key": "SWE-bench__SWE-smith",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/SWE-bench__SWE-smith",
+      "license": "mit",
+      "role": "lora_train",
+      "lora_families": [
+        2
+      ],
+      "cartridge_pillars": [],
+      "files": 12,
+      "bytes": 277769027,
+      "mb": 264.9
+    },
+    {
+      "id": "Salesforce/xlam-function-calling-60k",
+      "manifest_key": "Salesforce__xlam-function-calling-60k",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/Salesforce__xlam-function-calling-60k",
+      "license": "cc-by-4.0",
+      "role": "lora_train",
+      "lora_families": [
+        3
+      ],
+      "cartridge_pillars": [],
+      "files": 2,
+      "bytes": 96127272,
+      "mb": 91.67
+    },
+    {
+      "id": "Skywork/Skywork-Reward-Preference-80K-v0.2",
+      "manifest_key": "Skywork__Skywork-Reward-Preference-80K-v0.2",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/Skywork__Skywork-Reward-Preference-80K-v0.2",
+      "license": "apache-2.0",
+      "role": "lora_train",
+      "lora_families": [
+        4
+      ],
+      "cartridge_pillars": [],
+      "files": 2,
+      "bytes": 209177298,
+      "mb": 199.49
+    },
+    {
+      "id": "THUDM/LongCite-45k",
+      "manifest_key": "THUDM__LongCite-45k",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/THUDM__LongCite-45k",
+      "license": "apache-2.0",
+      "role": "lora_train",
+      "lora_families": [
+        5
+      ],
+      "cartridge_pillars": [],
+      "files": 2,
+      "bytes": 5726203285,
+      "mb": 5460.93
+    },
+    {
+      "id": "TIGER-Lab/MMLU-Pro",
+      "manifest_key": "TIGER-Lab__MMLU-Pro",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/TIGER-Lab__MMLU-Pro",
+      "license": "mit",
+      "role": "eval_only",
+      "lora_families": [],
+      "cartridge_pillars": [],
+      "files": 6,
+      "bytes": 4205053,
+      "mb": 4.01,
+      "domain": "held_out_eval_quarantine"
+    },
+    {
+      "id": "Team-ACE/ToolACE",
+      "manifest_key": "Team-ACE__ToolACE",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/Team-ACE__ToolACE",
+      "license": "apache-2.0",
+      "role": "lora_train",
+      "lora_families": [
+        3
+      ],
+      "cartridge_pillars": [],
+      "files": 2,
+      "bytes": 37156608,
+      "mb": 35.44
+    },
+    {
+      "id": "TheAtticusProject/cuad",
+      "manifest_key": "TheAtticusProject__cuad",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/TheAtticusProject__cuad",
+      "license": "cc-by-4.0",
+      "role": "lora_train",
+      "lora_families": [
+        8
+      ],
+      "cartridge_pillars": [
+        7
+      ],
+      "files": 204,
+      "bytes": 55235672,
+      "mb": 52.68
+    },
+    {
+      "id": "TokenBender/code_instructions_122k_alpaca_style",
+      "manifest_key": "TokenBender__code_instructions_122k_alpaca_style",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/TokenBender__code_instructions_122k_alpaca_style",
+      "license": "apache-2.0",
+      "role": "lora_train",
+      "lora_families": [
+        2
+      ],
+      "cartridge_pillars": [],
+      "files": 3,
+      "bytes": 169500123,
+      "mb": 161.65
+    },
+    {
+      "id": "Trendyol/Trendyol-Cybersecurity-Instruction-Tuning-Dataset",
+      "manifest_key": "Trendyol__Trendyol-Cybersecurity-Instruction-Tuning-Dataset",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/Trendyol__Trendyol-Cybersecurity-Instruction-Tuning-Dataset",
+      "license": "apache-2.0",
+      "role": "lora_train",
+      "lora_families": [
+        6
+      ],
+      "cartridge_pillars": [],
+      "files": 2,
+      "bytes": 195028303,
+      "mb": 185.99
+    },
+    {
+      "id": "acon96/Home-Assistant-Requests",
+      "manifest_key": "acon96__Home-Assistant-Requests",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/acon96__Home-Assistant-Requests",
+      "license": "mit",
+      "role": "lora_train",
+      "lora_families": [
+        9
+      ],
+      "cartridge_pillars": [],
+      "files": 16,
+      "bytes": 93333274,
+      "mb": 89.01
+    },
+    {
+      "id": "acon96/Home-Assistant-Requests-V2",
+      "manifest_key": "acon96__Home-Assistant-Requests-V2",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/acon96__Home-Assistant-Requests-V2",
+      "license": "mit",
+      "role": "lora_train",
+      "lora_families": [
+        9
+      ],
+      "cartridge_pillars": [],
+      "files": 3,
+      "bytes": 298711848,
+      "mb": 284.87
+    },
+    {
+      "id": "aelhalili/bash-commands-dataset",
+      "manifest_key": "aelhalili__bash-commands-dataset",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/aelhalili__bash-commands-dataset",
+      "license": "mit",
+      "role": "lora_train",
+      "lora_families": [
+        2
+      ],
+      "cartridge_pillars": [],
+      "files": 2,
+      "bytes": 93034,
+      "mb": 0.09
+    },
+    {
+      "id": "agentica-org/DeepScaleR-Preview-Dataset",
+      "manifest_key": "agentica-org__DeepScaleR-Preview-Dataset",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/agentica-org__DeepScaleR-Preview-Dataset",
+      "license": "mit",
+      "role": "lora_train",
+      "lora_families": [
+        4
+      ],
+      "cartridge_pillars": [],
+      "files": 2,
+      "bytes": 21481156,
+      "mb": 20.49
+    },
+    {
+      "id": "ai4privacy/pii-masking-200k",
+      "manifest_key": "ai4privacy__pii-masking-200k",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/ai4privacy__pii-masking-200k",
+      "license": "apache-2.0",
+      "role": "lora_train",
+      "lora_families": [
+        6
+      ],
+      "cartridge_pillars": [],
+      "files": 11,
+      "bytes": 382048223,
+      "mb": 364.35
+    },
+    {
+      "id": "allenai/tulu-3-sft-mixture",
+      "manifest_key": "allenai__tulu-3-sft-mixture",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/allenai__tulu-3-sft-mixture",
+      "license": "odc-by",
+      "role": "lora_train",
+      "lora_families": [
+        1
+      ],
+      "cartridge_pillars": [],
+      "files": 7,
+      "bytes": 1412962575,
+      "mb": 1347.51
+    },
+    {
+      "id": "allenai/tulu-3-sft-personas-instruction-following",
+      "manifest_key": "allenai__tulu-3-sft-personas-instruction-following",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/allenai__tulu-3-sft-personas-instruction-following",
+      "license": "odc-by",
+      "role": "lora_train",
+      "lora_families": [
+        1
+      ],
+      "cartridge_pillars": [],
+      "files": 2,
+      "bytes": 39174017,
+      "mb": 37.36
+    },
+    {
+      "id": "allenai/wildguardmix",
+      "manifest_key": "allenai__wildguardmix",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/allenai__wildguardmix",
+      "license": "odc-by",
+      "role": "lora_train",
+      "lora_families": [
+        6
+      ],
+      "cartridge_pillars": [],
+      "files": 3,
+      "bytes": 56009486,
+      "mb": 53.41
+    },
+    {
+      "id": "argilla/distilabel-capybara-dpo-7k-binarized",
+      "manifest_key": "argilla__distilabel-capybara-dpo-7k-binarized",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/argilla__distilabel-capybara-dpo-7k-binarized",
+      "license": "apache-2.0",
+      "role": "lora_train",
+      "lora_families": [
+        5
+      ],
+      "cartridge_pillars": [],
+      "files": 2,
+      "bytes": 155787729,
+      "mb": 148.57
+    },
+    {
+      "id": "argilla/ultrafeedback-binarized-preferences-cleaned",
+      "manifest_key": "argilla__ultrafeedback-binarized-preferences-cleaned",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/argilla__ultrafeedback-binarized-preferences-cleaned",
+      "license": "mit",
+      "role": "lora_train",
+      "lora_families": [
+        4
+      ],
+      "cartridge_pillars": [],
+      "files": 3,
+      "bytes": 143596374,
+      "mb": 136.94
+    },
+    {
+      "id": "b-mc2/sql-create-context",
+      "manifest_key": "b-mc2__sql-create-context",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/b-mc2__sql-create-context",
+      "license": "cc-by-4.0",
+      "role": "lora_train",
+      "lora_families": [
+        2
+      ],
+      "cartridge_pillars": [],
+      "files": 2,
+      "bytes": 21756850,
+      "mb": 20.75
+    },
+    {
+      "id": "bigcode/self-oss-instruct-sc2-exec-filter-50k",
+      "manifest_key": "bigcode__self-oss-instruct-sc2-exec-filter-50k",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/bigcode__self-oss-instruct-sc2-exec-filter-50k",
+      "license": "apache-2.0",
+      "role": "lora_train",
+      "lora_families": [
+        2
+      ],
+      "cartridge_pillars": [],
+      "files": 2,
+      "bytes": 90129198,
+      "mb": 85.95
+    },
+    {
+      "id": "cassanof/CodeEditSearch",
+      "manifest_key": "cassanof__CodeEditSearch",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/cassanof__CodeEditSearch",
+      "license": "mit",
+      "role": "lora_train",
+      "lora_families": [
+        2
+      ],
+      "cartridge_pillars": [],
+      "files": 14,
+      "bytes": 26872564,
+      "mb": 25.63
+    },
+    {
+      "id": "ctu-aic/csfever_nli",
+      "manifest_key": "ctu-aic__csfever_nli",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/ctu-aic__csfever_nli",
+      "license": "cc-by-sa-3.0",
+      "role": "lora_train",
+      "lora_families": [
+        7
+      ],
+      "cartridge_pillars": [],
+      "files": 6,
+      "bytes": 129369153,
+      "mb": 123.38
+    },
+    {
+      "id": "dalatexcoder/CONCISE-Reasoning-405x",
+      "manifest_key": "dalatexcoder__CONCISE-Reasoning-405x",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/dalatexcoder__CONCISE-Reasoning-405x",
+      "license": "mit",
+      "role": "lora_train",
+      "lora_families": [
+        3
+      ],
+      "cartridge_pillars": [],
+      "files": 2,
+      "bytes": 594698,
+      "mb": 0.57
+    },
+    {
+      "id": "databricks/databricks-dolly-15k",
+      "manifest_key": "databricks__databricks-dolly-15k",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/databricks__databricks-dolly-15k",
+      "license": "cc-by-sa-3.0",
+      "role": "lora_train",
+      "lora_families": [
+        1
+      ],
+      "cartridge_pillars": [],
+      "files": 2,
+      "bytes": 13093538,
+      "mb": 12.49
+    },
+    {
+      "id": "deepset/prompt-injections",
+      "manifest_key": "deepset__prompt-injections",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/deepset__prompt-injections",
+      "license": "mit",
+      "role": "lora_train",
+      "lora_families": [
+        6
+      ],
+      "cartridge_pillars": [],
+      "files": 4,
+      "bytes": 53980,
+      "mb": 0.05
+    },
+    {
+      "id": "endomorphosis/ipfs_czechia_laws",
+      "manifest_key": "endomorphosis__ipfs_czechia_laws",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/endomorphosis__ipfs_czechia_laws",
+      "license": "cz-public-domain-s3-121-2000",
+      "role": "cartridge_commercial",
+      "lora_families": [],
+      "cartridge_pillars": [
+        1
+      ],
+      "files": 20,
+      "bytes": 119903641,
+      "mb": 114.35
+    },
+    {
+      "id": "glaiveai/glaive-code-assistant-v2",
+      "manifest_key": "glaiveai__glaive-code-assistant-v2",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/glaiveai__glaive-code-assistant-v2",
+      "license": "apache-2.0",
+      "role": "lora_train",
+      "lora_families": [
+        2
+      ],
+      "cartridge_pillars": [],
+      "files": 2,
+      "bytes": 406794859,
+      "mb": 387.95
+    },
+    {
+      "id": "glaiveai/glaive-function-calling-v2",
+      "manifest_key": "glaiveai__glaive-function-calling-v2",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/glaiveai__glaive-function-calling-v2",
+      "license": "apache-2.0",
+      "role": "lora_train",
+      "lora_families": [
+        3
+      ],
+      "cartridge_pillars": [],
+      "files": 2,
+      "bytes": 271190171,
+      "mb": 258.63
+    },
+    {
+      "id": "google-research-datasets/natural_questions",
+      "manifest_key": "google-research-datasets__natural_questions",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/google-research-datasets__natural_questions",
+      "license": "cc-by-sa-3.0",
+      "role": "lora_train",
+      "lora_families": [
+        5
+      ],
+      "cartridge_pillars": [],
+      "files": 13,
+      "bytes": 2318646429,
+      "mb": 2211.23
+    },
+    {
+      "id": "google/frames-benchmark",
+      "manifest_key": "google__frames-benchmark",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/google__frames-benchmark",
+      "license": "apache-2.0",
+      "role": "eval_only",
+      "lora_families": [],
+      "cartridge_pillars": [],
+      "files": 2,
+      "bytes": 487363,
+      "mb": 0.46,
+      "domain": "held_out_eval_quarantine"
+    },
+    {
+      "id": "gretelai/synthetic_text_to_sql",
+      "manifest_key": "gretelai__synthetic_text_to_sql",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/gretelai__synthetic_text_to_sql",
+      "license": "apache-2.0",
+      "role": "lora_train",
+      "lora_families": [
+        2
+      ],
+      "cartridge_pillars": [],
+      "files": 7,
+      "bytes": 34281358,
+      "mb": 32.69
+    },
+    {
+      "id": "harness-hub/termgrade-train-harbor",
+      "manifest_key": "harness-hub__termgrade-train-harbor",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/harness-hub__termgrade-train-harbor",
+      "license": "apache-2.0",
+      "role": "lora_train",
+      "lora_families": [
+        3
+      ],
+      "cartridge_pillars": [],
+      "files": 5427,
+      "bytes": 17433139,
+      "mb": 16.63
+    },
+    {
+      "id": "heyalexchoi/qwen3-math-concise-sft-v3",
+      "manifest_key": "heyalexchoi__qwen3-math-concise-sft-v3",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/heyalexchoi__qwen3-math-concise-sft-v3",
+      "license": "apache-2.0",
+      "role": "lora_train",
+      "lora_families": [
+        4
+      ],
+      "cartridge_pillars": [],
+      "files": 3,
+      "bytes": 88189307,
+      "mb": 84.1
+    },
+    {
+      "id": "hitoshura25/cvefixes",
+      "manifest_key": "hitoshura25__cvefixes",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/hitoshura25__cvefixes",
+      "license": "cc-by-4.0",
+      "role": "lora_train",
+      "lora_families": [
+        6
+      ],
+      "cartridge_pillars": [],
+      "files": 4,
+      "bytes": 1220320641,
+      "mb": 1163.79
+    },
+    {
+      "id": "hotpotqa/hotpot_qa",
+      "manifest_key": "hotpotqa__hotpot_qa",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/hotpotqa__hotpot_qa",
+      "license": "cc-by-sa-4.0",
+      "role": "lora_train",
+      "lora_families": [
+        5
+      ],
+      "cartridge_pillars": [],
+      "files": 8,
+      "bytes": 746635873,
+      "mb": 712.05
+    },
+    {
+      "id": "hynky/czech_news_dataset_v2",
+      "manifest_key": "hynky__czech_news_dataset_v2",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/hynky__czech_news_dataset_v2",
+      "license": "cc-by-4.0",
+      "role": "lora_train",
+      "lora_families": [
+        7
+      ],
+      "cartridge_pillars": [],
+      "files": 16,
+      "bytes": 4133638273,
+      "mb": 3942.14
+    },
+    {
+      "id": "ibm-research/duorc",
+      "manifest_key": "ibm-research__duorc",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/ibm-research__duorc",
+      "license": "mit",
+      "role": "lora_train",
+      "lora_families": [
+        5
+      ],
+      "cartridge_pillars": [],
+      "files": 7,
+      "bytes": 58720473,
+      "mb": 56.0
+    },
+    {
+      "id": "interstellarninja/json-mode-reasoning",
+      "manifest_key": "interstellarninja__json-mode-reasoning",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/interstellarninja__json-mode-reasoning",
+      "license": "apache-2.0",
+      "role": "lora_train",
+      "lora_families": [
+        3
+      ],
+      "cartridge_pillars": [],
+      "files": 2,
+      "bytes": 40169536,
+      "mb": 38.31
+    },
+    {
+      "id": "ise-uiuc/Magicoder-OSS-Instruct-75K",
+      "manifest_key": "ise-uiuc__Magicoder-OSS-Instruct-75K",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/ise-uiuc__Magicoder-OSS-Instruct-75K",
+      "license": "apache-2.0",
+      "role": "lora_train",
+      "lora_families": [
+        2
+      ],
+      "cartridge_pillars": [],
+      "files": 2,
+      "bytes": 203201483,
+      "mb": 193.79
+    },
+    {
+      "id": "justicedao/ipfs_czechia_laws_ir",
+      "manifest_key": "justicedao__ipfs_czechia_laws_ir",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/justicedao__ipfs_czechia_laws_ir",
+      "license": "cz-public-domain-s3-121-2000",
+      "role": "cartridge_commercial",
+      "lora_families": [],
+      "cartridge_pillars": [
+        1
+      ],
+      "files": 1216,
+      "bytes": 899908884,
+      "mb": 858.22
+    },
+    {
+      "id": "m-a-p/CodeEditorBench",
+      "manifest_key": "m-a-p__CodeEditorBench",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/m-a-p__CodeEditorBench",
+      "license": "apache-2.0",
+      "role": "lora_train",
+      "lora_families": [
+        2
+      ],
+      "cartridge_pillars": [],
+      "files": 5,
+      "bytes": 1129032009,
+      "mb": 1076.73
+    },
+    {
+      "id": "m-a-p/CodeFeedback-Filtered-Instruction",
+      "manifest_key": "m-a-p__CodeFeedback-Filtered-Instruction",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/m-a-p__CodeFeedback-Filtered-Instruction",
+      "license": "apache-2.0",
+      "role": "lora_train",
+      "lora_families": [
+        2
+      ],
+      "cartridge_pillars": [],
+      "files": 2,
+      "bytes": 371231248,
+      "mb": 354.03
+    },
+    {
+      "id": "mkenfenheuer/homeassistant-tool-calling",
+      "manifest_key": "mkenfenheuer__homeassistant-tool-calling",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/mkenfenheuer__homeassistant-tool-calling",
+      "license": "cc-by-4.0",
+      "role": "lora_train",
+      "lora_families": [
+        9
+      ],
+      "cartridge_pillars": [],
+      "files": 31,
+      "bytes": 856936698,
+      "mb": 817.24
+    },
+    {
+      "id": "multi_eurlex",
+      "manifest_key": "multi_eurlex",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/multi_eurlex",
+      "license": "cc-by-4.0",
+      "role": "lora_train",
+      "lora_families": [
+        7
+      ],
+      "cartridge_pillars": [
+        1
+      ],
+      "files": 3,
+      "bytes": 2770235934,
+      "mb": 2641.9
+    },
+    {
+      "id": "neo4j/text2cypher-2024v1",
+      "manifest_key": "neo4j__text2cypher-2024v1",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/neo4j__text2cypher-2024v1",
+      "license": "apache-2.0",
+      "role": "lora_train",
+      "lora_families": [
+        2
+      ],
+      "cartridge_pillars": [],
+      "files": 3,
+      "bytes": 8174389,
+      "mb": 7.8
+    },
+    {
+      "id": "nvidia/Llama-Nemotron-Post-Training-Dataset",
+      "manifest_key": "nvidia__Llama-Nemotron-Post-Training-Dataset",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/nvidia__Llama-Nemotron-Post-Training-Dataset",
+      "license": "cc-by-4.0",
+      "role": "lora_train",
+      "lora_families": [
+        1,
+        8
+      ],
+      "cartridge_pillars": [],
+      "files": 2,
+      "bytes": 177286532,
+      "mb": 169.07
+    },
+    {
+      "id": "nvidia/OpenCodeInstruct",
+      "manifest_key": "nvidia__OpenCodeInstruct",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/nvidia__OpenCodeInstruct",
+      "license": "cc-by-4.0",
+      "role": "lora_train",
+      "lora_families": [
+        2
+      ],
+      "cartridge_pillars": [],
+      "files": 3,
+      "bytes": 250531706,
+      "mb": 238.93
+    },
+    {
+      "id": "nvidia/OpenMathInstruct-2",
+      "manifest_key": "nvidia__OpenMathInstruct-2",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/nvidia__OpenMathInstruct-2",
+      "license": "cc-by-4.0",
+      "role": "lora_train",
+      "lora_families": [
+        4
+      ],
+      "cartridge_pillars": [],
+      "files": 4,
+      "bytes": 639059437,
+      "mb": 609.45
+    },
+    {
+      "id": "nvidia/When2Call",
+      "manifest_key": "nvidia__When2Call",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/nvidia__When2Call",
+      "license": "cc-by-4.0",
+      "role": "lora_train",
+      "lora_families": [
+        3
+      ],
+      "cartridge_pillars": [],
+      "files": 5,
+      "bytes": 63423546,
+      "mb": 60.49
+    },
+    {
+      "id": "qiaojin/PubMedQA",
+      "manifest_key": "qiaojin__PubMedQA",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/qiaojin__PubMedQA",
+      "license": "mit",
+      "role": "lora_train",
+      "lora_families": [
+        8
+      ],
+      "cartridge_pillars": [
+        7
+      ],
+      "files": 4,
+      "bytes": 300501916,
+      "mb": 286.58
+    },
+    {
+      "id": "sam-paech/gutenbergs_1_2_3_4-antislop-dpo",
+      "manifest_key": "sam-paech__gutenbergs_1_2_3_4-antislop-dpo",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/sam-paech__gutenbergs_1_2_3_4-antislop-dpo",
+      "license": "apache-2.0",
+      "role": "lora_train",
+      "lora_families": [
+        5
+      ],
+      "cartridge_pillars": [],
+      "files": 3,
+      "bytes": 77673787,
+      "mb": 74.08
+    },
+    {
+      "id": "simplescaling/s1K-1.1",
+      "manifest_key": "simplescaling__s1K-1.1",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/simplescaling__s1K-1.1",
+      "license": "apache-2.0",
+      "role": "lora_train",
+      "lora_families": [
+        4
+      ],
+      "cartridge_pillars": [],
+      "files": 2,
+      "bytes": 22346403,
+      "mb": 21.31
+    },
+    {
+      "id": "stindardlogic/creative-writing-sft-50k",
+      "manifest_key": "stindardlogic__creative-writing-sft-50k",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/stindardlogic__creative-writing-sft-50k",
+      "license": "apache-2.0",
+      "role": "lora_train",
+      "lora_families": [
+        5
+      ],
+      "cartridge_pillars": [],
+      "files": 2,
+      "bytes": 69834192,
+      "mb": 66.6
+    },
+    {
+      "id": "stindardlogic/sycophancy-reduction-dpo-100k",
+      "manifest_key": "stindardlogic__sycophancy-reduction-dpo-100k",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/stindardlogic__sycophancy-reduction-dpo-100k",
+      "license": "apache-2.0",
+      "role": "lora_train",
+      "lora_families": [
+        5
+      ],
+      "cartridge_pillars": [],
+      "files": 2,
+      "bytes": 232522340,
+      "mb": 221.75
+    },
+    {
+      "id": "wikimedia/wikipedia",
+      "manifest_key": "wikimedia__wikipedia",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/wikimedia__wikipedia",
+      "license": "cc-by-sa-3.0",
+      "role": "cartridge_commercial",
+      "lora_families": [],
+      "cartridge_pillars": [
+        2
+      ],
+      "files": 5,
+      "bytes": 976615084,
+      "mb": 931.37
+    },
+    {
+      "id": "xTRam1/safe-guard-prompt-injection",
+      "manifest_key": "xTRam1__safe-guard-prompt-injection",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/xTRam1__safe-guard-prompt-injection",
+      "license": "mit",
+      "role": "lora_train",
+      "lora_families": [
+        6
+      ],
+      "cartridge_pillars": [],
+      "files": 3,
+      "bytes": 2493724,
+      "mb": 2.38
+    },
+    {
+      "id": "xlangai/spider",
+      "manifest_key": "xlangai__spider",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/xlangai__spider",
+      "license": "cc-by-sa-4.0",
+      "role": "lora_train",
+      "lora_families": [
+        2
+      ],
+      "cartridge_pillars": [],
+      "files": 3,
+      "bytes": 962756,
+      "mb": 0.92
+    },
+    {
+      "id": "OWASP/ASVS",
+      "manifest_key": "OWASP__ASVS",
+      "bucket": "github_schemas",
+      "local_path": "datasets/github_schemas/OWASP__ASVS",
+      "license": "cc-by-sa-4.0",
+      "role": "cartridge_commercial",
+      "lora_families": [
+        6
+      ],
+      "cartridge_pillars": [
+        3
+      ],
+      "files": 85,
+      "bytes": 21991018,
+      "mb": 20.97
+    },
+    {
+      "id": "OWASP/CheatSheetSeries",
+      "manifest_key": "OWASP__CheatSheetSeries",
+      "bucket": "github_schemas",
+      "local_path": "datasets/github_schemas/OWASP__CheatSheetSeries",
+      "license": "cc-by-sa-4.0",
+      "role": "cartridge_commercial",
+      "lora_families": [
+        6
+      ],
+      "cartridge_pillars": [
+        3
+      ],
+      "files": 173,
+      "bytes": 3071985,
+      "mb": 2.93
+    },
+    {
+      "id": "SigmaHQ/sigma",
+      "manifest_key": "SigmaHQ__sigma",
+      "bucket": "github_schemas",
+      "local_path": "datasets/github_schemas/SigmaHQ__sigma",
+      "license": "apache-2.0",
+      "role": "cartridge_commercial",
+      "lora_families": [
+        6
+      ],
+      "cartridge_pillars": [
+        3
+      ],
+      "files": 545,
+      "bytes": 757726,
+      "mb": 0.72
+    },
+    {
+      "id": "blakeblackshear/frigate",
+      "manifest_key": "blakeblackshear__frigate",
+      "bucket": "github_schemas",
+      "local_path": "datasets/github_schemas/blakeblackshear__frigate",
+      "license": "mit",
+      "role": "cartridge_commercial",
+      "lora_families": [
+        9
+      ],
+      "cartridge_pillars": [
+        6
+      ],
+      "files": 113,
+      "bytes": 2080082,
+      "mb": 1.98
+    },
+    {
+      "id": "bluenviron/mediamtx",
+      "manifest_key": "bluenviron__mediamtx",
+      "bucket": "github_schemas",
+      "local_path": "datasets/github_schemas/bluenviron__mediamtx",
+      "license": "mit",
+      "role": "cartridge_commercial",
+      "lora_families": [],
+      "cartridge_pillars": [
+        6
+      ],
+      "files": 12,
+      "bytes": 104421,
+      "mb": 0.1
+    },
+    {
+      "id": "home-assistant/core-services",
+      "manifest_key": "home-assistant__core-services",
+      "bucket": "github_schemas",
+      "local_path": "datasets/github_schemas/home-assistant__core-services",
+      "license": "apache-2.0",
+      "role": "lora_train",
+      "lora_families": [
+        9
+      ],
+      "cartridge_pillars": [
+        8
+      ],
+      "files": 3123,
+      "bytes": 6903077,
+      "mb": 6.58
+    },
+    {
+      "id": "home-assistant/intents",
+      "manifest_key": "home-assistant__intents",
+      "bucket": "github_schemas",
+      "local_path": "datasets/github_schemas/home-assistant__intents",
+      "license": "cc-by-4.0",
+      "role": "lora_train",
+      "lora_families": [
+        9
+      ],
+      "cartridge_pillars": [
+        8
+      ],
+      "files": 498,
+      "bytes": 422320,
+      "mb": 0.4
+    },
+    {
+      "id": "lukasmasuch/best-of-ml-python",
+      "manifest_key": "lukasmasuch__best-of-ml-python",
+      "bucket": "github_schemas",
+      "local_path": "datasets/github_schemas/lukasmasuch__best-of-ml-python",
+      "license": "cc-by-sa-4.0",
+      "role": "cartridge_commercial",
+      "lora_families": [],
+      "cartridge_pillars": [
+        4
+      ],
+      "files": 438,
+      "bytes": 103012298,
+      "mb": 98.24
+    },
+    {
+      "id": "mitre-attack/attack-stix-data",
+      "manifest_key": "mitre-attack__attack-stix-data",
+      "bucket": "github_schemas",
+      "local_path": "datasets/github_schemas/mitre-attack__attack-stix-data",
+      "license": "apache-2.0",
+      "role": "cartridge_commercial",
+      "lora_families": [
+        6
+      ],
+      "cartridge_pillars": [
+        3
+      ],
+      "files": 9,
+      "bytes": 60671210,
+      "mb": 57.86
+    },
+    {
+      "id": "nielsbasjes/modbus-schema",
+      "manifest_key": "nielsbasjes__modbus-schema",
+      "bucket": "github_schemas",
+      "local_path": "datasets/github_schemas/nielsbasjes__modbus-schema",
+      "license": "apache-2.0",
+      "role": "cartridge_commercial",
+      "lora_families": [
+        9
+      ],
+      "cartridge_pillars": [
+        6
+      ],
+      "files": 256,
+      "bytes": 3110929,
+      "mb": 2.97
+    },
+    {
+      "id": "onvif/specs",
+      "manifest_key": "onvif__specs",
+      "bucket": "github_schemas",
+      "local_path": "datasets/github_schemas/onvif__specs",
+      "license": "apache-2.0",
+      "role": "cartridge_commercial",
+      "lora_families": [
+        3,
+        9
+      ],
+      "cartridge_pillars": [
+        6
+      ],
+      "files": 542,
+      "bytes": 21615246,
+      "mb": 20.61
+    },
+    {
+      "id": "sunspec/models",
+      "manifest_key": "sunspec__models",
+      "bucket": "github_schemas",
+      "local_path": "datasets/github_schemas/sunspec__models",
+      "license": "apache-2.0",
+      "role": "cartridge_commercial",
+      "lora_families": [
+        9
+      ],
+      "cartridge_pillars": [
+        6
+      ],
+      "files": 224,
+      "bytes": 2934630,
+      "mb": 2.8
+    },
+    {
+      "id": "victronenergy/dbus_modbustcp",
+      "manifest_key": "victronenergy__dbus_modbustcp",
+      "bucket": "github_schemas",
+      "local_path": "datasets/github_schemas/victronenergy__dbus_modbustcp",
+      "license": "mit",
+      "role": "cartridge_commercial",
+      "lora_families": [],
+      "cartridge_pillars": [
+        6
+      ],
+      "files": 69,
+      "bytes": 353867,
+      "mb": 0.34
+    },
+    {
+      "id": "catboost",
+      "manifest_key": "catboost",
+      "bucket": "ml_docs",
+      "local_path": "datasets/ml_docs/catboost",
+      "license": "apache-2.0",
+      "role": "cartridge_commercial",
+      "lora_families": [],
+      "cartridge_pillars": [
+        4
+      ],
+      "files": 1172,
+      "bytes": 4414064,
+      "mb": 4.21
+    },
+    {
+      "id": "jax",
+      "manifest_key": "jax",
+      "bucket": "ml_docs",
+      "local_path": "datasets/ml_docs/jax",
+      "license": "apache-2.0",
+      "role": "cartridge_commercial",
+      "lora_families": [],
+      "cartridge_pillars": [
+        4
+      ],
+      "files": 421,
+      "bytes": 19915861,
+      "mb": 18.99
+    },
+    {
+      "id": "keras",
+      "manifest_key": "keras",
+      "bucket": "ml_docs",
+      "local_path": "datasets/ml_docs/keras",
+      "license": "apache-2.0",
+      "role": "cartridge_commercial",
+      "lora_families": [],
+      "cartridge_pillars": [
+        4
+      ],
+      "files": 393,
+      "bytes": 96394305,
+      "mb": 91.93
+    },
+    {
+      "id": "lightgbm",
+      "manifest_key": "lightgbm",
+      "bucket": "ml_docs",
+      "local_path": "datasets/ml_docs/lightgbm",
+      "license": "mit",
+      "role": "cartridge_commercial",
+      "lora_families": [],
+      "cartridge_pillars": [
+        4
+      ],
+      "files": 79,
+      "bytes": 3039990,
+      "mb": 2.9
+    },
+    {
+      "id": "numpy",
+      "manifest_key": "numpy",
+      "bucket": "ml_docs",
+      "local_path": "datasets/ml_docs/numpy",
+      "license": "bsd-3-clause",
+      "role": "cartridge_commercial",
+      "lora_families": [],
+      "cartridge_pillars": [
+        4
+      ],
+      "files": 527,
+      "bytes": 5896621,
+      "mb": 5.62
+    },
+    {
+      "id": "pandas",
+      "manifest_key": "pandas",
+      "bucket": "ml_docs",
+      "local_path": "datasets/ml_docs/pandas",
+      "license": "bsd-3-clause",
+      "role": "cartridge_commercial",
+      "lora_families": [],
+      "cartridge_pillars": [
+        4
+      ],
+      "files": 342,
+      "bytes": 12432179,
+      "mb": 11.86
+    },
+    {
+      "id": "pytorch",
+      "manifest_key": "pytorch",
+      "bucket": "ml_docs",
+      "local_path": "datasets/ml_docs/pytorch",
+      "license": "bsd-3-clause",
+      "role": "cartridge_commercial",
+      "lora_families": [],
+      "cartridge_pillars": [
+        4
+      ],
+      "files": 411,
+      "bytes": 22553003,
+      "mb": 21.51
+    },
+    {
+      "id": "scikit-learn",
+      "manifest_key": "scikit-learn",
+      "bucket": "ml_docs",
+      "local_path": "datasets/ml_docs/scikit-learn",
+      "license": "bsd-3-clause",
+      "role": "cartridge_commercial",
+      "lora_families": [],
+      "cartridge_pillars": [
+        4
+      ],
+      "files": 458,
+      "bytes": 6140800,
+      "mb": 5.86
+    },
+    {
+      "id": "tensorflow",
+      "manifest_key": "tensorflow",
+      "bucket": "ml_docs",
+      "local_path": "datasets/ml_docs/tensorflow",
+      "license": "apache-2.0",
+      "role": "cartridge_commercial",
+      "lora_families": [],
+      "cartridge_pillars": [
+        4
+      ],
+      "files": 170,
+      "bytes": 10872727,
+      "mb": 10.37
+    },
+    {
+      "id": "transformers",
+      "manifest_key": "transformers",
+      "bucket": "ml_docs",
+      "local_path": "datasets/ml_docs/transformers",
+      "license": "apache-2.0",
+      "role": "cartridge_commercial",
+      "lora_families": [],
+      "cartridge_pillars": [
+        4
+      ],
+      "files": 820,
+      "bytes": 5836321,
+      "mb": 5.57
+    },
+    {
+      "id": "xgboost",
+      "manifest_key": "xgboost",
+      "bucket": "ml_docs",
+      "local_path": "datasets/ml_docs/xgboost",
+      "license": "apache-2.0",
+      "role": "cartridge_commercial",
+      "lora_families": [],
+      "cartridge_pillars": [
+        4
+      ],
+      "files": 108,
+      "bytes": 1084035,
+      "mb": 1.03
+    },
+    {
+      "id": "docker-docs",
+      "manifest_key": "docker-docs",
+      "bucket": "tech_docs",
+      "local_path": "datasets/tech_docs/docker-docs",
+      "license": "apache-2.0",
+      "role": "cartridge_commercial",
+      "lora_families": [],
+      "cartridge_pillars": [
+        5
+      ],
+      "files": 1033,
+      "bytes": 18801208,
+      "mb": 17.93
+    },
+    {
+      "id": "esphome-docs",
+      "manifest_key": "esphome-docs",
+      "bucket": "tech_docs",
+      "local_path": "datasets/tech_docs/esphome-docs",
+      "license": "cc-by-nc-sa-4.0",
+      "role": "personal_homelab_cartridge_only",
+      "lora_families": [],
+      "cartridge_pillars": [
+        8
+      ],
+      "files": 1667,
+      "bytes": 63536975,
+      "mb": 60.59,
+      "domain": "esphome-docs"
+    },
+    {
+      "id": "fastapi",
+      "manifest_key": "fastapi",
+      "bucket": "tech_docs",
+      "local_path": "datasets/tech_docs/fastapi",
+      "license": "mit",
+      "role": "cartridge_commercial",
+      "lora_families": [],
+      "cartridge_pillars": [
+        5
+      ],
+      "files": 422,
+      "bytes": 19457222,
+      "mb": 18.56
+    },
+    {
+      "id": "developers.home-assistant",
+      "manifest_key": "home-assistant-dev-docs",
+      "bucket": "tech_docs",
+      "local_path": "datasets/tech_docs/home-assistant-dev-docs",
+      "license": "cc-by-nc-sa-4.0",
+      "role": "personal_homelab_cartridge_only",
+      "lora_families": [],
+      "cartridge_pillars": [
+        8
+      ],
+      "files": 332,
+      "bytes": 2389646,
+      "mb": 2.28,
+      "domain": "developers.home-assistant"
+    },
+    {
+      "id": "home-assistant.io",
+      "manifest_key": "home-assistant-docs",
+      "bucket": "tech_docs",
+      "local_path": "datasets/tech_docs/home-assistant-docs",
+      "license": "cc-by-nc-sa-4.0",
+      "role": "personal_homelab_cartridge_only",
+      "lora_families": [],
+      "cartridge_pillars": [
+        8
+      ],
+      "files": 1736,
+      "bytes": 10114223,
+      "mb": 9.65,
+      "domain": "home-assistant.io"
+    },
+    {
+      "id": "kubernetes-docs",
+      "manifest_key": "kubernetes-docs",
+      "bucket": "tech_docs",
+      "local_path": "datasets/tech_docs/kubernetes-docs",
+      "license": "cc-by-4.0",
+      "role": "cartridge_commercial",
+      "lora_families": [],
+      "cartridge_pillars": [
+        5
+      ],
+      "files": 227,
+      "bytes": 3312643,
+      "mb": 3.16
+    },
+    {
+      "id": "modelcontextprotocol",
+      "manifest_key": "modelcontextprotocol",
+      "bucket": "tech_docs",
+      "local_path": "datasets/tech_docs/modelcontextprotocol",
+      "license": "mit",
+      "role": "cartridge_commercial",
+      "lora_families": [],
+      "cartridge_pillars": [
+        5
+      ],
+      "files": 493,
+      "bytes": 44042838,
+      "mb": 42.0
+    },
+    {
+      "id": "nextjs-docs",
+      "manifest_key": "nextjs-docs",
+      "bucket": "tech_docs",
+      "local_path": "datasets/tech_docs/nextjs-docs",
+      "license": "mit",
+      "role": "cartridge_commercial",
+      "lora_families": [],
+      "cartridge_pillars": [
+        5
+      ],
+      "files": 519,
+      "bytes": 5360230,
+      "mb": 5.11
+    },
+    {
+      "id": "peft",
+      "manifest_key": "peft",
+      "bucket": "tech_docs",
+      "local_path": "datasets/tech_docs/peft",
+      "license": "apache-2.0",
+      "role": "cartridge_commercial",
+      "lora_families": [],
+      "cartridge_pillars": [
+        5
+      ],
+      "files": 97,
+      "bytes": 624967,
+      "mb": 0.6
+    },
+    {
+      "id": "polars",
+      "manifest_key": "polars",
+      "bucket": "tech_docs",
+      "local_path": "datasets/tech_docs/polars",
+      "license": "mit",
+      "role": "cartridge_commercial",
+      "lora_families": [],
+      "cartridge_pillars": [
+        5
+      ],
+      "files": 211,
+      "bytes": 1242794,
+      "mb": 1.19
+    },
+    {
+      "id": "postgresql-docs",
+      "manifest_key": "postgresql-docs",
+      "bucket": "tech_docs",
+      "local_path": "datasets/tech_docs/postgresql-docs",
+      "license": "postgresql",
+      "role": "cartridge_commercial",
+      "lora_families": [],
+      "cartridge_pillars": [
+        5
+      ],
+      "files": 503,
+      "bytes": 13542388,
+      "mb": 12.92
+    },
+    {
+      "id": "pydantic",
+      "manifest_key": "pydantic",
+      "bucket": "tech_docs",
+      "local_path": "datasets/tech_docs/pydantic",
+      "license": "mit",
+      "role": "cartridge_commercial",
+      "lora_families": [],
+      "cartridge_pillars": [
+        5
+      ],
+      "files": 187,
+      "bytes": 3365309,
+      "mb": 3.21
+    },
+    {
+      "id": "react-docs",
+      "manifest_key": "react-docs",
+      "bucket": "tech_docs",
+      "local_path": "datasets/tech_docs/react-docs",
+      "license": "cc-by-4.0",
+      "role": "cartridge_commercial",
+      "lora_families": [],
+      "cartridge_pillars": [
+        5
+      ],
+      "files": 254,
+      "bytes": 4515973,
+      "mb": 4.31
+    },
+    {
+      "id": "rust-book",
+      "manifest_key": "rust-book",
+      "bucket": "tech_docs",
+      "local_path": "datasets/tech_docs/rust-book",
+      "license": "apache-2.0",
+      "role": "cartridge_commercial",
+      "lora_families": [],
+      "cartridge_pillars": [
+        5
+      ],
+      "files": 159,
+      "bytes": 2415708,
+      "mb": 2.3
+    },
+    {
+      "id": "sqlalchemy",
+      "manifest_key": "sqlalchemy",
+      "bucket": "tech_docs",
+      "local_path": "datasets/tech_docs/sqlalchemy",
+      "license": "mit",
+      "role": "cartridge_commercial",
+      "lora_families": [],
+      "cartridge_pillars": [
+        5
+      ],
+      "files": 221,
+      "bytes": 5895982,
+      "mb": 5.62
+    },
+    {
+      "id": "tldr-cli",
+      "manifest_key": "tldr-cli",
+      "bucket": "tech_docs",
+      "local_path": "datasets/tech_docs/tldr-cli",
+      "license": "mit",
+      "role": "cartridge_commercial",
+      "lora_families": [],
+      "cartridge_pillars": [
+        5
+      ],
+      "files": 6874,
+      "bytes": 4215414,
+      "mb": 4.02
+    },
+    {
+      "id": "trl",
+      "manifest_key": "trl",
+      "bucket": "tech_docs",
+      "local_path": "datasets/tech_docs/trl",
+      "license": "apache-2.0",
+      "role": "cartridge_commercial",
+      "lora_families": [],
+      "cartridge_pillars": [
+        5
+      ],
+      "files": 73,
+      "bytes": 892061,
+      "mb": 0.85
+    },
+    {
+      "id": "vllm",
+      "manifest_key": "vllm",
+      "bucket": "tech_docs",
+      "local_path": "datasets/tech_docs/vllm",
+      "license": "apache-2.0",
+      "role": "cartridge_commercial",
+      "lora_families": [],
+      "cartridge_pillars": [
+        5
+      ],
+      "files": 384,
+      "bytes": 36895069,
+      "mb": 35.19
+    }
+  ],
+  "gap_supplemental_sources": [
+    {
+      "id": "DomofonResearch/Tool-Reasoning-31K",
+      "manifest_key": "DomofonResearch__Tool-Reasoning-31K",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/DomofonResearch__Tool-Reasoning-31K",
+      "license": "apache-2.0",
+      "role": "lora_train",
+      "lora_families": [
+        3
+      ],
+      "cartridge_pillars": []
+    },
+    {
+      "id": "argilla/Synth-APIGen-v0.1",
+      "manifest_key": "argilla__Synth-APIGen-v0.1",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/argilla__Synth-APIGen-v0.1",
+      "license": "apache-2.0",
+      "role": "lora_train",
+      "lora_families": [
+        3
+      ],
+      "cartridge_pillars": []
+    },
+    {
+      "id": "argilla/synthetic-concise-reasoning-sft-filtered",
+      "manifest_key": "argilla__synthetic-concise-reasoning-sft-filtered",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/argilla__synthetic-concise-reasoning-sft-filtered",
+      "license": "apache-2.0",
+      "role": "lora_train",
+      "lora_families": [
+        3,
+        4
+      ],
+      "cartridge_pillars": []
+    },
+    {
+      "id": "Michael-Kozu/Quark",
+      "manifest_key": "Michael-Kozu__Quark",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/Michael-Kozu__Quark",
+      "license": "mit",
+      "role": "lora_train",
+      "lora_families": [
+        3,
+        4
+      ],
+      "cartridge_pillars": []
+    },
+    {
+      "id": "wandb/RAGTruth-processed",
+      "manifest_key": "wandb__RAGTruth-processed",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/wandb__RAGTruth-processed",
+      "license": "mit",
+      "role": "lora_train",
+      "lora_families": [
+        5
+      ],
+      "cartridge_pillars": []
+    },
+    {
+      "id": "Rtian/DebugBench",
+      "manifest_key": "Rtian__DebugBench",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/Rtian__DebugBench",
+      "license": "apache-2.0",
+      "role": "lora_train",
+      "lora_families": [
+        2
+      ],
+      "cartridge_pillars": []
+    },
+    {
+      "id": "bigcode/commitpackft",
+      "manifest_key": "bigcode__commitpackft",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/bigcode__commitpackft",
+      "license": "mit",
+      "role": "lora_train",
+      "lora_families": [
+        2
+      ],
+      "cartridge_pillars": []
+    },
+    {
+      "id": "THUDM/LongAlign-10k",
+      "manifest_key": "zai-org__LongAlign-10k",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/zai-org__LongAlign-10k",
+      "license": "apache-2.0",
+      "role": "lora_train",
+      "lora_families": [
+        5
+      ],
+      "cartridge_pillars": []
+    },
+    {
+      "id": "gorilla-llm/Berkeley-Function-Calling-Leaderboard",
+      "manifest_key": "gorilla-llm__Berkeley-Function-Calling-Leaderboard",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/gorilla-llm__Berkeley-Function-Calling-Leaderboard",
+      "license": "apache-2.0",
+      "role": "eval_only",
+      "lora_families": [],
+      "cartridge_pillars": []
+    },
+    {
+      "id": "google/IFEval",
+      "manifest_key": "google__IFEval",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/google__IFEval",
+      "license": "apache-2.0",
+      "role": "eval_only",
+      "lora_families": [],
+      "cartridge_pillars": []
+    },
+    {
+      "id": "bigcode/humanevalpack",
+      "manifest_key": "bigcode__humanevalpack",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/bigcode__humanevalpack",
+      "license": "mit",
+      "role": "eval_only",
+      "lora_families": [],
+      "cartridge_pillars": []
+    }
+  ]
+}

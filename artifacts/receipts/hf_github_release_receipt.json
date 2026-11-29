@@ -1,0 +1,77 @@
+{
+  "schema_version": "5.2.0",
+  "status": "PUBLISHED",
+  "hf_repo_id": "Svobikl/lora-cartridge",
+  "counts": {
+    "commercial_cartridges": 245,
+    "homelab_nc_cartridges": 15,
+    "qwen35_loras": 124,
+    "inkling2_loras": 124,
+    "super_mini_adapters": 2,
+    "cc_by_nc_in_loras": 0,
+    "cc_by_nc_in_commercial_cartridges": 0
+  },
+  "staged_files": {
+    "super_mini_adapters.tar.gz": {
+      "bytes": 83135461,
+      "sha256": "6a5c876e101c2067c090d57dcb82839be375f6d19f7244814a097d1ecd003a80",
+      "members": 2
+    },
+    "hotpool_loras.tar.gz": {
+      "bytes": 529758485,
+      "sha256": "3745474d34388cd2e19a78e3b40599272577c72c249580627e765122c8cdf92c",
+      "members": 18
+    },
+    "cartridges_commercial_245.tar.gz": {
+      "bytes": 16386951,
+      "sha256": "4b88779066b28441ae7f7f9987cd70dc6e82bde2fcb50a9c1430ce6e7084470f",
+      "members": 735
+    },
+    "cartridges_homelab_nc_15.tar.gz": {
+      "bytes": 1001051,
+      "sha256": "81fec05abcd440b132299531a797db0a00259c988489f3d32cabbbe1de9f6b4e",
+      "members": 45
+    },
+    "loras_qwen35_124.tar.gz": {
+      "bytes": 5122167366,
+      "sha256": "7db1596270750fae62806b42be58a7487e595f394cf470b894804140b52504c4",
+      "members": 124
+    },
+    "loras_inkling2_124.tar.gz": {
+      "bytes": 2051042416,
+      "sha256": "15d9eb36e40007a5663cdf2dd26763d8eb8087c719eb29cedbd6c897ab9c8675",
+      "members": 124
+    },
+    "swarm_index.json": {
+      "bytes": 2643145,
+      "sha256": "e47b12c0e87b1c6dc376172aa0570bc27814a57a8734a0ea59b28a979f550734"
+    },
+    "inkling_cured.jinja": {
+      "bytes": 7633,
+      "sha256": "ddea25755f896a3fe084f9bc7e3fd4a38406419049d0030d77746099c7386443"
+    },
+    "README.md": {
+      "bytes": 10315,
+      "sha256": "e99f6b4dd92ae87c237ea914c16e9042acd4bfcb908c0b0cc5bb546d0609fc0b"
+    }
+  },
+  "published": {
+    "hf_repo_url": "https://huggingface.co/datasets/Svobikl/lora-cartridge",
+    "hf_commit": "518800609d8db3bf4d87549137bc36d3e2ec3eb3",
+    "hf_live_files": [
+      "README.md",
+      "swarm_index.json",
+      "inkling_cured.jinja",
+      "cartridges_commercial_245.tar.gz",
+      "cartridges_homelab_nc_15.tar.gz"
+    ],
+    "hf_pending_large_archives_over_50mib": [
+      "super_mini_adapters.tar.gz",
+      "hotpool_loras.tar.gz",
+      "loras_inkling2_124.tar.gz",
+      "loras_qwen35_124.tar.gz"
+    ],
+    "github_repo_url": "https://github.com/Svobikl/lora-cartridge.git",
+    "github_pushed": true
+  }
+}

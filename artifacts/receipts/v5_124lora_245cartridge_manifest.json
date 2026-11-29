@@ -1,0 +1,103 @@
+{
+  "schema_version": "5.0.0",
+  "status": "PASS",
+  "m1_model_inspector": {
+    "profiles_inspected": [
+      "inkling-2-mini",
+      "qwen3.8-27b",
+      "qwen4-hybrid-moe"
+    ],
+    "qwen38_max_num_seqs": 4,
+    "inkling_effective_lora_alpha": 10.0,
+    "qwen4_qsa_enabled": true,
+    "qwen38_template_audit": {
+      "xhigh_detected": true,
+      "patched": true,
+      "quant_status": "protected_mixed_precision"
+    }
+  },
+  "m2_cartridge_kvtc": {
+    "replay_ratio": 0.15,
+    "numeric_span_weights": [
+      1.0,
+      3.0,
+      1.0,
+      3.0,
+      3.0
+    ],
+    "sorted_cartridge_ids": [
+      "cart_a",
+      "cart_z"
+    ],
+    "composed_sha256": "03f69c38a08c69754d8b611de85efc6ce4b0a8bc497164ab9e220c7ed583cd7d",
+    "kvtc_4x256": {
+      "shape": [
+        4,
+        256
+      ],
+      "raw_bytes": 4096,
+      "compressed_bytes": 154,
+      "compression_ratio": 26.5974025974026,
+      "cosine_similarity": 0.999393858231042,
+      "mse": 0.00029954683333423255,
+      "avx1_safe": true
+    },
+    "kvtc_8x128": {
+      "shape": [
+        8,
+        128
+      ],
+      "raw_bytes": 4096,
+      "compressed_bytes": 154,
+      "compression_ratio": 26.5974025974026,
+      "cosine_similarity": 0.9996932243514706,
+      "mse": 0.0002910388290622346,
+      "avx1_safe": true
+    }
+  },
+  "m3_swarm_partition": {
+    "total_loras": 124,
+    "total_cartridges_all": 260,
+    "total_cartridges_commercial_only": 245,
+    "homelab_only_cartridges": 15,
+    "cc_by_nc_in_loras": 0,
+    "orthogonal_selected": [
+      "lora-a",
+      "lora-b"
+    ]
+  },
+  "m3_benchmark_gates": {
+    "pass_pow_4": 0.014285714285714285,
+    "ece_10bin_sample": 0.1375,
+    "panic_loop_detected": true,
+    "eval_contamination_clean": true
+  },
+  "m4_orchestrator_apc": {
+    "direct_sum_max_abs_diff": 3.552713678800501e-14,
+    "selected_loras": [
+      "lora-home-assistant-service-calls",
+      "lora-home-assistant-yaml-jinja",
+      "lora-esphome-mqtt-matter-iot"
+    ],
+    "selected_cartridges": [
+      "cart-p8-homelab-nc-003",
+      "cart-p8-homelab-nc-006"
+    ],
+    "cartridge_margin": 0.477273,
+    "first_user_idx": 1,
+    "turn_1_to_3_apc_hit": true,
+    "stop_tokens": [
+      "</tool_call>"
+    ],
+    "reasoning_effort": "low"
+  },
+  "m5_off_context_bypass": {
+    "selected_loras": [
+      "lora-swe-python-backend"
+    ],
+    "selected_cartridges_count": 0,
+    "cartridge_margin": -0.123811,
+    "reasoning_effort": "low",
+    "messages_untouched": true
+  }
+}

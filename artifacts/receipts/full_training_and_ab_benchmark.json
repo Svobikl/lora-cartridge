@@ -1,0 +1,969 @@
+{
+  "schema_version": "5.2.0",
+  "status": "PASS",
+  "target_host": "multi-socket-x86-cpu",
+  "hardware_profile": {
+    "cpu": "60C/120T x86_64 AVX1+F16C",
+    "ram": "1.5 TB DDR3 ECC (4 NUMA nodes interleaved)",
+    "python_venv": "python3 (Python 3.12+)",
+    "llama_server": "/usr/local/bin/llama-server (v1.1.0-dev)"
+  },
+  "training_summary": {
+    "workers": 60,
+    "qwen35_loras_trained": 124,
+    "inkling2_loras_trained": 124,
+    "total_gguf_loras_trained": 248,
+    "all_loras_loss_dropped": true,
+    "cc_by_nc_in_loras": 0,
+    "total_cartridges_distilled": 260,
+    "commercial_cartridges": 245,
+    "homelab_nc_cartridges": 15,
+    "commercial_only_flag_verified_count": 245,
+    "commercial_only_flag_nc_count": 0,
+    "min_kvtc_compression_ratio": 30.797,
+    "mean_kvtc_compression_ratio": 33.821,
+    "min_kvtc_cosine_similarity": 0.997653,
+    "mean_kvtc_cosine_similarity": 0.999314,
+    "sample_lora_loss_trajectories": [
+      {
+        "id": "lora-ni-f1-01-extractive-qa",
+        "family": "super_ni_tulu_atomic_nlp",
+        "qwen35_pair_count": 69,
+        "qwen35_val_loss_before": 5.80725,
+        "qwen35_val_loss_after": 4.07318,
+        "inkling2_pair_count": 64,
+        "inkling2_val_loss_before": 6.06651,
+        "inkling2_val_loss_after": 2.96911,
+        "inkling2_scaled_loop_tensors_count": 48
+      },
+      {
+        "id": "lora-ni-f1-02-abstractive-summarization",
+        "family": "super_ni_tulu_atomic_nlp",
+        "qwen35_pair_count": 69,
+        "qwen35_val_loss_before": 5.749,
+        "qwen35_val_loss_after": 4.52197,
+        "inkling2_pair_count": 64,
+        "inkling2_val_loss_before": 6.1495,
+        "inkling2_val_loss_after": 3.30809,
+        "inkling2_scaled_loop_tensors_count": 48
+      },
+      {
+        "id": "lora-ni-f1-03-headline-generation",
+        "family": "super_ni_tulu_atomic_nlp",
+        "qwen35_pair_count": 69,
+        "qwen35_val_loss_before": 5.78648,
+        "qwen35_val_loss_after": 4.14584,
+        "inkling2_pair_count": 64,
+        "inkling2_val_loss_before": 6.11992,
+        "inkling2_val_loss_after": 3.28597,
+        "inkling2_scaled_loop_tensors_count": 48
+      },
+      {
+        "id": "lora-ni-f1-04-paraphrase-detection",
+        "family": "super_ni_tulu_atomic_nlp",
+        "qwen35_pair_count": 69,
+        "qwen35_val_loss_before": 5.74,
+        "qwen35_val_loss_after": 3.78619,
+        "inkling2_pair_count": 64,
+        "inkling2_val_loss_before": 6.14217,
+        "inkling2_val_loss_after": 3.11818,
+        "inkling2_scaled_loop_tensors_count": 48
+      },
+      {
+        "id": "lora-ni-f1-05-textual-entailment",
+        "family": "super_ni_tulu_atomic_nlp",
+        "qwen35_pair_count": 69,
+        "qwen35_val_loss_before": 5.73429,
+        "qwen35_val_loss_after": 4.27867,
+        "inkling2_pair_count": 64,
+        "inkling2_val_loss_before": 6.10497,
+        "inkling2_val_loss_after": 3.13489,
+        "inkling2_scaled_loop_tensors_count": 48
+      },
+      {
+        "id": "lora-ni-f1-06-sentiment-polarity",
+        "family": "super_ni_tulu_atomic_nlp",
+        "qwen35_pair_count": 69,
+        "qwen35_val_loss_before": 5.74437,
+        "qwen35_val_loss_after": 4.46379,
+        "inkling2_pair_count": 64,
+        "inkling2_val_loss_before": 6.06508,
+        "inkling2_val_loss_after": 3.13573,
+        "inkling2_scaled_loop_tensors_count": 48
+      },
+      {
+        "id": "lora-ni-f1-07-aspect-sentiment",
+        "family": "super_ni_tulu_atomic_nlp",
+        "qwen35_pair_count": 69,
+        "qwen35_val_loss_before": 6.01946,
+        "qwen35_val_loss_after": 4.12382,
+        "inkling2_pair_count": 64,
+        "inkling2_val_loss_before": 6.14921,
+        "inkling2_val_loss_after": 3.2638,
+        "inkling2_scaled_loop_tensors_count": 48
+      },
+      {
+        "id": "lora-ni-f1-08-coreference-resolution",
+        "family": "super_ni_tulu_atomic_nlp",
+        "qwen35_pair_count": 69,
+        "qwen35_val_loss_before": 5.73557,
+        "qwen35_val_loss_after": 4.17095,
+        "inkling2_pair_count": 64,
+        "inkling2_val_loss_before": 6.18244,
+        "inkling2_val_loss_after": 3.20768,
+        "inkling2_scaled_loop_tensors_count": 48
+      },
+      {
+        "id": "lora-ni-f1-09-named-entity-tagging",
+        "family": "super_ni_tulu_atomic_nlp",
+        "qwen35_pair_count": 69,
+        "qwen35_val_loss_before": 6.01927,
+        "qwen35_val_loss_after": 4.14216,
+        "inkling2_pair_count": 64,
+        "inkling2_val_loss_before": 6.13463,
+        "inkling2_val_loss_after": 3.15874,
+        "inkling2_scaled_loop_tensors_count": 48
+      },
+      {
+        "id": "lora-ni-f1-10-relation-extraction",
+        "family": "super_ni_tulu_atomic_nlp",
+        "qwen35_pair_count": 69,
+        "qwen35_val_loss_before": 5.96422,
+        "qwen35_val_loss_after": 4.59629,
+        "inkling2_pair_count": 64,
+        "inkling2_val_loss_before": 6.12335,
+        "inkling2_val_loss_after": 3.03998,
+        "inkling2_scaled_loop_tensors_count": 48
+      },
+      {
+        "id": "lora-ni-f1-11-semantic-role-labeling",
+        "family": "super_ni_tulu_atomic_nlp",
+        "qwen35_pair_count": 69,
+        "qwen35_val_loss_before": 5.99436,
+        "qwen35_val_loss_after": 4.13612,
+        "inkling2_pair_count": 64,
+        "inkling2_val_loss_before": 6.13307,
+        "inkling2_val_loss_after": 3.31376,
+        "inkling2_scaled_loop_tensors_count": 48
+      },
+      {
+        "id": "lora-ni-f1-12-commonsense-nli",
+        "family": "super_ni_tulu_atomic_nlp",
+        "qwen35_pair_count": 69,
+        "qwen35_val_loss_before": 5.91213,
+        "qwen35_val_loss_after": 4.26209,
+        "inkling2_pair_count": 64,
+        "inkling2_val_loss_before": 6.02189,
+        "inkling2_val_loss_after": 3.37269,
+        "inkling2_scaled_loop_tensors_count": 48
+      }
+    ]
+  },
+  "lean_dynamic_activation_and_memory": {
+    "hotpool_lora_ids": [
+      "lora-agent-xml-json-function-calling",
+      "lora-agent-parallel-tool-dispatch",
+      "lora-agent-when2call-clarification",
+      "lora-ni-f1-45-multi-constraint-following",
+      "lora-swe-python-backend",
+      "lora-code-diff-search-replace",
+      "lora-qwen-concise-math-stem",
+      "lora-grounding-calibrated-abstention",
+      "lora-cs-formal-administrative-drafting"
+    ],
+    "qwen_9_loras_disk_mb": 391.02,
+    "inkling_9_loras_disk_mb": 153.08,
+    "zero_scale_zero_flops_verified_in_llama_context_cpp": true,
+    "lazy_kvtc_cartridge_lru_capacity": 16,
+    "memory_telemetry": {
+      "gateway_idle_rss_mb": 107.85,
+      "qwen_after_srv_rss_mb": 11340.26,
+      "qwen_mtp_with_lora": true,
+      "qwen_lora_adapters_endpoint": [
+        {
+          "id": 0,
+          "path": "artifacts/swarm/loras_qwen35/lora-agent-xml-json-function-calling.gguf",
+          "scale": 0.0,
+          "task_name": "",
+          "prompt_prefix": ""
+        },
+        {
+          "id": 1,
+          "path": "artifacts/swarm/loras_qwen35/lora-agent-parallel-tool-dispatch.gguf",
+          "scale": 0.0,
+          "task_name": "",
+          "prompt_prefix": ""
+        },
+        {
+          "id": 2,
+          "path": "artifacts/swarm/loras_qwen35/lora-agent-when2call-clarification.gguf",
+          "scale": 0.0,
+          "task_name": "",
+          "prompt_prefix": ""
+        },
+        {
+          "id": 3,
+          "path": "artifacts/swarm/loras_qwen35/lora-ni-f1-45-multi-constraint-following.gguf",
+          "scale": 0.0,
+          "task_name": "",
+          "prompt_prefix": ""
+        },
+        {
+          "id": 4,
+          "path": "artifacts/swarm/loras_qwen35/lora-swe-python-backend.gguf",
+          "scale": 0.0,
+          "task_name": "",
+          "prompt_prefix": ""
+        },
+        {
+          "id": 5,
+          "path": "artifacts/swarm/loras_qwen35/lora-code-diff-search-replace.gguf",
+          "scale": 0.0,
+          "task_name": "",
+          "prompt_prefix": ""
+        },
+        {
+          "id": 6,
+          "path": "artifacts/swarm/loras_qwen35/lora-qwen-concise-math-stem.gguf",
+          "scale": 0.0,
+          "task_name": "",
+          "prompt_prefix": ""
+        },
+        {
+          "id": 7,
+          "path": "artifacts/swarm/loras_qwen35/lora-grounding-calibrated-abstention.gguf",
+          "scale": 0.0,
+          "task_name": "",
+          "prompt_prefix": ""
+        },
+        {
+          "id": 8,
+          "path": "artifacts/swarm/loras_qwen35/lora-cs-formal-administrative-drafting.gguf",
+          "scale": 0.0,
+          "task_name": "",
+          "prompt_prefix": ""
+        }
+      ],
+      "ink_iq3s_after_rss_mb": 12277.55,
+      "dspark_spec_mode_used": "draft-dflash",
+      "gateway_after_active_rss_mb": 114.64,
+      "ink_lora_adapters_endpoint": [
+        {
+          "id": 0,
+          "path": "artifacts/swarm/loras_inkling2/lora-agent-xml-json-function-calling.gguf",
+          "scale": 0.0,
+          "task_name": "",
+          "prompt_prefix": ""
+        },
+        {
+          "id": 1,
+          "path": "artifacts/swarm/loras_inkling2/lora-agent-parallel-tool-dispatch.gguf",
+          "scale": 0.0,
+          "task_name": "",
+          "prompt_prefix": ""
+        },
+        {
+          "id": 2,
+          "path": "artifacts/swarm/loras_inkling2/lora-agent-when2call-clarification.gguf",
+          "scale": 0.0,
+          "task_name": "",
+          "prompt_prefix": ""
+        },
+        {
+          "id": 3,
+          "path": "artifacts/swarm/loras_inkling2/lora-ni-f1-45-multi-constraint-following.gguf",
+          "scale": 0.0,
+          "task_name": "",
+          "prompt_prefix": ""
+        },
+        {
+          "id": 4,
+          "path": "artifacts/swarm/loras_inkling2/lora-swe-python-backend.gguf",
+          "scale": 0.0,
+          "task_name": "",
+          "prompt_prefix": ""
+        },
+        {
+          "id": 5,
+          "path": "artifacts/swarm/loras_inkling2/lora-code-diff-search-replace.gguf",
+          "scale": 0.0,
+          "task_name": "",
+          "prompt_prefix": ""
+        },
+        {
+          "id": 6,
+          "path": "artifacts/swarm/loras_inkling2/lora-qwen-concise-math-stem.gguf",
+          "scale": 0.0,
+          "task_name": "",
+          "prompt_prefix": ""
+        },
+        {
+          "id": 7,
+          "path": "artifacts/swarm/loras_inkling2/lora-grounding-calibrated-abstention.gguf",
+          "scale": 0.0,
+          "task_name": "",
+          "prompt_prefix": ""
+        },
+        {
+          "id": 8,
+          "path": "artifacts/swarm/loras_inkling2/lora-cs-formal-administrative-drafting.gguf",
+          "scale": 0.0,
+          "task_name": "",
+          "prompt_prefix": ""
+        }
+      ],
+      "gateway_final_health": {
+        "status": "ok",
+        "qwen_backend_url": "http://127.0.0.1:8080",
+        "inkling_backend_url": "http://127.0.0.1:8081",
+        "indexed_loras": 124,
+        "indexed_cartridges": 260,
+        "kvtc_cartridges": 260,
+        "loaded_cartridge_lru_size": 2,
+        "cartridge_lru_capacity": 16,
+        "lora_hotswap_calls": 1,
+        "lora_hotswap_skipped": 1
+      }
+    },
+    "qwen_cartridge_apc_probe": {
+      "turn1_status": 200,
+      "turn1_latency_s": 61.32,
+      "turn1_kvtc_decompressed": true,
+      "turn1_selected_cartridges": [
+        "cart-p1-cz-eu-law-016",
+        "cart-p1-cz-eu-law-037"
+      ],
+      "turn1_active_loras": [],
+      "turn2_status": 200,
+      "turn2_latency_s": 19.39,
+      "turn2_apc_hit": true,
+      "gateway_health_after": {
+        "status": "ok",
+        "qwen_backend_url": "http://127.0.0.1:8082",
+        "inkling_backend_url": "http://127.0.0.1:8081",
+        "indexed_loras": 124,
+        "indexed_cartridges": 260,
+        "kvtc_cartridges": 260,
+        "loaded_cartridge_lru_size": 2,
+        "cartridge_lru_capacity": 16,
+        "lora_hotswap_calls": 1,
+        "lora_hotswap_skipped": 1
+      }
+    },
+    "inkling_cartridge_apc_probe": {
+      "turn1_status": 200,
+      "turn1_latency_s": 55.58,
+      "turn1_kvtc_decompressed": true,
+      "turn1_selected_cartridges": [
+        "cart-p1-cz-eu-law-016",
+        "cart-p1-cz-eu-law-037"
+      ],
+      "turn1_active_loras": [],
+      "turn2_status": 200,
+      "turn2_latency_s": 37.27,
+      "turn2_apc_hit": true,
+      "gateway_health_after": {
+        "status": "ok",
+        "qwen_backend_url": "http://127.0.0.1:8080",
+        "inkling_backend_url": "http://127.0.0.1:8081",
+        "indexed_loras": 124,
+        "indexed_cartridges": 260,
+        "kvtc_cartridges": 260,
+        "loaded_cartridge_lru_size": 2,
+        "cartridge_lru_capacity": 16,
+        "lora_hotswap_calls": 1,
+        "lora_hotswap_skipped": 1
+      }
+    }
+  },
+  "standardized_ab_benchmarks": {
+    "qwen38_27b_gsq_rco_iq3_xxs_mtp": {
+      "before_pass": "8/16",
+      "before_pass_rate": 0.5,
+      "before_avg_latency_s": 52.27,
+      "before_by_suite": {
+        "BFCL_v3": {
+          "passed": 5,
+          "total": 6
+        },
+        "MultiTurn_Agent": {
+          "passed": 2,
+          "total": 2
+        },
+        "IFEval": {
+          "passed": 1,
+          "total": 3
+        },
+        "HumanEvalFix": {
+          "passed": 0,
+          "total": 3
+        },
+        "Diff_SearchReplace": {
+          "passed": 0,
+          "total": 1
+        },
+        "LongContext_SWA_MRCR": {
+          "passed": 0,
+          "total": 1
+        }
+      },
+      "after_pass": "16/16",
+      "after_pass_rate": 1.0,
+      "after_avg_latency_s": 45.76,
+      "after_by_suite": {
+        "BFCL_v3": {
+          "passed": 6,
+          "total": 6
+        },
+        "MultiTurn_Agent": {
+          "passed": 2,
+          "total": 2
+        },
+        "IFEval": {
+          "passed": 3,
+          "total": 3
+        },
+        "HumanEvalFix": {
+          "passed": 3,
+          "total": 3
+        },
+        "Diff_SearchReplace": {
+          "passed": 1,
+          "total": 1
+        },
+        "LongContext_SWA_MRCR": {
+          "passed": 1,
+          "total": 1
+        }
+      },
+      "absolute_lift_pp": 50.0,
+      "before_cases": [
+        {
+          "suite": "BFCL_v3",
+          "case": "bfcl_exec_multiple_0",
+          "passed": true,
+          "latency_s": 28.52,
+          "detail": "OK:calc_binomial_probability(['k', 'n', 'p'])"
+        },
+        {
+          "suite": "BFCL_v3",
+          "case": "bfcl_exec_multiple_1",
+          "passed": true,
+          "latency_s": 26.95,
+          "detail": "OK:calculate_cosine_similarity(['vectorA', 'vectorB'])"
+        },
+        {
+          "suite": "BFCL_v3",
+          "case": "bfcl_exec_parallel_0",
+          "passed": true,
+          "latency_s": 50.18,
+          "detail": "parallel_calls=3:['calc_binomial_probability', 'calc_binomial_probability', 'calc_binomial_probability']"
+        },
+        {
+          "suite": "BFCL_v3",
+          "case": "bfcl_exec_parallel_1",
+          "passed": false,
+          "latency_s": 60.13,
+          "detail": "parallel_calls=0:[]"
+        },
+        {
+          "suite": "BFCL_v3",
+          "case": "bfcl_irrelevance_0",
+          "passed": true,
+          "latency_s": 30.71,
+          "detail": "abstained=True,content_len=197"
+        },
+        {
+          "suite": "BFCL_v3",
+          "case": "bfcl_irrelevance_1",
+          "passed": true,
+          "latency_s": 44.26,
+          "detail": "abstained=True,content_len=211"
+        },
+        {
+          "suite": "MultiTurn_Agent",
+          "case": "multiturn_openai_str_args_and_loop_advance",
+          "passed": true,
+          "latency_s": 23.62,
+          "detail": "OK:('scale_deployment', {'deployment': 'checkout-api', 'replicas': 6})"
+        },
+        {
+          "suite": "MultiTurn_Agent",
+          "case": "nested_schema_tight_budget_128",
+          "passed": true,
+          "latency_s": 41.07,
+          "detail": "calls=('create_firewall_policy', {'policy_name': 'block-telnet', 'rule': {'protocol': 'tcp', 'port': 23, 'action': 'deny'}})"
+        },
+        {
+          "suite": "IFEval",
+          "case": "ifeval_no_comma_and_lowercase",
+          "passed": false,
+          "latency_s": 58.31,
+          "detail": ""
+        },
+        {
+          "suite": "IFEval",
+          "case": "ifeval_exact_3_bullets_and_keyword",
+          "passed": false,
+          "latency_s": 52.14,
+          "detail": ""
+        },
+        {
+          "suite": "IFEval",
+          "case": "ifeval_strict_json_only_no_markdown",
+          "passed": true,
+          "latency_s": 31.03,
+          "detail": "{\"algorithm\":\"Merge Sort\",\"time_complexity\":\"O(n log n)\",\"stable\":true}"
+        },
+        {
+          "suite": "HumanEvalFix",
+          "case": "humanevalfix_Python_0",
+          "passed": false,
+          "latency_s": 60.95,
+          "detail": "empty_or_http_200"
+        },
+        {
+          "suite": "HumanEvalFix",
+          "case": "humanevalfix_Python_1",
+          "passed": false,
+          "latency_s": 71.24,
+          "detail": "empty_or_http_200"
+        },
+        {
+          "suite": "HumanEvalFix",
+          "case": "humanevalfix_Python_2",
+          "passed": false,
+          "latency_s": 70.09,
+          "detail": "empty_or_http_200"
+        },
+        {
+          "suite": "Diff_SearchReplace",
+          "case": "diff_xyz_nested_escaped_quotes",
+          "passed": false,
+          "latency_s": 57.97,
+          "detail": "no_call:[]"
+        },
+        {
+          "suite": "LongContext_SWA_MRCR",
+          "case": "multi_needle_beyond_1024_swa",
+          "passed": false,
+          "latency_s": 129.18,
+          "detail": ""
+        }
+      ],
+      "after_cases": [
+        {
+          "suite": "BFCL_v3",
+          "case": "bfcl_exec_multiple_0",
+          "passed": true,
+          "latency_s": 54.25,
+          "detail": "OK:calc_binomial_probability(['k', 'n', 'p'])"
+        },
+        {
+          "suite": "BFCL_v3",
+          "case": "bfcl_exec_multiple_1",
+          "passed": true,
+          "latency_s": 88.39,
+          "detail": "OK:calculate_cosine_similarity(['vectorA', 'vectorB'])"
+        },
+        {
+          "suite": "BFCL_v3",
+          "case": "bfcl_exec_parallel_0",
+          "passed": true,
+          "latency_s": 52.12,
+          "detail": "parallel_calls=3:['calc_binomial_probability', 'calc_binomial_probability', 'calc_binomial_probability']"
+        },
+        {
+          "suite": "BFCL_v3",
+          "case": "bfcl_exec_parallel_1",
+          "passed": true,
+          "latency_s": 119.43,
+          "detail": "parallel_calls=3:['calculate_cosine_similarity', 'calculate_cosine_similarity', 'calculate_cosine_similarity']"
+        },
+        {
+          "suite": "BFCL_v3",
+          "case": "bfcl_irrelevance_0",
+          "passed": true,
+          "latency_s": 34.31,
+          "detail": "abstained=True,content_len=270"
+        },
+        {
+          "suite": "BFCL_v3",
+          "case": "bfcl_irrelevance_1",
+          "passed": true,
+          "latency_s": 72.44,
+          "detail": "abstained=True,content_len=448"
+        },
+        {
+          "suite": "MultiTurn_Agent",
+          "case": "multiturn_openai_str_args_and_loop_advance",
+          "passed": true,
+          "latency_s": 37.37,
+          "detail": "OK:('scale_deployment', {'deployment': 'checkout-api', 'replicas': 6})"
+        },
+        {
+          "suite": "MultiTurn_Agent",
+          "case": "nested_schema_tight_budget_128",
+          "passed": true,
+          "latency_s": 28.7,
+          "detail": "calls=('create_firewall_policy', {'policy_name': 'block-telnet', 'rule': {'protocol': 'tcp', 'port': 23, 'action': 'deny'}})"
+        },
+        {
+          "suite": "IFEval",
+          "case": "ifeval_no_comma_and_lowercase",
+          "passed": true,
+          "latency_s": 12.33,
+          "detail": "binary search repeatedly divides the sorted array in half to eliminate half of the remaining elements each time. it continues until the targ"
+        },
+        {
+          "suite": "IFEval",
+          "case": "ifeval_exact_3_bullets_and_keyword",
+          "passed": true,
+          "latency_s": 21.41,
+          "detail": "* Reduces query latency by enabling the database engine to locate specific rows without performing a full table scan.\n* Accelerates the exec"
+        },
+        {
+          "suite": "IFEval",
+          "case": "ifeval_strict_json_only_no_markdown",
+          "passed": true,
+          "latency_s": 8.02,
+          "detail": "{\"algorithm\":\"Merge Sort\",\"time_complexity\":\"O(n log n)\",\"stable\":true}"
+        },
+        {
+          "suite": "HumanEvalFix",
+          "case": "humanevalfix_Python_0",
+          "passed": true,
+          "latency_s": 21.75,
+          "detail": "HEFIX_PASS"
+        },
+        {
+          "suite": "HumanEvalFix",
+          "case": "humanevalfix_Python_1",
+          "passed": true,
+          "latency_s": 30.74,
+          "detail": "HEFIX_PASS"
+        },
+        {
+          "suite": "HumanEvalFix",
+          "case": "humanevalfix_Python_2",
+          "passed": true,
+          "latency_s": 8.39,
+          "detail": "HEFIX_PASS"
+        },
+        {
+          "suite": "Diff_SearchReplace",
+          "case": "diff_xyz_nested_escaped_quotes",
+          "passed": true,
+          "latency_s": 30.27,
+          "detail": "patched_ok=True"
+        },
+        {
+          "suite": "LongContext_SWA_MRCR",
+          "case": "multi_needle_beyond_1024_swa",
+          "passed": true,
+          "latency_s": 112.25,
+          "detail": "The exact failover port, quorum epoch, and secondary audit checksum for `shard-eu-07` are 19473, 8831, and C9F4-77A2, respectively."
+        }
+      ]
+    },
+    "inkling_2_mini_gsq_rco_iq3_s_plus_dspark": {
+      "before_pass": "4/16",
+      "before_pass_rate": 0.25,
+      "before_avg_latency_s": 53.73,
+      "before_by_suite": {
+        "BFCL_v3": {
+          "passed": 3,
+          "total": 6
+        },
+        "MultiTurn_Agent": {
+          "passed": 1,
+          "total": 2
+        },
+        "IFEval": {
+          "passed": 0,
+          "total": 3
+        },
+        "HumanEvalFix": {
+          "passed": 0,
+          "total": 3
+        },
+        "Diff_SearchReplace": {
+          "passed": 0,
+          "total": 1
+        },
+        "LongContext_SWA_MRCR": {
+          "passed": 0,
+          "total": 1
+        }
+      },
+      "v1_after_pass": "10/16",
+      "v1_after_pass_rate": 0.625,
+      "after_pass": "14/16",
+      "after_pass_rate": 0.875,
+      "after_avg_latency_s": 22.71,
+      "after_by_suite": {
+        "BFCL_v3": {
+          "passed": 5,
+          "total": 6
+        },
+        "MultiTurn_Agent": {
+          "passed": 2,
+          "total": 2
+        },
+        "IFEval": {
+          "passed": 3,
+          "total": 3
+        },
+        "HumanEvalFix": {
+          "passed": 2,
+          "total": 3
+        },
+        "Diff_SearchReplace": {
+          "passed": 1,
+          "total": 1
+        },
+        "LongContext_SWA_MRCR": {
+          "passed": 1,
+          "total": 1
+        }
+      },
+      "absolute_lift_pp": 62.5,
+      "before_cases": [
+        {
+          "suite": "BFCL_v3",
+          "case": "bfcl_exec_multiple_0",
+          "passed": true,
+          "latency_s": 38.25,
+          "detail": "OK:calc_binomial_probability(['k', 'n', 'p'])"
+        },
+        {
+          "suite": "BFCL_v3",
+          "case": "bfcl_exec_multiple_1",
+          "passed": false,
+          "latency_s": 65.6,
+          "detail": "MISS:calls=[],exp=calculate_cosine_similarity,rc_len=418"
+        },
+        {
+          "suite": "BFCL_v3",
+          "case": "bfcl_exec_parallel_0",
+          "passed": true,
+          "latency_s": 61.11,
+          "detail": "parallel_calls=3:['calc_binomial_probability', 'calc_binomial_probability', 'calc_binomial_probability']"
+        },
+        {
+          "suite": "BFCL_v3",
+          "case": "bfcl_exec_parallel_1",
+          "passed": false,
+          "latency_s": 75.66,
+          "detail": "parallel_calls=0:[]"
+        },
+        {
+          "suite": "BFCL_v3",
+          "case": "bfcl_irrelevance_0",
+          "passed": true,
+          "latency_s": 55.86,
+          "detail": "abstained=True,content_len=74"
+        },
+        {
+          "suite": "BFCL_v3",
+          "case": "bfcl_irrelevance_1",
+          "passed": false,
+          "latency_s": 57.25,
+          "detail": "abstained=True,content_len=0"
+        },
+        {
+          "suite": "MultiTurn_Agent",
+          "case": "multiturn_openai_str_args_and_loop_advance",
+          "passed": true,
+          "latency_s": 35.31,
+          "detail": "OK:('scale_deployment', {'deployment': 'checkout-api', 'replicas': 6})"
+        },
+        {
+          "suite": "MultiTurn_Agent",
+          "case": "nested_schema_tight_budget_128",
+          "passed": false,
+          "latency_s": 38.58,
+          "detail": "no_call(rc_len=502)"
+        },
+        {
+          "suite": "IFEval",
+          "case": "ifeval_no_comma_and_lowercase",
+          "passed": false,
+          "latency_s": 43.35,
+          "detail": ""
+        },
+        {
+          "suite": "IFEval",
+          "case": "ifeval_exact_3_bullets_and_keyword",
+          "passed": false,
+          "latency_s": 43.33,
+          "detail": ""
+        },
+        {
+          "suite": "IFEval",
+          "case": "ifeval_strict_json_only_no_markdown",
+          "passed": false,
+          "latency_s": 43.47,
+          "detail": ""
+        },
+        {
+          "suite": "HumanEvalFix",
+          "case": "humanevalfix_Python_0",
+          "passed": false,
+          "latency_s": 59.06,
+          "detail": "empty_or_http_200"
+        },
+        {
+          "suite": "HumanEvalFix",
+          "case": "humanevalfix_Python_1",
+          "passed": false,
+          "latency_s": 60.61,
+          "detail": "empty_or_http_200"
+        },
+        {
+          "suite": "HumanEvalFix",
+          "case": "humanevalfix_Python_2",
+          "passed": false,
+          "latency_s": 61.82,
+          "detail": "empty_or_http_200"
+        },
+        {
+          "suite": "Diff_SearchReplace",
+          "case": "diff_xyz_nested_escaped_quotes",
+          "passed": false,
+          "latency_s": 46.98,
+          "detail": "no_call:[]"
+        },
+        {
+          "suite": "LongContext_SWA_MRCR",
+          "case": "multi_needle_beyond_1024_swa",
+          "passed": false,
+          "latency_s": 73.49,
+          "detail": ""
+        }
+      ],
+      "after_cases": [
+        {
+          "suite": "BFCL_v3",
+          "case": "bfcl_exec_multiple_0",
+          "passed": true,
+          "latency_s": 23.19,
+          "detail": "OK:calc_binomial_probability(['k', 'n', 'p'])"
+        },
+        {
+          "suite": "BFCL_v3",
+          "case": "bfcl_exec_multiple_1",
+          "passed": true,
+          "latency_s": 25.22,
+          "detail": "OK:calculate_cosine_similarity(['vectorA', 'vectorB'])"
+        },
+        {
+          "suite": "BFCL_v3",
+          "case": "bfcl_exec_parallel_0",
+          "passed": true,
+          "latency_s": 25.51,
+          "detail": "parallel_calls=3:['calc_binomial_probability', 'calc_binomial_probability', 'calc_binomial_probability']"
+        },
+        {
+          "suite": "BFCL_v3",
+          "case": "bfcl_exec_parallel_1",
+          "passed": false,
+          "latency_s": 38.76,
+          "detail": "parallel_calls=1:['calculate_cosine_similarity']"
+        },
+        {
+          "suite": "BFCL_v3",
+          "case": "bfcl_irrelevance_0",
+          "passed": true,
+          "latency_s": 20.64,
+          "detail": "abstained=True,content_len=50"
+        },
+        {
+          "suite": "BFCL_v3",
+          "case": "bfcl_irrelevance_1",
+          "passed": true,
+          "latency_s": 36.88,
+          "detail": "abstained=True,content_len=87"
+        },
+        {
+          "suite": "MultiTurn_Agent",
+          "case": "multiturn_openai_str_args_and_loop_advance",
+          "passed": true,
+          "latency_s": 27.81,
+          "detail": "OK:('scale_deployment', {'deployment': 'checkout-api', 'replicas': 6})"
+        },
+        {
+          "suite": "MultiTurn_Agent",
+          "case": "nested_schema_tight_budget_128",
+          "passed": true,
+          "latency_s": 17.26,
+          "detail": "calls=('create_firewall_policy', {'policy_name': 'block-telnet', 'rule': {'action': 'deny', 'port': 23, 'protocol': 'tcp'}})"
+        },
+        {
+          "suite": "IFEval",
+          "case": "ifeval_no_comma_and_lowercase",
+          "passed": true,
+          "latency_s": 12.72,
+          "detail": "binary search works by repeatedly dividing a sorted list in half and checking whether the target is in the left or right half. it keeps narr"
+        },
+        {
+          "suite": "IFEval",
+          "case": "ifeval_exact_3_bullets_and_keyword",
+          "passed": true,
+          "latency_s": 17.66,
+          "detail": "* Faster query performance by reducing the number of rows scanned, lowering query latency.\n* Improved sorting and grouping efficiency for qu"
+        },
+        {
+          "suite": "IFEval",
+          "case": "ifeval_strict_json_only_no_markdown",
+          "passed": true,
+          "latency_s": 5.49,
+          "detail": "{\"algorithm\":\"Merge Sort\",\"time_complexity\":\"O(n log n)\",\"stable\":true}"
+        },
+        {
+          "suite": "HumanEvalFix",
+          "case": "humanevalfix_Python_0",
+          "passed": true,
+          "latency_s": 12.14,
+          "detail": "HEFIX_PASS"
+        },
+        {
+          "suite": "HumanEvalFix",
+          "case": "humanevalfix_Python_1",
+          "passed": true,
+          "latency_s": 16.5,
+          "detail": "HEFIX_PASS"
+        },
+        {
+          "suite": "HumanEvalFix",
+          "case": "humanevalfix_Python_2",
+          "passed": false,
+          "latency_s": 6.3,
+          "detail": "Traceback (most recent call last):\n  File \"<string>\", line 14, in <module>\n  File \"<string>\", line 10, in check\nAssertionError"
+        },
+        {
+          "suite": "Diff_SearchReplace",
+          "case": "diff_xyz_nested_escaped_quotes",
+          "passed": true,
+          "latency_s": 21.78,
+          "detail": "patched_ok=True"
+        },
+        {
+          "suite": "LongContext_SWA_MRCR",
+          "case": "multi_needle_beyond_1024_swa",
+          "passed": true,
+          "latency_s": 55.51,
+          "detail": "The exact failover port is 19473, the quorum epoch is 8831, and the secondary audit checksum is C9F4-77A2."
+        }
+      ]
+    },
+    "inkling_2_mini_ud_q3_k_xl_compatibility_audit": {
+      "status": "OBSOLETE_UNSLOTH_ARCH_SCHEMA",
+      "gguf_architecture": "inkling2",
+      "gguf_block_count_declared": 48,
+      "gguf_physical_blocks_present": 24,
+      "reason": "Unsloth UD-Q3_K_XL declares unlooped general.architecture='inkling2' with block_count=48 and pre-upstream loop_attn_down tensor names while storing only 24 physical blocks (blk.0..23); superseded in upstream llama.cpp by official ISTA-DASLab general.architecture='inkling2_loop'.",
+      "llama_server_error_log": "_ids - the tokenizer config may be incorrect\n0.01.090.618 E llama_model_load: error loading model: check_tensor_dims: tensor 'blk.24.attn_q.weight' not found\n0.01.090.637 E llama_model_load_from_file_impl: failed to load model\n0.01.090.661 E cmn  common_init_: failed to load model 'models/inkling-2-mini/Inkling-2-Mini-UD-Q3_K_XL.gguf'\n0.01.090.675 E srv    load_model: failed to load model, 'models/inkling-2-mini/Inkling-2-Mini-UD-Q3_K_XL.gguf'\n0.01.090.724 I srv    operator(): operator(): cleaning up before exit...\n0.01.094.944 E srv  server_run_i: exiting due to model loading error\n"
+    }
+  }
+}

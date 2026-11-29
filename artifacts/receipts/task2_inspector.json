@@ -1,0 +1,139 @@
+{
+  "task_id": "Task 2 (Wave 2 - Lane A)",
+  "status": "PASSED",
+  "tests": {
+    "command": "PYTHONPATH=src rtk python -m pytest tests/test_model_inspector.py -v",
+    "passed": 26,
+    "failed": 0
+  },
+  "inspections": {
+    "qwen3.8-27b": {
+      "profile_name": "qwen3.8-27b",
+      "repo_id": "Qwen/Qwen3.8-27B",
+      "model_type": "qwen3_5_text",
+      "topology": "hybrid_deltanet_gqa",
+      "gpu_arch": "SM86",
+      "vram_gb": 20.0,
+      "quant_scheme": "awq_marlin",
+      "seq_len": 4096,
+      "kv_cache_bytes_per_seq": 268435456,
+      "deltanet_state_bytes_per_seq": 150994944,
+      "total_state_bytes_per_seq": 419430400,
+      "vram_bytes_per_seq": 419430400,
+      "max_num_seqs": 4,
+      "num_passes": 1,
+      "lora_alpha": 30.0,
+      "effective_lora_alpha": 30.0,
+      "excluded_lora_modules": [
+        "mtp",
+        "visual",
+        "ngram",
+        "ple",
+        "router",
+        "merger",
+        "embed_tokens",
+        "lm_head"
+      ],
+      "allowed_lora_target_modules": [
+        "q_proj",
+        "k_proj",
+        "v_proj",
+        "o_proj",
+        "gate_proj",
+        "up_proj",
+        "down_proj"
+      ],
+      "qsa_enabled": false,
+      "indexer_compress_ratio": 1,
+      "sliding_window_size": null
+    },
+    "inkling-2-mini": {
+      "profile_name": "inkling-2-mini",
+      "repo_id": "thinkingmachines/Inkling-2-Mini",
+      "model_type": "inkling2_loop_text",
+      "topology": "looped_sparse_moe_swa",
+      "gpu_arch": "SM86",
+      "vram_gb": 20.0,
+      "quant_scheme": "awq_marlin",
+      "seq_len": 4096,
+      "kv_cache_bytes_per_seq": 150994944,
+      "deltanet_state_bytes_per_seq": 0,
+      "total_state_bytes_per_seq": 150994944,
+      "vram_bytes_per_seq": 150994944,
+      "max_num_seqs": 12,
+      "num_passes": 3,
+      "lora_alpha": 30.0,
+      "effective_lora_alpha": 10.0,
+      "excluded_lora_modules": [
+        "mtp",
+        "visual",
+        "ngram",
+        "ple",
+        "router",
+        "vision_tower",
+        "gate_bias",
+        "embed_tokens",
+        "lm_head"
+      ],
+      "allowed_lora_target_modules": [
+        "q_proj",
+        "k_proj",
+        "v_proj",
+        "o_proj",
+        "gate_proj",
+        "up_proj",
+        "down_proj"
+      ],
+      "qsa_enabled": false,
+      "indexer_compress_ratio": 1,
+      "sliding_window_size": 1024
+    },
+    "qwen4-hybrid-moe": {
+      "profile_name": "qwen4-hybrid-moe",
+      "repo_id": "Qwen/Qwen4-27B-Preview",
+      "model_type": "qwen4_exp_text",
+      "topology": "hybrid_deltanet_qsa_hc_moe",
+      "gpu_arch": "SM86",
+      "vram_gb": 20.0,
+      "quant_scheme": "awq_marlin",
+      "seq_len": 4096,
+      "kv_cache_bytes_per_seq": 67108864,
+      "deltanet_state_bytes_per_seq": 150994944,
+      "total_state_bytes_per_seq": 218103808,
+      "vram_bytes_per_seq": 218103808,
+      "max_num_seqs": 7,
+      "num_passes": 1,
+      "lora_alpha": 30.0,
+      "effective_lora_alpha": 30.0,
+      "excluded_lora_modules": [
+        "mtp",
+        "visual",
+        "ngram",
+        "ple",
+        "router",
+        "hc_",
+        "embed_tokens",
+        "lm_head"
+      ],
+      "allowed_lora_target_modules": [
+        "q_proj",
+        "k_proj",
+        "v_proj",
+        "o_proj",
+        "gate_proj",
+        "up_proj",
+        "down_proj"
+      ],
+      "qsa_enabled": true,
+      "indexer_compress_ratio": 4,
+      "sliding_window_size": null
+    }
+  },
+  "qwen38_cure_audit": {
+    "xhigh_detected": true,
+    "patched": true,
+    "patched_template": "{%- set reasoning_effort = reasoning_effort | default('low') %}",
+    "quant_audited": true,
+    "quant_status": "protected_mixed_precision"
+  }
+}

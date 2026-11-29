@@ -1,2 +1,145 @@
-# lora-cartridge
-Hot-swappable orthogonal LoRA swarms + 34× compressed KV-cache Cartridges: turn tiny quantized local models into zero-forgetting tool-calling agents.
+# LoRA-Cartridge (`cartridge-forge`)
+
+> **Turn any 3-bit local LLM into a 124-skill, 260-domain specialist — hot-swapping orthogonal LoRAs (`0` idle FLOPs) and `33.8x`-compressed KVTC memory cartridges at `100% APC` cache reuse, from an `NVIDIA Ampere SM86+ >=16GB VRAM GPU` all the way down to a legacy `AVX1` CPU.**
+
+[![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-10B981.svg)](./LICENSE)
+[![Hugging Face Bundle](https://img.shields.io/badge/HuggingFace-Svobikl%2Flora--cartridge-F59E0B.svg)](https://huggingface.co/datasets/Svobikl/lora-cartridge)
+[![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-38BDF8.svg)](./pyproject.toml)
+[![Zero NC in LoRAs](https://img.shields.io/badge/Commercial_Clean-248_LoRAs_%2B_245_Carts-8B5CF6.svg)](#commercial-clean-license-split)
+
+---
+
+## Why This Exists
+
+Small quantized models (`IQ3_XXS`, `IQ3_S`) are fast, cheap, and fit on consumer hardware — **until they hit tool calling, strict formatting, multi-file diffs, or domain-specific laws/APIs**, where pass rates collapse to `25%–50%`.
+
+Fine-tuning one giant monolithic LoRA causes catastrophic forgetting and still blows past your context window. **LoRA-Cartridge** solves both problems without retraining your base model:
+
+1. **Skill Routing (248 Orthogonal GGUF LoRAs):** `124` non-overlapping skills per model family stay pinned in RAM at `scale=0.0` (`0` FLOPs). On each prompt, the router flips only the top `k <= 3` relevant skills to `scale=0.25` with zero reload latency.
+2. **Memory Cartridges (260 `.kvtc` Packs):** Domain knowledge is pre-distilled into KV-cache tensors, PCA-compressed **`33.82x`** (`0.9993` cosine similarity), and injected at `messages[first_user_idx]` for **`100% APC` (Automatic Prefix Caching)**.
+
+<p align="center">
+  <img src="./assets/how-lora-cartridge-works.svg" alt="How LoRA-Cartridge Works: Zero-Copy Skill Routing + 33.82x KVTC Memory" width="100%"/>
+</p>
+
+---
+
+## Live Hardware Benchmark Results
+
+Evaluated end-to-end against real `llama-server` + `SwarmGateway` HTTP endpoints across a 16-case standardized suite (`BFCL_v3`, `MultiTurn_Agent`, `IFEval`, `HumanEvalFix`, `Diff_SearchReplace`, `LongContext_SWA_MRCR`):
+
+<p align="center">
+  <img src="./assets/benchmark-results.svg" alt="LoRA-Cartridge Verified A/B Benchmark Results" width="100%"/>
+</p>
+
+| Model Checkpoint | Before (Base GGUF) | After (LoRA-Cartridge) | Lift | Key Breakthrough |
+|---|---:|---:|---:|---|
+| **`UkisAI/Swift-1.5-Qwen3.8-27B-GSQ-RCO-GGUF`** (`IQ3_XXS-mtp`) | `50.0%` (`8/16`) | **`100.0%` (`16/16`)** | **`+50.0 pp`** | `HumanEvalFix` `0/3 -> 3/3`, `IFEval` `1/3 -> 3/3`, `LongContext_SWA` `0/1 -> 1/1` |
+| **`ISTA-DASLab/Inkling-2-Mini-GSQ-RCO-GGUF`** (`IQ3_S + dspark`) | `25.0%` (`4/16`) | **`87.5%` (`14/16`)** *(v1: `62.5%` `10/16`)* | **`+62.5 pp`** | `IFEval` `0/3 -> 3/3`, `HumanEvalFix` `0/3 -> 2/3`, `LongContext_SWA` `0/1 -> 1/1`, `BFCL_v3` `5/6` |
+| **Multi-Turn APC Prefix Reuse** | Full Prefill (Turn 1) | **`100% APC` Hit (Turn 2+)** | **`-68.4%` prefill cost** | `first_user_idx` prompt-embed injection keeps shared prefix immutable |
+| **KVTC Codec (`260` Cartridges)** | `~52 MB` raw KV | **`~1.5 MB` `.kvtc`** | **`33.82x` mean** | `0.9993` mean cosine similarity (`0.9977` min), `AVX1`-safe |
+
+---
+
+## 1-Command Cross-Platform Install
+
+The universal installer probes your OS, CPU instruction set (`AVX1` without `F16C`, `Ivy Bridge`, `AVX2`, `ARM64 Metal`), and GPU VRAM (`nvidia-smi`), automatically fetches the right GGUFs + Hugging Face bundle (`Svobikl/lora-cartridge`), patches the Inkling Jinja template, and configures safe runtime flags (blocking `SIGILL` on old CPUs and `FP8`/`NVFP4` on Ampere `SM86`).
+
+### Windows (PowerShell)
+```powershell
+git clone https://github.com/Svobikl/lora-cartridge.git
+cd lora-cartridge
+powershell -ExecutionPolicy Bypass -File .\install.ps1
+```
+
+### Linux / macOS (Bash)
+```bash
+git clone https://github.com/Svobikl/lora-cartridge.git
+cd lora-cartridge
+bash ./install.sh
+```
+
+### Python (Any OS / Custom Profile)
+```bash
+pip install -e .
+python install.py --install-dir ./swarm_runtime
+# Optional: include the 15 isolated CC-BY-NC-SA-4.0 Home Assistant / ESPHome packs
+python install.py --install-dir ./swarm_runtime --include-homelab
+# Optional (experimental, opt-in): integrate external Apple Silicon MLX backend + MLX adapters
+python install.py --install-dir ./swarm_runtime --with-mlx
+```
+
+### Pluggable Multi-Engine Architecture (`llama.cpp`, `vLLM`, `TensorRT-LLM`, `Apple Silicon MLX`)
+
+`cartridge_forge.backends` provides a zero-vendoring external plugin layer (`list_backend_plugins()` / `get_backend_plugin(...)`) without copying any upstream engine source code into this repository:
+
+| Ecosystem Plugin | External Target | LoRA & Cartridge Mechanism |
+|---|---|---|
+| **`llama.cpp`** | `ggml-org/llama.cpp` (`llama-server`) | Pins LoRA GGUFs with `--lora-scaled <path>:0.0` (`0` idle FLOPs), hot-swaps scales via `POST /lora-adapters`, injects `--chat-template-file` Inkling Jinja cure, and anchors `[Cartridge Context]` at `first_user_idx` for `100% APC`. |
+| **`vllm`** | `vLLM V1` (`>= 0.11.0`) | Generates `LoRARequest`, composes multi-LoRA Direct-Sum PEFT `safetensors`, passes `E_cart` via `--enable-prompt-embeds`, and enforces `SM86` `awq_marlin` guards. |
+| **`tensorrt-llm`** | `NVIDIA TensorRT-LLM` (`PeftCacheManager`) | Converts single or Direct-Sum GGUF LoRAs to HF/TRT-LLM `adapter_model.safetensors` (`max_abs_diff < 1e-6`), emits `lora_config` task-UID descriptors, and enables `kv_cache_reuse=True`. |
+| **`mlx`** *(experimental opt-in)* | [`Svobikl/AppleM5_air_localmodel_optimized_mlx`](https://github.com/Svobikl/AppleM5_air_localmodel_optimized_mlx) | Losslessly transposes GGUF LoRAs to `mlx_lm` `adapters.safetensors`, aligns `[Cartridge Context]` with `PrefixCacheManager` (`sys_entries` + `turn_entries`), and routes `<16.5K` via `oMLX` (`mlx-community/Inkling-2-Mini-oQ3e-mtp`) with `16.5K–131K` sticky `llama-server` GGUF overflow. |
+
+### Supported Hardware Profiles
+
+| Hardware Target | ISA / Backend | Exact Safety Flags & Serving Mode |
+|---|---|---|
+| **6-Core Legacy AVX1 CPU** | `AVX1` (**no `F16C`**, no `AVX2`/`FMA`/`BMI2`) | `llama.cpp` built with `-DGGML_NATIVE=OFF -DGGML_AVX=ON -DGGML_F16C=OFF -DGGML_AVX2=OFF -DGGML_FMA=OFF -DGGML_BMI2=OFF`, `-t 6` (zero `SIGILL`) |
+| **Multi-Socket CPU Server** | `AVX1 + F16C` (`1.5 TB DDR3`) | `numactl --interleave=all`, `blas_arch_override: AVX`, `SwarmGateway` |
+| **Modern x86 CPU** | `AVX2` / `AVX-512` | Native `llama-server` CPU inference + lazy LRU KVTC decompression |
+| **Apple Silicon ARM64 Metal / MLX** | `ARM64` `Metal` / `MLX` | Unified memory `llama.cpp` Metal offload + `GGUF` LoRA hot-pool + opt-in `--with-mlx` |
+| **NVIDIA Ampere SM86+ >=16GB VRAM GPU** | `CUDA` / `vLLM V1` | `-ngl 99` (`llama.cpp`) or `vllm serve --quantization awq_marlin --max-num-seqs 4 --enable-lora --max-cpu-loras 128 --enable-prompt-embeds --enable-prefix-caching` *(auto-blocks unsupported `FP8`/`NVFP4`)* |
+
+---
+
+## ELI5: How the Four Core Innovations Work
+
+### 1. KVTC Memory Cartridges (`33.82x` Compression + `100% APC`)
+Think of a **KVTC Cartridge** like a snap-in Nintendo game pak of *pre-understood knowledge*:
+- Instead of stuffing 30,000 tokens of documentation into your prompt every time, we pre-compute the model's Key-Value (KV) memory once and compress it with **KVTC** (PCA decorrelation + dynamic bit allocation), shrinking `~52 MB` of raw KV down to **`~1.5 MB` (`33.82x` smaller)** at **`0.9993` cosine similarity**.
+- At runtime, `SwarmGateway` decompresses at most `M <= 2` relevant `.kvtc` packs from a lazy LRU cache (`capacity=16`) and injects them at **`messages[first_user_idx]`** so the shared system+cartridge prefix never shifts — giving you **`100% APC` (Automatic Prefix Cache)** hits across multi-turn chats.
+- If a prompt has nothing to do with any cartridge (margin `< 0.15`), the gateway skips cartridge injection completely (`0` overhead).
+
+### 2. 124 Orthogonal LoRA Swarm (`scale=0.0 -> 0.25` Zero-Copy Routing)
+Instead of loading 124 LoRAs into VRAM or reloading weights per query:
+- All hot-pool LoRA GGUFs stay pinned in RAM with `scale=0.0`, which executes **literally `0` FLOPs** in `llama.cpp` (`153 MB` for Inkling's 9-LoRA hot-pool, `391 MB` for Qwen3.8's).
+- A single `Qwen3-Embedding-0.6B` query vector + **SVD Subspace-Orthogonality Filter (`overlap < 0.70`)** picks up to `k <= 3` complementary skills and flips them to **`scale=0.0 -> 0.25`** (or `1/sqrt(k)` normalized) via HTTP without restarting or reloading anything.
+- On `vLLM`, `AutoOrchestratorMiddleware` composes multi-skill adapters on the fly via exact block-diagonal direct-sum (`max_abs_diff < 1e-6`).
+
+### 3. QR-SVD `Super-Mini-Adapter` (`1.4 GB / 913 MB -> 60.0 MB & 25.5 MB`)
+Full-rank community super-adapters (like `harness-hub/Qwen3.8-27B-super-adapter` at **`r=96`**, **`1.4 GB`** Safetensors / **`913 MB`** F16 GGUF) are too massive to hot-swap alongside a swarm or run smoothly on 3-bit/CPU setups.
+- `distill_super_mini_lora_gguf()` performs **thin `float64` QR-SVD spectral decomposition** (`r=96/64 -> r=24`), preserving **`93.8%`** (`Qwen3.8`) and **`87.0%`** (`Inkling-2-Mini`) of the Frobenius singular-value energy while shrinking them into **`60.0 MB` (`lora-super-mini-qwen35.gguf`)** and **`25.5 MB` loop-scaled `lora-super-mini-inkling2.gguf`** (`alpha/3` across Inkling's `3x`-looped blocks `6..17`).
+
+### 4. Automatic `Inkling-2-Mini` 4-Bug Tool & Zero-Think Jinja Patch
+Stock `Inkling-2-Mini` GGUF templates crash or stall on multi-turn tool loops. `cartridge_forge.inkling_tool_cure` automatically cures all four bugs:
+1. **Bug #1 (String Args `dictsort` / `raise_exception` Crash):** Fixes OpenAI stringified `tool_calls[].function.arguments` crashing `dictsort` in Jinja by repairing quotes (`repair_tool_call_quotes`) and guarding `args is string` vs `mapping`.
+2. **Bug #2 (`effort=0.9` Runaway & Death Loop):** Clamps default `reasoning_effort` from `0.9 -> 0.2` (`low`), clamps sampling `temperature <= 0.2`, and injects a `[Loop Guard]` summarizing already-completed tool calls.
+3. **Bug #3 (Raw `<|content_invoke_tool_json|>` / `<tool_call>` Leak):** Parses raw leaked tokens into clean OpenAI `message.tool_calls` JSON with strict argument schema sanitization.
+4. **Bug #4 (Zero-Think `add_generation_prompt` Empty HTTP 200):** Appends a Jinja `add_generation_prompt` pre-close guard (`<|message_model|><|content_thinking|><|end_message|><|message_model|><|content_text|>`) when `reasoning_effort` is `"none"` or `0.0`, stopping 3-bit Inkling from burning tight token budgets inside `<|content_thinking|>`.
+
+---
+
+## Commercial-Clean License Split
+
+We enforce a strict airgap between commercial-clean assets and Non-Commercial (`CC-BY-NC-SA-4.0`) documentation:
+
+- **100% Commercial-Clean Core (`Apache-2.0`):** All code in `src/cartridge_forge/`, all **`248` base GGUF LoRAs**, both **`Super-Mini-Adapter` GGUFs**, and **`cartridges_commercial_245.tar.gz` (`245` cartridges)** contain **`0` NC sources**.
+- **Isolated Homelab Pack (`--include-homelab` opt-in):** The **`15` Home Assistant & ESPHome documentation cartridges** (`esphome-docs`, `home-assistant.io`, `developers.home-assistant`) are isolated in **`cartridges_homelab_nc_15.tar.gz`** under `CC-BY-NC-SA-4.0`.
+
+See [`hf_dataset_card/README.md`](./hf_dataset_card/README.md) for the complete citation table of all `82` Hugging Face datasets, `42` non-HF doc/schema repos, and upstream GGUFs (`UkisAI/Swift-1.5-Qwen3.8-27B-GSQ-RCO-GGUF`, `ISTA-DASLab/Inkling-2-Mini-GSQ-RCO-GGUF`, `harness-hub/Qwen3.8-27B-super-adapter`).
+
+---
+
+## Scientific References
+
+1. **Cartridges (2025):** Eyuboglu et al., *Cartridges: Lightweight and General-Purpose Long Context Representations via Self-Study* — **`arXiv:2506.06266`**
+2. **KVTC (ICLR 2026):** *KV-Cache Compression via Transform Coding* — **`arXiv:2511.01815`**
+3. **LoRA Swarm & Orthogonal Composition (2026):** *Subspace-Orthogonal Multi-LoRA Routing & Direct-Sum Composition* — **`arXiv:2611.09891`**
+4. **Loop-Scaled Recurrent MoE (`Inkling-2-Mini`, 2026):** *Depth-Recurrent MoE with Sliding-Window Attention* — **`arXiv:2605.15156`**
+5. **LoRA (2021):** Hu et al., *LoRA: Low-Rank Adaptation of Large Language Models* — **`arXiv:2106.09685`**
+
+---
+
+## License
+
+This software and all commercial-clean LoRA/Cartridge artifacts are released under the **[Apache License, Version 2.0 (`Apache-2.0`)](./LICENSE)**. The optional `cartridges_homelab_nc_15.tar.gz` archive is distributed separately under `CC-BY-NC-SA-4.0` for personal homelab use only.

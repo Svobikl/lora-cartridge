@@ -1,0 +1,67 @@
+{
+  "canonical_repo": "Qwen/Qwen3.8-27B",
+  "pinned_sha": "37561816e66b5b9153b1b64c10968c18c1e6f4a0",
+  "architectures": ["Qwen3_5ForConditionalGeneration"],
+  "model_type": "qwen3_5",
+  "verified_quantized_checkpoints": {
+    "vllm_w4a16_awq": "cyankiwi/Qwen3.8-27B-AWQ-INT4",
+    "vllm_w4a16_compressed_tensors": "RedHatAI/Qwen3.8-27B-INT4",
+    "unsloth_dynamic_4bit": "unsloth/Qwen3.8-27B-unsloth-bnb-4bit",
+    "forbidden_on_sm86": ["Qwen/Qwen3.8-27B-FP8"]
+  },
+  "text_config": {
+    "dtype": "bfloat16",
+    "hidden_size": 5120,
+    "intermediate_size": 17408,
+    "num_hidden_layers": 64,
+    "num_attention_heads": 24,
+    "num_key_value_heads": 4,
+    "head_dim": 256,
+    "attn_output_gate": true,
+    "output_gate_type": "swish",
+    "full_attention_interval": 4,
+    "full_attention_layers": [3, 7, 11, 15, 19, 23, 27, 31, 35, 39, 43, 47, 51, 55, 59, 63],
+    "linear_conv_kernel_dim": 4,
+    "linear_num_key_heads": 16,
+    "linear_key_head_dim": 128,
+    "linear_num_value_heads": 48,
+    "linear_value_head_dim": 128,
+    "mamba_ssm_dtype": "float32",
+    "max_position_embeddings": 262144,
+    "vocab_size": 248320,
+    "tie_word_embeddings": false,
+    "mtp_num_hidden_layers": 1,
+    "rope_parameters": {
+      "mrope_interleaved": true,
+      "mrope_section": [11, 11, 10],
+      "partial_rotary_factor": 0.25,
+      "rope_theta": 10000000,
+      "rope_type": "default"
+    }
+  },
+  "memory_invariants_bytes": {
+    "deltanet_state_per_seq_bytes": 150994944,
+    "deltanet_state_4_seqs_bytes": 603979776,
+    "atlaskv_k1000_bf16_bytes": 65536000,
+    "atlaskv_layer_shape_bf16": [16, 4, 1000, 256]
+  },
+  "lora_scope_guard": {
+    "allowed_regex": "^model\\.language_model\\.layers\\.\\d+\\.(self_attn|mlp)\\.(q_proj|k_proj|v_proj|o_proj|gate_proj|up_proj|down_proj)$",
+    "forbidden_substrings": ["mtp.", "visual.", "merger.", "embed_tokens", "lm_head"]
+  },
+  "chat_template_patch": {
+    "issue": "chat_template.jinja line 138 iterates `tool_call.arguments|items` directly, raising TypeError when OpenAI SDK passes stringified JSON.",
+    "target_snippet": "{%- for args_name, args_value in tool_call.arguments|items %}",
+    "replacement_snippet": "{%- set _parsed_args = (tool_call.arguments | fromjson) if (tool_call.arguments is string) else tool_call.arguments %}\n{%- for args_name, args_value in _parsed_args|items %}",
+    "native_tool_format": "<tool_call>\\n<function=NAME>\\n<parameter=KEY>\\nVALUE\\n</parameter>\\n</function>\\n</tool_call>",
+    "vllm_tool_parser": "qwen3_coder"
+  },
+  "x86_avx1_f16c_production_guards": {
+    "cpu_family": "Multi-Socket x86_64 AVX1 + F16C CPU Server",
+    "avx2_supported": false,
+    "fma3_supported": false,
+    "required_cflags": "-mavx -mf16c",
+    "blas_arch_override": "AVX",
+    "query_embedding_model": "Qwen/Qwen3-Embedding-0.6B"
+  }
+}

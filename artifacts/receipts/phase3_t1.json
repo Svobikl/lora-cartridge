@@ -1,0 +1,61 @@
+{
+  "task_id": "Task 1 (Wave 1A): Installer & HW",
+  "status": "PASSED",
+  "layer1_compileall": "python -m compileall -q src tests install.py (exit 0)",
+  "layer2_pytest": {
+    "task_tests": {
+      "command": "python -m pytest tests/test_installer_and_hardware.py -v",
+      "passed": 8,
+      "failed": 0
+    },
+    "baseline_plus_task_suite": {
+      "command": "python -m pytest tests/ --ignore=tests/test_release_assets_and_svg.py -q",
+      "passed": 125,
+      "failed": 0,
+      "note": "Parallel Wave 1B test_release_assets_and_svg.py excluded from Wave 1A regression check."
+    }
+  },
+  "layer3_real_surface_qa": {
+    "install_py_dry_run": {
+      "command": "python install.py --dry-run",
+      "exit_code": 0,
+      "status": "DRY_RUN",
+      "detected_cpu": "6C/12T x86_64 AVX1 (No-F16C)",
+      "isa_profile": "x86_avx1_no_f16c",
+      "cmake_flags": [
+        "-DGGML_NATIVE=OFF",
+        "-DGGML_AVX=ON",
+        "-DGGML_F16C=OFF",
+        "-DGGML_AVX2=OFF",
+        "-DGGML_FMA=OFF"
+      ],
+      "llama_cpp_commit": "5917b39ff7b58a808eced9d5c3d63b06f57d6972",
+      "planned_downloads_count": 10,
+      "homelab_nc_included": false
+    },
+    "cli_detect_hardware": {
+      "command": "python -m cartridge_forge.cli detect-hardware",
+      "exit_code": 0,
+      "isa_profile": "x86_avx1_no_f16c",
+      "execution_mode": "llama_cpu",
+      "llama_ngl": 0,
+      "recommended_threads": 6,
+      "vllm_ready": false
+    },
+    "install_ps1_dry_run": {
+      "command": "powershell -ExecutionPolicy Bypass -File install.ps1 -DryRun",
+      "exit_code": 0,
+      "status": "DRY_RUN"
+    }
+  },
+  "files": [
+    "configs/hardware_profiles.json",
+    "src/cartridge_forge/installer.py",
+    "src/cartridge_forge/cli.py",
+    "install.py",
+    "install.ps1",
+    "install.sh",
+    "tests/test_installer_and_hardware.py",
+    "artifacts/receipts/phase3_t1.json"
+  ]
+}

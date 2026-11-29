@@ -1,0 +1,225 @@
+{
+  "schema_version": "5.0.0",
+  "llama_cpp_pin": {
+    "repo_url": "https://github.com/ggml-org/llama.cpp.git",
+    "commit": "5917b39ff7b58a808eced9d5c3d63b06f57d6972"
+  },
+  "upstream_models": {
+    "qwen3.8-27b": {
+      "repo_id": "UkisAI/Swift-1.5-Qwen3.8-27B-GSQ-RCO-GGUF",
+      "filename": "Swift-1.5-Qwen3.8-27B-GSQ-RCO-IQ3_XXS-mtp.gguf",
+      "target_subdir": "models/qwen3.8-27b",
+      "vllm_repo_id": "cyankiwi/Qwen3.8-27B-AWQ-INT4",
+      "vllm_quantization": "awq_marlin",
+      "max_num_seqs": 4,
+      "max_cpu_loras": 128,
+      "max_loras": 16,
+      "max_lora_rank": 48,
+      "enable_prompt_embeds": true,
+      "tool_call_parser": "qwen3_coder",
+      "reasoning_parser": "qwen3"
+    },
+    "inkling-2-mini": {
+      "repo_id": "ISTA-DASLab/Inkling-2-Mini-GSQ-RCO-GGUF",
+      "filename": "Inkling-2-Mini-GSQ-RCO-IQ3_S.gguf",
+      "draft_filename": "dspark-Inkling-2-Mini-Q8_0.gguf",
+      "target_subdir": "models/inkling-2-mini",
+      "vllm_repo_id": "thinkingmachines/Inkling-2-Mini",
+      "vllm_quantization": "awq_marlin",
+      "max_num_seqs": 4,
+      "max_cpu_loras": 128,
+      "max_loras": 16,
+      "max_lora_rank": 48,
+      "enable_prompt_embeds": true,
+      "forbidden_quants": [
+        "fp8",
+        "nvfp4",
+        "nvfp4_native",
+        "mxfp8_native",
+        "ud-q3_k_xl"
+      ]
+    },
+    "qwen4-hybrid-moe": {
+      "repo_id": "Qwen/Qwen4-27B-Preview",
+      "vllm_repo_id": "Qwen/Qwen4-27B-Preview",
+      "vllm_quantization": "awq_marlin",
+      "max_num_seqs": 4,
+      "max_cpu_loras": 128,
+      "max_loras": 16,
+      "max_lora_rank": 48,
+      "enable_prompt_embeds": true
+    }
+  },
+  "hf_dataset_repo": {
+    "repo_id": "Svobikl/lora-cartridge",
+    "repo_type": "dataset",
+    "files": [
+      "swarm_index.json",
+      "inkling_cured.jinja"
+    ],
+    "archives_commercial": [
+      "super_mini_adapters.tar.gz",
+      "hotpool_loras.tar.gz",
+      "cartridges_commercial_245.tar.gz",
+      "loras_qwen35_124.tar.gz",
+      "loras_inkling2_124.tar.gz"
+    ],
+    "archives_homelab_nc": [
+      "cartridges_homelab_nc_15.tar.gz"
+    ]
+  },
+  "cpu_profiles": {
+    "x86_avx1_no_f16c": {
+      "description": "Legacy x86_64 AVX1 CPU without F16C, AVX2, FMA, or BMI2",
+      "cmake_flags": [
+        "-DGGML_NATIVE=OFF",
+        "-DGGML_AVX=ON",
+        "-DGGML_F16C=OFF",
+        "-DGGML_AVX2=OFF",
+        "-DGGML_FMA=OFF",
+        "-DGGML_BMI2=OFF"
+      ],
+      "blas_arch_override": "AVX",
+      "default_threads": 6
+    },
+    "x86_avx1_f16c": {
+      "description": "x86_64 AVX1 + F16C CPU without AVX2, FMA, or BMI2",
+      "cmake_flags": [
+        "-DGGML_NATIVE=OFF",
+        "-DGGML_AVX=ON",
+        "-DGGML_F16C=ON",
+        "-DGGML_AVX2=OFF",
+        "-DGGML_FMA=OFF",
+        "-DGGML_BMI2=OFF"
+      ],
+      "blas_arch_override": "AVX",
+      "default_threads": 16
+    },
+    "x86_avx2_fma": {
+      "description": "Modern x86_64 CPU with AVX2 + FMA + F16C",
+      "cmake_flags": [
+        "-DGGML_NATIVE=OFF",
+        "-DGGML_AVX=ON",
+        "-DGGML_F16C=ON",
+        "-DGGML_AVX2=ON",
+        "-DGGML_FMA=ON"
+      ],
+      "blas_arch_override": null,
+      "default_threads": 8
+    },
+    "x86_baseline": {
+      "description": "Generic x86_64 baseline without AVX",
+      "cmake_flags": [
+        "-DGGML_NATIVE=OFF",
+        "-DGGML_AVX=OFF",
+        "-DGGML_F16C=OFF",
+        "-DGGML_AVX2=OFF",
+        "-DGGML_FMA=OFF",
+        "-DGGML_BMI2=OFF"
+      ],
+      "blas_arch_override": null,
+      "default_threads": 4
+    },
+    "arm64_metal": {
+      "description": "Apple Silicon ARM64 with Metal GPU acceleration",
+      "cmake_flags": [
+        "-DGGML_NATIVE=OFF",
+        "-DGGML_METAL=ON"
+      ],
+      "blas_arch_override": null,
+      "default_threads": 8
+    },
+    "arm64_cpu": {
+      "description": "Generic ARM64 CPU",
+      "cmake_flags": [
+        "-DGGML_NATIVE=OFF"
+      ],
+      "blas_arch_override": null,
+      "default_threads": 4
+    }
+  },
+  "gpu_profiles": {
+    "cuda_sm86_plus_16gb": {
+      "description": "NVIDIA Ampere SM86+ CUDA GPU (>= 16GB VRAM)",
+      "min_vram_gb": 16.0,
+      "compute_capability": "SM86",
+      "cmake_flags": [
+        "-DGGML_CUDA=ON"
+      ],
+      "llama_ngl": 99,
+      "vllm_ready": true,
+      "vllm_quantization": "awq_marlin",
+      "max_num_seqs": 4,
+      "max_cpu_loras": 128,
+      "enable_prompt_embeds": true,
+      "forbidden_quants": [
+        "fp8",
+        "nvfp4",
+        "nvfp4_native",
+        "mxfp8_native"
+      ]
+    },
+    "cpu_only": {
+      "min_vram_gb": 0.0,
+      "cmake_flags": [],
+      "llama_ngl": 0,
+      "vllm_ready": false
+    }
+  },
+  "ecosystem_plugins": {
+    "llama.cpp": {
+      "external_only": true,
+      "opt_in": false,
+      "repo_url": "https://github.com/ggml-org/llama.cpp.git",
+      "commit": "5917b39ff7b58a808eced9d5c3d63b06f57d6972",
+      "features": [
+        "zero_copy_lora_scaled_0",
+        "dynamic_post_lora_adapters",
+        "chat_template_file_inkling_cure",
+        "first_user_idx_apc_prefix"
+      ]
+    },
+    "vllm": {
+      "external_only": true,
+      "opt_in": false,
+      "min_version": "0.11.0",
+      "quantization": "awq_marlin",
+      "features": [
+        "lora_request",
+        "direct_sum_peft_safetensors",
+        "prompt_embeds_e_cart",
+        "enable_prefix_caching"
+      ]
+    },
+    "tensorrt-llm": {
+      "external_only": true,
+      "opt_in": false,
+      "features": [
+        "peft_cache_manager_task_uid",
+        "direct_sum_peft_safetensors",
+        "kv_cache_reuse_true"
+      ]
+    },
+    "mlx": {
+      "external_only": true,
+      "experimental": true,
+      "opt_in": true,
+      "cli_flag": "--with-mlx",
+      "repo_url": "https://github.com/Svobikl/AppleM5_air_localmodel_optimized_mlx.git",
+      "target_subdir": "integrations/mlx",
+      "server_command": "mlx-server",
+      "ctl_command": "mlx-ctl",
+      "engine": "NativeMLXEngine",
+      "prefix_cache_manager": {
+        "tiers": [
+          "sys_entries",
+          "turn_entries"
+        ]
+      },
+      "omlx_model": "mlx-community/Inkling-2-Mini-oQ3e-mtp",
+      "fast_path_max_tokens": 16500,
+      "overflow_max_tokens": 131072,
+      "overflow_backend": "llama-server"
+    }
+  }
+}

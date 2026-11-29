@@ -1,0 +1,27 @@
+[Unit]
+Description=llama.cpp Qwen3.8-27B Inference Server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/var/lib/lora-cartridge
+ExecStart=/usr/local/bin/llama-server -m /var/lib/lora-cartridge/models/qwen3.8-27b/Swift-1.5-Qwen3.8-27B-GSQ-RCO-IQ3_XXS-mtp.gguf --spec-type draft-mtp --host 127.0.0.1 --port 8080 --jinja --spec-draft-n-max 3 -c 32768 -np 1 -fa on -b 2048 -ub 512 -ctk q8_0 -ctv q8_0
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=30
+KillSignal=SIGTERM
+LimitMEMLOCK=infinity
+LimitNOFILE=65535
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=full
+ProtectHome=yes
+ProtectControlGroups=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+
+[Install]
+WantedBy=multi-user.target

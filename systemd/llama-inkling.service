@@ -1,0 +1,16 @@
+[Unit]
+Description=llama.cpp Inkling-2-Mini GSQ-RCO IQ3_S + dspark + Lean 9-LoRA Hot-Pool Server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/var/lib/lora-cartridge
+ExecStart=/usr/local/bin/llama-server -m /var/lib/lora-cartridge/models/inkling-2-mini/Inkling-2-Mini-GSQ-RCO-IQ3_S.gguf --host 127.0.0.1 --port 8081 --jinja --chat-template-file /var/lib/lora-cartridge/models/inkling-2-mini/inkling_cured.jinja --spec-type draft-dflash -md /var/lib/lora-cartridge/models/inkling-2-mini/dspark-Inkling-2-Mini-Q8_0.gguf --spec-draft-n-max 8 --lora-scaled /var/lib/lora-cartridge/swarm/loras_inkling2/lora-agent-xml-json-function-calling.gguf:0.0,/var/lib/lora-cartridge/swarm/loras_inkling2/lora-agent-parallel-tool-dispatch.gguf:0.0,/var/lib/lora-cartridge/swarm/loras_inkling2/lora-agent-when2call-clarification.gguf:0.0,/var/lib/lora-cartridge/swarm/loras_inkling2/lora-ni-f1-45-multi-constraint-following.gguf:0.0,/var/lib/lora-cartridge/swarm/loras_inkling2/lora-swe-python-backend.gguf:0.0,/var/lib/lora-cartridge/swarm/loras_inkling2/lora-code-diff-search-replace.gguf:0.0,/var/lib/lora-cartridge/swarm/loras_inkling2/lora-qwen-concise-math-stem.gguf:0.0,/var/lib/lora-cartridge/swarm/loras_inkling2/lora-grounding-calibrated-abstention.gguf:0.0,/var/lib/lora-cartridge/swarm/loras_inkling2/lora-cs-formal-administrative-drafting.gguf:0.0 -c 32768 -np 1 -fa on -b 2048 -ub 512 -ctk q8_0 -ctv q8_0
+Restart=on-failure
+RestartSec=5
+LimitMEMLOCK=infinity
+LimitNOFILE=65535
+
+[Install]
+WantedBy=multi-user.target

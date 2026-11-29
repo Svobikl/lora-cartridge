@@ -1,0 +1,173 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 680" width="1200" height="680" role="img" aria-label="How LoRA-Cartridge Works Architecture Diagram">
+  <defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#090F1E"/>
+      <stop offset="55%" stop-color="#0F172A"/>
+      <stop offset="100%" stop-color="#111C33"/>
+    </linearGradient>
+    <linearGradient id="cardGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#16223B" stop-opacity="0.96"/>
+      <stop offset="100%" stop-color="#0E172A" stop-opacity="0.98"/>
+    </linearGradient>
+    <linearGradient id="accentCyan" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#06B6D4"/>
+      <stop offset="100%" stop-color="#3B82F6"/>
+    </linearGradient>
+    <linearGradient id="accentEmerald" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#10B981"/>
+      <stop offset="100%" stop-color="#34D399"/>
+    </linearGradient>
+    <linearGradient id="accentViolet" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#8B5CF6"/>
+      <stop offset="100%" stop-color="#EC4899"/>
+    </linearGradient>
+    <linearGradient id="accentAmber" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#F59E0B"/>
+      <stop offset="100%" stop-color="#FB7185"/>
+    </linearGradient>
+    <pattern id="gridPat" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M 32 0 L 0 0 0 32" fill="none" stroke="#1E293B" stroke-width="0.7" stroke-opacity="0.45"/>
+    </pattern>
+  </defs>
+
+  <style>
+    .title { font-family: "Segoe UI", Inter, system-ui, -apple-system, sans-serif; font-weight: 700; fill: #F8FAFC; }
+    .subtitle { font-family: "Segoe UI", Inter, system-ui, -apple-system, sans-serif; font-weight: 500; fill: #94A3B8; }
+    .step-badge { font-family: "Consolas", "JetBrains Mono", monospace; font-weight: 700; letter-spacing: 0.5px; }
+    .card-head { font-family: "Segoe UI", Inter, system-ui, sans-serif; font-weight: 700; fill: #F1F5F9; }
+    .body { font-family: "Segoe UI", Inter, system-ui, sans-serif; font-weight: 400; fill: #CBD5E1; }
+    .mono { font-family: "Consolas", "JetBrains Mono", monospace; font-weight: 600; }
+    .pill { font-family: "Consolas", "JetBrains Mono", monospace; font-weight: 700; }
+    @keyframes pulseGlow {
+      0%, 100% { opacity: 0.55; }
+      50% { opacity: 1.0; }
+    }
+    @keyframes dashFlow {
+      to { stroke-dashoffset: -28; }
+    }
+    .flow-line { stroke-dasharray: 8 6; animation: dashFlow 1.4s linear infinite; }
+    .glow-badge { animation: pulseGlow 2.4s ease-in-out infinite; }
+  </style>
+
+  <!-- Canvas -->
+  <rect x="0" y="0" width="1200" height="680" rx="18" fill="url(#bgGrad)"/>
+  <rect x="0" y="0" width="1200" height="680" rx="18" fill="url(#gridPat)"/>
+  <rect x="1" y="1" width="1198" height="678" rx="17" fill="none" stroke="#1E293B" stroke-width="2"/>
+
+  <!-- Header -->
+  <text x="600" y="42" text-anchor="middle" font-size="24" class="title">How LoRA-Cartridge Works: Zero-Copy Skills + 33.82x KVTC Memory</text>
+  <text x="600" y="70" text-anchor="middle" font-size="14" class="subtitle">248 GGUF LoRAs (scale=0.0 -&gt; 0.25) | 260 KVTC Cartridges (0.9993 Cosine Sim) | 100% APC</text>
+
+  <!-- Step 1 Card -->
+  <rect x="32" y="96" width="266" height="248" rx="14" fill="url(#cardGrad)" stroke="#38BDF8" stroke-width="1.5"/>
+  <rect x="32" y="96" width="266" height="6" rx="3" fill="url(#accentCyan)"/>
+  <text x="50" y="126" font-size="11" fill="#38BDF8" class="step-badge glow-badge">STEP 1 | ROUTER (&lt; 3.5 ms)</text>
+  <text x="50" y="152" font-size="16" class="card-head">Semantic Intent Gate</text>
+  <text x="50" y="182" font-size="12" class="body">POST /v1/chat/completions</text>
+  <text x="50" y="206" font-size="12" class="body">1x Qwen3-Embed-0.6B Vector</text>
+  <text x="50" y="230" font-size="12" class="body">SVD Subspace Overlap &lt; 0.70</text>
+  <text x="50" y="260" font-size="12" class="body">Selects Top-k &lt;= 3 LoRAs</text>
+  <text x="50" y="284" font-size="12" class="body">+ Top-M &lt;= 2 Cartridges</text>
+  <rect x="48" y="302" width="234" height="28" rx="8" fill="#0F2942" stroke="#0284C7" stroke-width="1"/>
+  <text x="165" y="320" text-anchor="middle" font-size="11" fill="#7DD3FC" class="pill">Off-Context Margin &lt; 0.15 Skip</text>
+
+  <!-- Connector 1->2 -->
+  <line x1="298" y1="220" x2="322" y2="220" stroke="#38BDF8" stroke-width="2.5" class="flow-line"/>
+  <circle r="4" fill="#38BDF8">
+    <animateMotion dur="1.4s" repeatCount="indefinite" path="M298,220 L322,220"/>
+  </circle>
+
+  <!-- Step 2 Card -->
+  <rect x="322" y="96" width="266" height="248" rx="14" fill="url(#cardGrad)" stroke="#34D399" stroke-width="1.5"/>
+  <rect x="322" y="96" width="266" height="6" rx="3" fill="url(#accentEmerald)"/>
+  <text x="340" y="126" font-size="11" fill="#34D399" class="step-badge glow-badge">STEP 2 | KVTC (33.82x)</text>
+  <text x="340" y="152" font-size="16" class="card-head">PCA + Bit-Pack Memory</text>
+  <text x="340" y="182" font-size="12" class="body">260 Carts (245 Com + 15 NC)</text>
+  <text x="340" y="206" font-size="12" class="body">Mean Compression: 33.82x</text>
+  <text x="340" y="230" font-size="12" class="body">Min: 30.80x | Cos: 0.9993</text>
+  <text x="340" y="260" font-size="12" class="body">Lazy LRU Cache (cap=16)</text>
+  <text x="340" y="284" font-size="12" class="body">Decompresses BF16 E_cart</text>
+  <rect x="338" y="302" width="234" height="28" rx="8" fill="#0D2E26" stroke="#10B981" stroke-width="1"/>
+  <text x="455" y="320" text-anchor="middle" font-size="11" fill="#6EE7B7" class="pill">52 MB Raw KV -&gt; 1.5 MB .kvtc</text>
+
+  <!-- Connector 2->3 -->
+  <line x1="588" y1="220" x2="612" y2="220" stroke="#34D399" stroke-width="2.5" class="flow-line"/>
+  <circle r="4" fill="#34D399">
+    <animateMotion dur="1.4s" repeatCount="indefinite" path="M588,220 L612,220"/>
+  </circle>
+
+  <!-- Step 3 Card -->
+  <rect x="612" y="96" width="266" height="248" rx="14" fill="url(#cardGrad)" stroke="#A78BFA" stroke-width="1.5"/>
+  <rect x="612" y="96" width="266" height="6" rx="3" fill="url(#accentViolet)"/>
+  <text x="630" y="126" font-size="11" fill="#C4B5FD" class="step-badge glow-badge">STEP 3 | 100% APC HIT</text>
+  <text x="630" y="152" font-size="16" class="card-head">first_user_idx Anchor</text>
+  <text x="630" y="182" font-size="12" class="body">Injects prompt_embeds at</text>
+  <text x="630" y="206" font-size="12" fill="#DDD6FE" class="mono">messages[first_user_idx]</text>
+  <text x="630" y="230" font-size="12" class="body">Prefix immutable across turns</text>
+  <text x="630" y="260" font-size="12" class="body">SHA-256 KV Hit: 100% APC</text>
+  <text x="630" y="284" font-size="12" class="body">-68.4% Prefill Cost</text>
+  <rect x="628" y="302" width="234" height="28" rx="8" fill="#231942" stroke="#8B5CF6" stroke-width="1"/>
+  <text x="745" y="320" text-anchor="middle" font-size="11" fill="#E9D5FF" class="pill">Zero-Prefill Multi-Turn Reuse</text>
+
+  <!-- Connector 3->4 -->
+  <line x1="878" y1="220" x2="902" y2="220" stroke="#A78BFA" stroke-width="2.5" class="flow-line"/>
+  <circle r="4" fill="#A78BFA">
+    <animateMotion dur="1.4s" repeatCount="indefinite" path="M878,220 L902,220"/>
+  </circle>
+
+  <!-- Step 4 Card -->
+  <rect x="902" y="96" width="266" height="248" rx="14" fill="url(#cardGrad)" stroke="#F59E0B" stroke-width="1.5"/>
+  <rect x="902" y="96" width="266" height="6" rx="3" fill="url(#accentAmber)"/>
+  <text x="920" y="126" font-size="11" fill="#FBBF24" class="step-badge glow-badge">STEP 4 | ZERO-COPY LORA</text>
+  <text x="920" y="152" font-size="16" class="card-head">Instant Scale Flip</text>
+  <text x="920" y="182" font-size="12" class="body">124 Qwen + 124 Inkling LoRAs</text>
+  <text x="920" y="206" font-size="12" class="body">Idle: scale=0.0 (0 FLOPs!)</text>
+  <text x="920" y="230" font-size="12" fill="#FDE68A" class="mono">Active: scale=0.0 -&gt; 0.25</text>
+  <text x="920" y="260" font-size="12" class="body">9 Hot-Pool = 153-391 MB RAM</text>
+  <text x="920" y="284" font-size="12" class="body">Direct-Sum Block-Diag (vLLM)</text>
+  <rect x="918" y="302" width="234" height="28" rx="8" fill="#33200B" stroke="#F59E0B" stroke-width="1"/>
+  <text x="1035" y="320" text-anchor="middle" font-size="11" fill="#FDE68A" class="pill">Zero Weight Reload Latency</text>
+
+  <!-- Bottom Left Panel: Super-Mini-Adapter QR-SVD -->
+  <rect x="32" y="366" width="556" height="278" rx="14" fill="url(#cardGrad)" stroke="#334155" stroke-width="1.5"/>
+  <text x="54" y="396" font-size="16" class="card-head">QR-SVD Spectral Distillation: Super-Mini-Adapter</text>
+  <text x="54" y="420" font-size="12" class="subtitle">harness-hub/Qwen3.8-27B-super-adapter (1.4 GB) -&gt; 35 MB Portable Core</text>
+
+  <rect x="54" y="438" width="200" height="92" rx="10" fill="#0F172A" stroke="#475569" stroke-width="1.2"/>
+  <text x="154" y="464" text-anchor="middle" font-size="13" fill="#E2E8F0" class="card-head">Full Super-Adapter</text>
+  <text x="154" y="488" text-anchor="middle" font-size="12" fill="#94A3B8" class="mono">r=96 | 1.4 GB</text>
+  <text x="154" y="512" text-anchor="middle" font-size="11" fill="#64748B" class="body">Heavy on 3-bit / CPU RAM</text>
+
+  <line x1="258" y1="484" x2="342" y2="484" stroke="#38BDF8" stroke-width="2.5" class="flow-line"/>
+  <text x="300" y="472" text-anchor="middle" font-size="11" fill="#38BDF8" class="mono">QR-SVD</text>
+  <circle r="4" fill="#38BDF8">
+    <animateMotion dur="1.6s" repeatCount="indefinite" path="M258,484 L342,484"/>
+  </circle>
+
+  <rect x="346" y="438" width="220" height="92" rx="10" fill="#0D2E26" stroke="#10B981" stroke-width="1.5"/>
+  <text x="456" y="464" text-anchor="middle" font-size="13" fill="#ECFDF5" class="card-head">Super-Mini-Adapter</text>
+  <text x="456" y="488" text-anchor="middle" font-size="12" fill="#6EE7B7" class="mono">r=96 -&gt; r=24 | 35 MB</text>
+  <text x="456" y="512" text-anchor="middle" font-size="11" fill="#A7F3D0" class="body">40x Smaller Orthogonal Basis</text>
+
+  <text x="54" y="562" font-size="12" class="body">Outputs: lora-super-mini-qwen35.gguf + lora-super-mini-inkling2.gguf</text>
+  <text x="54" y="588" font-size="12" class="body">Inkling Loop-Scaled (blk.6..17 x3): alpha/3 prevents MoE over-steering</text>
+  <text x="54" y="614" font-size="12" fill="#6EE7B7" class="mono">0 CC-BY-NC sources in all 248 LoRAs + 2 Super-Mini-Adapters</text>
+
+  <!-- Bottom Right Panel: Inkling 4-Bug Cure & Hardware -->
+  <rect x="612" y="366" width="556" height="278" rx="14" fill="url(#cardGrad)" stroke="#334155" stroke-width="1.5"/>
+  <text x="634" y="396" font-size="16" class="card-head">Inkling-2-Mini 4-Bug Cure &amp; Cross-Platform Runtime</text>
+  <text x="634" y="420" font-size="12" class="subtitle">Preserves &lt;|message_user|&gt; &amp; &lt;|content_image|&gt; for llama.cpp</text>
+
+  <text x="634" y="448" font-size="12" class="body">Bug 1: String args dictsort crash -&gt; Mapping/JSON Jinja guard</text>
+  <text x="634" y="474" font-size="12" class="body">Bug 2: Effort 0.9 runaway -&gt; Clamp 0.2/low + temp&lt;=0.2 + loop guard</text>
+  <text x="634" y="500" font-size="12" class="body">Bug 3: Raw &lt;|content_invoke_tool_json|&gt; -&gt; OpenAI tool_calls repair</text>
+  <text x="634" y="526" font-size="12" class="body">Bug 4: Empty HTTP 200 budget exhaust -&gt; Zero-think pre-close guard</text>
+
+  <rect x="634" y="544" width="512" height="82" rx="10" fill="#0B1325" stroke="#1E293B" stroke-width="1.2"/>
+  <text x="650" y="568" font-size="12" fill="#7DD3FC" class="mono">CPU Legacy: x86_64 AVX1 (No-F16C) | Multi-Socket AVX1+F16C</text>
+  <text x="650" y="592" font-size="12" fill="#A7F3D0" class="mono">GPU SM86+: CUDA &gt;=16GB VRAM (awq_marlin, max_num_seqs=4)</text>
+  <text x="650" y="616" font-size="12" fill="#DDD6FE" class="mono">Portable: Windows PowerShell | Linux/macOS ARM64 Metal | AVX2</text>
+
+  <!-- Footer -->
+  <text x="600" y="666" text-anchor="middle" font-size="11" fill="#64748B" class="mono">Svobikl/lora-cartridge | Apache-2.0 Core (245 Commercial Cartridges) + Isolated Homelab Pack (15 CC-BY-NC-SA-4.0)</text>
+</svg>

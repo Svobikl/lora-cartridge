@@ -1,0 +1,136 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 640" width="1200" height="640" role="img" aria-label="LoRA-Cartridge A/B Benchmark Results">
+  <defs>
+    <linearGradient id="bgGradB" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#090F1E"/>
+      <stop offset="60%" stop-color="#0F172A"/>
+      <stop offset="100%" stop-color="#131C31"/>
+    </linearGradient>
+    <linearGradient id="cardGradB" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#16223B" stop-opacity="0.96"/>
+      <stop offset="100%" stop-color="#0E172A" stop-opacity="0.98"/>
+    </linearGradient>
+    <linearGradient id="barQwen" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#0EA5E9"/>
+      <stop offset="100%" stop-color="#34D399"/>
+    </linearGradient>
+    <linearGradient id="barInkling" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#8B5CF6"/>
+      <stop offset="100%" stop-color="#38BDF8"/>
+    </linearGradient>
+    <pattern id="gridPatB" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M 32 0 L 0 0 0 32" fill="none" stroke="#1E293B" stroke-width="0.7" stroke-opacity="0.45"/>
+    </pattern>
+  </defs>
+
+  <style>
+    .title { font-family: "Segoe UI", Inter, system-ui, sans-serif; font-weight: 700; fill: #F8FAFC; }
+    .subtitle { font-family: "Segoe UI", Inter, system-ui, sans-serif; font-weight: 500; fill: #94A3B8; }
+    .card-head { font-family: "Segoe UI", Inter, system-ui, sans-serif; font-weight: 700; fill: #F1F5F9; }
+    .body { font-family: "Segoe UI", Inter, system-ui, sans-serif; font-weight: 400; fill: #CBD5E1; }
+    .mono { font-family: "Consolas", "JetBrains Mono", monospace; font-weight: 600; }
+    .kpi { font-family: "Segoe UI", Inter, system-ui, sans-serif; font-weight: 800; }
+    @keyframes growBar {
+      from { transform: scaleX(0.05); }
+      to { transform: scaleX(1.0); }
+    }
+    @keyframes pulseDot {
+      0%, 100% { opacity: 0.45; }
+      50% { opacity: 1.0; }
+    }
+    .anim-bar { transform-box: fill-box; transform-origin: left center; animation: growBar 1.1s ease-out 1; }
+    .pulse-dot { animation: pulseDot 2.2s ease-in-out infinite; }
+  </style>
+
+  <!-- Canvas -->
+  <rect x="0" y="0" width="1200" height="640" rx="18" fill="url(#bgGradB)"/>
+  <rect x="0" y="0" width="1200" height="640" rx="18" fill="url(#gridPatB)"/>
+  <rect x="1" y="1" width="1198" height="638" rx="17" fill="none" stroke="#1E293B" stroke-width="2"/>
+
+  <!-- Header -->
+  <text x="600" y="42" text-anchor="middle" font-size="24" class="title">Verified A/B Benchmark &amp; KVTC Telemetry</text>
+  <text x="600" y="70" text-anchor="middle" font-size="14" class="subtitle">16-Case Suite: BFCL_v3, MultiTurn_Agent, IFEval, HumanEvalFix, Diff_SearchReplace, LongContext_SWA</text>
+
+  <!-- Top Left Card: Pass Rate Bars -->
+  <rect x="32" y="96" width="556" height="252" rx="14" fill="url(#cardGradB)" stroke="#38BDF8" stroke-width="1.5"/>
+  <text x="54" y="128" font-size="16" class="card-head">Standardized A/B Pass Rate Lift (Before vs After)</text>
+
+  <!-- Qwen3.8 Section -->
+  <text x="54" y="160" font-size="13" fill="#7DD3FC" class="mono">Qwen3.8-27B (GSQ-RCO IQ3_XXS-mtp)</text>
+  <rect x="54" y="172" width="300" height="18" rx="5" fill="#1E293B"/>
+  <rect x="54" y="172" width="150.0" height="18" rx="5" fill="#475569" class="anim-bar"/>
+  <text x="368" y="185" font-size="12" fill="#94A3B8" class="mono">Before: 50.0% (8/16)</text>
+
+  <rect x="54" y="198" width="300" height="20" rx="5" fill="#1E293B"/>
+  <rect x="54" y="198" width="300.0" height="20" rx="5" fill="url(#barQwen)" class="anim-bar"/>
+  <text x="368" y="213" font-size="12" fill="#6EE7B7" class="mono">After: 100.0% (16/16) +50.0pp</text>
+
+  <!-- Inkling-2-Mini Section -->
+  <text x="54" y="252" font-size="13" fill="#DDD6FE" class="mono">Inkling-2-Mini (GSQ-RCO IQ3_S + dspark)</text>
+  <rect x="54" y="264" width="300" height="18" rx="5" fill="#1E293B"/>
+  <rect x="54" y="264" width="75.0" height="18" rx="5" fill="#475569" class="anim-bar"/>
+  <text x="368" y="277" font-size="12" fill="#94A3B8" class="mono">Before: 25.0% (4/16)</text>
+
+  <rect x="54" y="290" width="300" height="20" rx="5" fill="#1E293B"/>
+  <rect x="54" y="290" width="262.5" height="20" rx="5" fill="url(#barInkling)" class="anim-bar"/>
+  <text x="368" y="305" font-size="12" fill="#7DD3FC" class="mono">After: 87.5% (14/16) +62.5pp</text>
+
+  <text x="54" y="334" font-size="11" fill="#64748B" class="mono">Zero heuristic mocks: full llama-server + SwarmGateway HTTP evaluation</text>
+
+  <!-- Top Right Card: Suite Breakdown -->
+  <rect x="612" y="96" width="556" height="252" rx="14" fill="url(#cardGradB)" stroke="#34D399" stroke-width="1.5"/>
+  <text x="634" y="128" font-size="16" class="card-head">Per-Suite Breakdown &amp; KVTC Fidelity</text>
+
+  <text x="634" y="160" font-size="12" class="mono" fill="#E2E8F0">BFCL_v3 Tool Call   | Qwen: 5/6 -&gt; 6/6 | Ink: 3/6 -&gt; 5/6</text>
+  <text x="634" y="186" font-size="12" class="mono" fill="#E2E8F0">MultiTurn_Agent     | Qwen: 2/2 -&gt; 2/2 | Ink: 1/2 -&gt; 2/2</text>
+  <text x="634" y="212" font-size="12" class="mono" fill="#E2E8F0">IFEval Constraints  | Qwen: 1/3 -&gt; 3/3 | Ink: 0/3 -&gt; 3/3</text>
+  <text x="634" y="238" font-size="12" class="mono" fill="#6EE7B7">HumanEvalFix Python | Qwen: 0/3 -&gt; 3/3 | Ink: 0/3 -&gt; 2/3</text>
+  <text x="634" y="264" font-size="12" class="mono" fill="#E2E8F0">Diff_SearchReplace  | Qwen: 0/1 -&gt; 1/1 | Ink: 0/1 -&gt; 1/1</text>
+  <text x="634" y="290" font-size="12" class="mono" fill="#E2E8F0">LongContext_SWA     | Qwen: 0/1 -&gt; 1/1 | Ink: 0/1 -&gt; 1/1</text>
+
+  <rect x="634" y="306" width="512" height="28" rx="7" fill="#0D2E26" stroke="#10B981" stroke-width="1"/>
+  <text x="890" y="324" text-anchor="middle" font-size="12" fill="#6EE7B7" class="mono">KVTC: 33.82x mean (min 30.80x) | Cos: 0.9993 (min 0.9977)</text>
+
+  <!-- Bottom KPI Cards -->
+  <!-- KPI 1 -->
+  <rect x="32" y="370" width="266" height="214" rx="14" fill="url(#cardGradB)" stroke="#34D399" stroke-width="1.4"/>
+  <circle cx="276" cy="392" r="5" fill="#34D399" class="pulse-dot"/>
+  <text x="52" y="396" font-size="12" fill="#34D399" class="mono">KVTC COMPRESSION</text>
+  <text x="52" y="440" font-size="30" fill="#ECFDF5" class="kpi">33.82x</text>
+  <text x="52" y="474" font-size="12" class="body">Mean Cosine Sim: 0.9993</text>
+  <text x="52" y="502" font-size="12" class="body">260 Cartridges (245 Com + 15 NC)</text>
+  <text x="52" y="530" font-size="12" class="body">AVX1-Safe PCA + Quant</text>
+  <text x="52" y="558" font-size="11" fill="#6EE7B7" class="mono">0 NC in Commercial Tar</text>
+
+  <!-- KPI 2 -->
+  <rect x="322" y="370" width="266" height="214" rx="14" fill="url(#cardGradB)" stroke="#A78BFA" stroke-width="1.4"/>
+  <circle cx="566" cy="392" r="5" fill="#A78BFA" class="pulse-dot"/>
+  <text x="342" y="396" font-size="12" fill="#C4B5FD" class="mono">MULTI-TURN APC</text>
+  <text x="342" y="440" font-size="30" fill="#F5F3FF" class="kpi">100% APC</text>
+  <text x="342" y="474" font-size="12" class="body">first_user_idx Injection</text>
+  <text x="342" y="502" font-size="12" class="body">Immutable Shared KV Prefix</text>
+  <text x="342" y="530" font-size="12" class="body">-68.4% Multi-Turn Prefill</text>
+  <text x="342" y="558" font-size="11" fill="#DDD6FE" class="mono">SHA-256 Prefix Reuse</text>
+
+  <!-- KPI 3 -->
+  <rect x="612" y="370" width="266" height="214" rx="14" fill="url(#cardGradB)" stroke="#F59E0B" stroke-width="1.4"/>
+  <circle cx="856" cy="392" r="5" fill="#F59E0B" class="pulse-dot"/>
+  <text x="632" y="396" font-size="12" fill="#FBBF24" class="mono">248-LORA HOT-POOL</text>
+  <text x="632" y="440" font-size="30" fill="#FFFBEB" class="kpi">0 FLOPs</text>
+  <text x="632" y="474" font-size="12" class="body">Idle scale=0.0 -&gt; 0.25</text>
+  <text x="632" y="502" font-size="12" class="body">Gateway RSS: 114.64 MB</text>
+  <text x="632" y="530" font-size="12" class="body">9-LoRA Pool: 153-391 MB</text>
+  <text x="632" y="558" font-size="11" fill="#FDE68A" class="mono">0 CC-BY-NC in All LoRAs</text>
+
+  <!-- KPI 4 -->
+  <rect x="902" y="370" width="266" height="214" rx="14" fill="url(#cardGradB)" stroke="#38BDF8" stroke-width="1.4"/>
+  <circle cx="1146" cy="392" r="5" fill="#38BDF8" class="pulse-dot"/>
+  <text x="922" y="396" font-size="12" fill="#38BDF8" class="mono">SUPER-MINI QR-SVD</text>
+  <text x="922" y="440" font-size="24" fill="#F0F9FF" class="kpi">93.8% Energy</text>
+  <text x="922" y="474" font-size="12" class="body">Qwen3.8: 93.8% (r=96-&gt;24)</text>
+  <text x="922" y="502" font-size="12" class="body">Inkling: 87.0% (4x Orth-&gt;24)</text>
+  <text x="922" y="530" font-size="12" class="body">llama.cpp | vLLM | TRT-LLM | MLX</text>
+  <text x="922" y="558" font-size="11" fill="#7DD3FC" class="mono">Zero-Fork Plugin Ecosystem</text>
+
+  <!-- Footer -->
+  <text x="600" y="618" text-anchor="middle" font-size="11" fill="#64748B" class="mono">Receipt: artifacts/receipts/full_training_and_ab_benchmark.json | Pure CSS/SMIL SVG (Zero &lt;script&gt;)</text>
+</svg>

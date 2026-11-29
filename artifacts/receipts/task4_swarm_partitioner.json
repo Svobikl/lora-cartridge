@@ -1,0 +1,50 @@
+{
+  "task_id": "task4",
+  "status": "PASS",
+  "registry_path": "configs/commercial_datasets_v5.json",
+  "lora_taxonomy": {
+    "total_loras": 124,
+    "families": {
+      "agentic_tool_protocols_concise": 13,
+      "cybersecurity_appsec_gdpr": 8,
+      "czech_language_legal_eu": 4,
+      "enterprise_legal_finqa_biomed": 4,
+      "grounding_antislop_prose": 9,
+      "home_assistant_esphome_iot": 4,
+      "math_stem_critic_verification": 11,
+      "software_engineering_code_edit": 19,
+      "super_ni_tulu_atomic_nlp": 52
+    },
+    "min_replay_ratio": 0.15,
+    "cc_by_nc_count": 0,
+    "eval_only_count": 0
+  },
+  "cartridge_taxonomy": {
+    "total_all": 260,
+    "total_commercial_only": 245,
+    "homelab_only_count": 15,
+    "pillars": {
+      "commercial_contracts_clinical_ref": 15,
+      "cybersecurity_mitre_owasp_cve": 30,
+      "czech_eu_legislation": 70,
+      "czech_wikipedia_reference": 40,
+      "industrial_energy_fve_modbus_vms": 20,
+      "ml_data_science_ecosystem": 25,
+      "modern_software_serving_cloud_db_cli": 35,
+      "smart_home_ha_esphome": 25
+    }
+  },
+  "subspace_filter_selected": [
+    "lora-1",
+    "lora-2",
+    "lora-3"
+  ],
+  "benchmark_checks": {
+    "pass_pow_4_of_8_c4": 0.014285714285714285,
+    "ece_10bin_sample": 0.1375,
+    "loop_detected_sample": true,
+    "eval_scan_clean": true,
+    "quote_repair_valid_json": true,
+    "transpile_qwen_xml_ok": true
+  }
+}

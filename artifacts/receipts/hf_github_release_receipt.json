@@ -1,6 +1,6 @@
 {
   "schema_version": "5.2.0",
-  "status": "PUBLISHED",
+  "status": "PUBLISHED_COMPLETE",
   "hf_repo_id": "Svobikl/lora-cartridge",
   "counts": {
     "commercial_cartridges": 245,
@@ -72,16 +72,17 @@
       "benchmark-results.svg",
       "swarm_index.json",
       "inkling_cured.jinja",
-      "cartridges_commercial_245.tar.gz",
-      "cartridges_homelab_nc_15.tar.gz"
-    ],
-    "hf_pending_large_archives_over_50mib": [
       "super_mini_adapters.tar.gz",
       "hotpool_loras.tar.gz",
+      "cartridges_commercial_245.tar.gz",
+      "cartridges_homelab_nc_15.tar.gz",
       "loras_inkling2_124.tar.gz",
       "loras_qwen35_124.tar.gz"
     ],
+    "hf_pending_large_archives_over_50mib": [],
     "github_repo_url": "https://github.com/Svobikl/lora-cartridge.git",
-    "github_pushed": true
+    "github_pushed": true,
+    "hf_pushed": true,
+    "hf_total_gb": 7.81
   }
 }

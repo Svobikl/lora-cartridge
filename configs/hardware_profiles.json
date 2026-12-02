@@ -64,6 +64,9 @@
       "loras_qwen35_124.tar.gz",
       "loras_inkling2_124.tar.gz"
     ],
+    "archives_scientific_expansion": [
+      "science_ultraterminals_expansion.tar.gz"
+    ],
     "archives_homelab_nc": [
       "cartridges_homelab_nc_15.tar.gz"
     ]

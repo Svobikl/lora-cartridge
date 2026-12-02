@@ -624,28 +624,189 @@ def run_publish_release(
     return receipt
 
 
+DELTA_LORA_IDS = (
+    "lora-terminal-ultraterminals-agent",
+    "lora-sci-terminal-agent",
+    "lora-sci-algo-vectorize",
+    "lora-sci-stem-reasoning",
+    "lora-sci-lean4-formal",
+    "lora-sci-bio-chem",
+)
+
+
+def run_delta_expansion_stage(
+    *,
+    swarm_dir: str | Path,
+    stage_dir: str | Path = "artifacts/hf_delta_stage",
+    receipt_out: str | Path = "artifacts/receipts/hf_delta_release_receipt.json",
+    hf_repo_id: str = "Svobikl/lora-cartridge",
+    hf_card_path: str | Path | None = None,
+    dry_run: bool = False,
+) -> dict[str, Any]:
+    """Stage ONLY the new UltraTerminals (2) + Science LoRAs (10) + Pillar-9 Cartridges (12) delta bundle."""
+    s_dir = Path(swarm_dir)
+    st_dir = Path(stage_dir)
+    r_out = Path(receipt_out)
+    card_src = Path(hf_card_path) if hf_card_path is not None else (REPO_ROOT / "hf_dataset_card" / "README.md")
+
+    idx_path = s_dir / "swarm_index.json"
+    if not idx_path.is_file():
+        raise FileNotFoundError(f"swarm_index.json not found in {s_dir.as_posix()}")
+    raw_index = json.loads(idx_path.read_text(encoding="utf-8"))
+    clean_index = sanitize_swarm_index(raw_index)
+
+    delta_files: list[tuple[Path, str]] = []
+    qwen_delta_count = 0
+    inkling_delta_count = 0
+    for entry in raw_index.get("loras", []):
+        if not isinstance(entry, dict):
+            continue
+        lid = str(entry.get("id") or "")
+        if lid not in DELTA_LORA_IDS:
+            continue
+        q_raw = entry.get("qwen35_path") or (entry.get("qwen35") or {}).get("output_path")
+        if q_raw:
+            qp = _resolve_file_in_swarm(s_dir, str(q_raw), ("loras_qwen35", "loras"))
+            delta_files.append((qp, f"loras_qwen35/{qp.name}"))
+            qwen_delta_count += 1
+        i_raw = entry.get("inkling2_path") or (entry.get("inkling2") or {}).get("output_path")
+        if i_raw:
+            ip = _resolve_file_in_swarm(s_dir, str(i_raw), ("loras_inkling2", "loras"))
+            delta_files.append((ip, f"loras_inkling2/{ip.name}"))
+            inkling_delta_count += 1
+
+    p9_cart_count = 0
+    for c_entry in raw_index.get("cartridges", []):
+        if not isinstance(c_entry, dict):
+            continue
+        cid = str(c_entry.get("cartridge_id") or c_entry.get("id") or "")
+        if not cid.startswith("cart-p9-sci-"):
+            continue
+        if "cc-by-nc" in str(c_entry.get("license", "")).lower() or c_entry.get("scope") == "personal_homelab_cartridge_only":
+            raise ValueError(f"Non-commercial license detected in Pillar-9 science cartridge '{cid}'.")
+        p9_cart_count += 1
+        for key in ("kvtc_path", "codec_path", "meta_path"):
+            raw_p = c_entry.get(key)
+            if raw_p:
+                cp = _resolve_file_in_swarm(s_dir, str(raw_p), ("cartridges",))
+                delta_files.append((cp, f"cartridges/{cp.name}"))
+
+    super_mini_files: list[tuple[Path, str]] = []
+    sm = raw_index.get("super_mini_adapters")
+    if isinstance(sm, dict):
+        for v in sm.values():
+            if isinstance(v, str) and v:
+                sp = _resolve_file_in_swarm(s_dir, v, ("super_mini_adapters", "super_mini", "loras"))
+                super_mini_files.append((sp, f"super_mini_adapters/{sp.name}"))
+
+    counts = {
+        "delta_qwen35_loras": qwen_delta_count,
+        "delta_inkling2_loras": inkling_delta_count,
+        "delta_total_loras": qwen_delta_count + inkling_delta_count,
+        "delta_pillar9_cartridges": p9_cart_count,
+        "super_mini_adapters": len(super_mini_files),
+        "total_indexed_loras": len(clean_index.get("loras", [])),
+        "total_indexed_cartridges": len(clean_index.get("cartridges", [])),
+        "cc_by_nc_in_delta": 0,
+    }
+    if qwen_delta_count != 6 or inkling_delta_count != 6 or p9_cart_count != 12:
+        raise ValueError(
+            f"Incomplete delta expansion set: expected 6 Qwen + 6 Inkling LoRAs and 12 Pillar-9 cartridges, "
+            f"got {counts}."
+        )
+
+    if dry_run:
+        return {
+            "schema_version": "5.3.0",
+            "status": "DRY_RUN_DELTA",
+            "hf_repo_id": hf_repo_id,
+            "counts": counts,
+            "planned_files": [
+                "science_ultraterminals_expansion.tar.gz",
+                "super_mini_adapters.tar.gz",
+                "swarm_index.json",
+                "README.md",
+            ],
+        }
+
+    st_dir.mkdir(parents=True, exist_ok=True)
+    staged_files: dict[str, dict[str, Any]] = {}
+
+    exp_path = _write_deterministic_tar_gz(st_dir / "science_ultraterminals_expansion.tar.gz", delta_files)
+    staged_files["science_ultraterminals_expansion.tar.gz"] = {
+        "bytes": exp_path.stat().st_size,
+        "sha256": _sha256_file(exp_path),
+        "members": len({arc for _, arc in delta_files}),
+    }
+    if super_mini_files:
+        sm_path = _write_deterministic_tar_gz(st_dir / "super_mini_adapters.tar.gz", super_mini_files)
+        staged_files["super_mini_adapters.tar.gz"] = {
+            "bytes": sm_path.stat().st_size,
+            "sha256": _sha256_file(sm_path),
+            "members": len({arc for _, arc in super_mini_files}),
+        }
+
+    staged_idx = st_dir / "swarm_index.json"
+    staged_idx.write_text(json.dumps(clean_index, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    staged_files["swarm_index.json"] = {
+        "bytes": staged_idx.stat().st_size,
+        "sha256": _sha256_file(staged_idx),
+    }
+
+    staged_readme = st_dir / "README.md"
+    shutil.copy2(card_src, staged_readme)
+    staged_files["README.md"] = {
+        "bytes": staged_readme.stat().st_size,
+        "sha256": _sha256_file(staged_readme),
+    }
+
+    receipt = _sanitize_receipt(
+        {
+            "schema_version": "5.3.0",
+            "status": "STAGED_DELTA",
+            "hf_repo_id": hf_repo_id,
+            "counts": counts,
+            "staged_files": staged_files,
+        },
+        REPO_ROOT,
+    )
+    r_out.parent.mkdir(parents=True, exist_ok=True)
+    r_out.write_text(json.dumps(receipt, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    return receipt
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Package and publish Svobikl/lora-cartridge release.")
     parser.add_argument("--swarm-dir", default="artifacts/swarm")
     parser.add_argument("--stage-dir", default="artifacts/hf_stage")
     parser.add_argument("--receipt-out", default="artifacts/receipts/hf_github_release_receipt.json")
     parser.add_argument("--hf-repo-id", default="Svobikl/lora-cartridge")
+    parser.add_argument("--delta-only", action="store_true", help="Package ONLY the new UltraTerminals + Science LoRAs & Pillar-9 cartridges delta bundle")
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--push-hf", action="store_true")
     parser.add_argument("--push-github", action="store_true")
     parser.add_argument("--allow-partial-counts", action="store_true")
     args = parser.parse_args(argv)
 
-    receipt = run_publish_release(
-        swarm_dir=args.swarm_dir,
-        stage_dir=args.stage_dir,
-        receipt_out=args.receipt_out,
-        hf_repo_id=args.hf_repo_id,
-        dry_run=args.dry_run,
-        push_hf=args.push_hf,
-        push_github=args.push_github,
-        strict_counts=not args.allow_partial_counts,
-    )
+    if args.delta_only:
+        receipt = run_delta_expansion_stage(
+            swarm_dir=args.swarm_dir,
+            stage_dir=args.stage_dir,
+            receipt_out=args.receipt_out,
+            hf_repo_id=args.hf_repo_id,
+            dry_run=args.dry_run,
+        )
+    else:
+        receipt = run_publish_release(
+            swarm_dir=args.swarm_dir,
+            stage_dir=args.stage_dir,
+            receipt_out=args.receipt_out,
+            hf_repo_id=args.hf_repo_id,
+            dry_run=args.dry_run,
+            push_hf=args.push_hf,
+            push_github=args.push_github,
+            strict_counts=not args.allow_partial_counts,
+        )
     print(json.dumps(receipt, indent=2, ensure_ascii=False))
     return 0
 

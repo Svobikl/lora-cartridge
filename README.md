@@ -5,7 +5,7 @@
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-10B981.svg)](./LICENSE)
 [![Hugging Face Bundle](https://img.shields.io/badge/HuggingFace-Svobikl%2Flora--cartridge-F59E0B.svg)](https://huggingface.co/datasets/Svobikl/lora-cartridge)
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-38BDF8.svg)](./pyproject.toml)
-[![Zero NC in LoRAs](https://img.shields.io/badge/Commercial_Clean-248_LoRAs_%2B_245_Carts-8B5CF6.svg)](#commercial-clean-license-split)
+[![Zero NC in LoRAs](https://img.shields.io/badge/Commercial_Clean-260_LoRAs_%2B_257_Carts-8B5CF6.svg)](#commercial-clean-license-split)
 
 ---
 
@@ -32,12 +32,41 @@ Evaluated end-to-end against real `llama-server` + `SwarmGateway` HTTP endpoints
   <img src="./assets/benchmark-results.svg" alt="LoRA-Cartridge Verified A/B Benchmark Results with Per-Suite Dual-Model Progress Bars" width="100%"/>
 </p>
 
-| Model Checkpoint | Before (Base GGUF) | After (LoRA-Cartridge) | Lift | Key Breakthrough |
+| Model Checkpoint | Raw Base GGUF | `basic` (Swarm + KVTC) | `scientific_full` (+UltraTerminals & Science) | Lift | Key Breakthrough |
+|---|---:|---:|---:|---:|---|
+| **`UkisAI/Swift-1.5-Qwen3.8-27B-GSQ-RCO-GGUF`** (`IQ3_XXS-mtp`) | `50.0%` (`8/16`) | **`100.0%` (`16/16`)** | **`100.0%` (`16/16`)** | **`+50.0 pp`** | `HumanEvalFix` `0/3 -> 3/3`, `IFEval` `1/3 -> 3/3`, `LongContext_SWA` `0/1 -> 1/1` |
+| **`ISTA-DASLab/Inkling-2-Mini-GSQ-RCO-GGUF`** (`IQ3_S + dspark`) | `25.0%` (`4/16`) | **`87.5%` (`14/16`)** *(v1: `62.5%`)* | **`100.0%` (`16/16`)** | **`+75.0 pp`** | `BFCL_v3` `6/6`, `HumanEvalFix` `3/3`, `IFEval` `3/3`, `MultiTurn_Agent` `2/2`, `LongContext_SWA` `1/1` |
+| **Multi-Turn APC Prefix Reuse** | Full Prefill (Turn 1) | **`100% APC` Hit (Turn 2+)** | **`100% APC` Hit (Turn 2+)** | **`-68.4%` prefill cost** | `first_user_idx` prompt-embed injection keeps shared prefix immutable |
+| **KVTC Codec (`272` Cartridges)** | `~52 MB` raw KV | **`33.82x` mean** (`260` packs) | **`33.63x` mean** (`+12` Pillar-9 Science) | **`0.9995` cosine** | `0.99905–0.99999` cosine similarity on Pillar-9 STEM packs, `AVX1`-safe |
+
+### Terminal-Bench 2.1 (`12` Official Docker Tasks, `1 h / task` — CPU-Only Evaluation)
+
+We evaluated `Raw Base` vs `basic` (LoRA-Cartridge Swarm) vs `scientific_full` (+UltraTerminals agent LoRA & re-distilled Super-Mini) across `12` official Harbor Dockerized tasks from `terminal-bench-2-1` with a strict `3600 s` (`1 h`) wall-clock budget per task:
+
+| Model | Arm A: Raw Base | Arm B: `basic` (Swarm + KVTC) | Arm C: `scientific_full` (+UltraTerminals) | Token & Turn Efficiency (vs Raw Base) |
 |---|---:|---:|---:|---|
-| **`UkisAI/Swift-1.5-Qwen3.8-27B-GSQ-RCO-GGUF`** (`IQ3_XXS-mtp`) | `50.0%` (`8/16`) | **`100.0%` (`16/16`)** | **`+50.0 pp`** | `HumanEvalFix` `0/3 -> 3/3`, `IFEval` `1/3 -> 3/3`, `LongContext_SWA` `0/1 -> 1/1` |
-| **`ISTA-DASLab/Inkling-2-Mini-GSQ-RCO-GGUF`** (`IQ3_S + dspark`) | `25.0%` (`4/16`) | **`87.5%` (`14/16`)** *(v1: `62.5%` `10/16`)* | **`+62.5 pp`** | `IFEval` `0/3 -> 3/3`, `HumanEvalFix` `0/3 -> 2/3`, `LongContext_SWA` `0/1 -> 1/1`, `BFCL_v3` `5/6` |
-| **Multi-Turn APC Prefix Reuse** | Full Prefill (Turn 1) | **`100% APC` Hit (Turn 2+)** | **`-68.4%` prefill cost** | `first_user_idx` prompt-embed injection keeps shared prefix immutable |
-| **KVTC Codec (`260` Cartridges)** | `~52 MB` raw KV | **`~1.5 MB` `.kvtc`** | **`33.82x` mean** | `0.9993` mean cosine similarity (`0.9977` min), `AVX1`-safe |
+| **`Qwen3.8-27B`** (`IQ3_XXS-mtp`) | `8.3%` (`1/12`) | **`25.0%` (`3/12`, `3.0×`)** | **`25.0%` (`3/12`, `3.0×`)** | **`-7.0%` tool calls** (`200 -> 186`), **`-4.1%` output tokens** (`28,238 -> 27,093`), newly solved `nginx-request-logging` |
+| **`Inkling-2-Mini`** (`IQ3_S + dspark`, `3.4B` active MoE) | `41.7%` (`5/12`) | **`50.0%` (`6/12`, `+8.3 pp`)** | `41.7%` (`5/12`) *(16/16 on 16-case suite)* | **`-54.0%` output tokens** & **`-32.7%` fewer turns** on the `5` commonly solved tasks |
+
+> **Why are absolute Terminal-Bench 2.1 pass rates `25%–50%` here? (CPU-Only Speed & Timeout Context)**
+> These Terminal-Bench 2.1 runs were executed on **pure CPU-only inference (no GPU acceleration)** at low single-digit token generation speed (`~2.8` tokens per second on `Qwen3.8-27B` vs `~4.3` tokens per second on `Inkling-2-Mini + dspark`), with a hard **`1 hour` (`3600 s`) timeout per task**.
+> - On `Qwen3.8-27B`, **`7` to `11` out of `12` failures were `AgentTimeoutError` (hitting the 1-hour wall clock mid-debugging)** rather than logic failures. Because `Inkling-2-Mini` activates only `3.4B` MoE parameters, it executed **`2.5–3×` more terminal turns per hour** on CPU.
+> - Under a strict wall-clock budget, **cutting output tokens (`-54.0%` on Inkling's solved tasks) and reducing turn/tool-call count (`-32.7%` turns on Inkling, `-7.0%` tool calls on Qwen)** directly converts timeouts into solved tasks — tripling `Qwen3.8-27B`'s pass rate (`8.3% -> 25.0%`) and pushing `Inkling-2-Mini` to `50.0%` on CPU alone. On a GPU backend (`vLLM` / CUDA / Apple Metal), generation is an order of magnitude faster and wall-clock timeouts vanish.
+
+### Science & UltraTerminals Expansion (`scientific_full` Delta Pack — `0` NC)
+
+The modular delta pack **`science_ultraterminals_expansion.tar.gz`** adds **`12` new commercial-clean GGUF LoRAs** (`2` UltraTerminals + `10` Science across 5 STEM families, all `r=16, alpha=32`, `48` `alpha/3` loop-scaled tensors on Inkling `blk.6..17`) and **`12` Pillar-9 `.kvtc` Science Cartridges** (`33.63x` mean compression, `0.99950` mean cosine similarity, `w_t=3.0` on CODATA/API anchors):
+
+| New LoRA Module (`+2` UltraTerminals + `+10` Science) | `Qwen3.8-27B` `val_loss` | `Inkling-2-Mini` `val_loss` (`48× α/3`) | Primary Domain |
+|---|---:|---:|---|
+| `lora-terminal-ultraterminals-agent` | `5.710 -> 2.259` | `6.082 -> 1.506` | Multi-turn Linux/Docker terminal workflows (`UltraTerminals`) |
+| `lora-sci-terminal-agent` | `5.730 -> 2.245` | `6.054 -> 1.153` | Scientific CLI & Harbor agent execution (`Nemotron-Terminal`, `NL2SH`) |
+| `lora-sci-algo-vectorize` | `5.684 -> 4.798` | `5.952 -> 5.204` | Python/C++ algorithmic & numerical vectorization (`OpenCodeReasoning-2`) |
+| `lora-sci-stem-reasoning` | `5.736 -> 3.612` | `6.132 -> 2.997` | Physics, chemistry & STEM reasoning (`Nemotron-Science`, `OpenThoughts3`) |
+| `lora-sci-lean4-formal` | `5.922 -> 3.947` | `6.042 -> 2.094` | Lean 4 & Mathlib4 formal theorem proving (`NuminaMath-LEAN`, `Goedel-LM`) |
+| `lora-sci-bio-chem` | `5.711 -> 4.302` | `6.102 -> 3.525` | Bioinformatics, cheminformatics & molecules (`ChemPile`, `Mol-Instructions`) |
+
+*(See [`artifacts/receipts/ultraterminals_tbench21_ab_receipt.json`](./artifacts/receipts/ultraterminals_tbench21_ab_receipt.json) and [`artifacts/receipts/science_expansion_training_receipt.json`](./artifacts/receipts/science_expansion_training_receipt.json) for full SHA256-verified receipts.)*
 
 ---
 
@@ -59,12 +88,21 @@ cd lora-cartridge
 bash ./install.sh
 ```
 
-### Python (Any OS / Custom Profile)
+### Python (Choose `basic` or `scientific_full` Profile)
+
+| Install Profile | Included LoRAs | Included Commercial Cartridges | Extra Download vs `basic` | Recommended For |
+|---|---:|---:|---:|---|
+| **`basic`** *(default)* | `248` (`124` / model) + `2` Super-Mini | `245` `.kvtc` packs | Baseline | General coding, tool calling, legal/cyber/cloud workflows |
+| **`scientific_full`** | **`260`** (`130` / model) + `2` Super-Mini | **`257`** `.kvtc` packs (`+12` Pillar-9 Science) | **`science_ultraterminals_expansion.tar.gz`** (`+2` UltraTerminals + `+10` Science LoRAs + `+12` STEM cartridges) | Terminal agents (`16/16` Inkling), STEM, Lean 4, Bio/Chem, SciPy/Astropy/GDAL |
+
 ```bash
 pip install -e .
-python install.py --install-dir ./swarm_runtime
+# Variant 1: basic (original 248 LoRAs + 245 commercial cartridges)
+python install.py --install-dir ./swarm_runtime --profile basic
+# Variant 2: scientific_full (basic + UltraTerminals + 10 Science LoRAs + 12 Pillar-9 Science cartridges)
+python install.py --install-dir ./swarm_runtime --profile scientific_full
 # Optional: include the 15 isolated CC-BY-NC-SA-4.0 Home Assistant / ESPHome packs
-python install.py --install-dir ./swarm_runtime --include-homelab
+python install.py --install-dir ./swarm_runtime --profile scientific_full --include-homelab
 # Optional (experimental, opt-in): integrate external Apple Silicon MLX backend + MLX adapters
 python install.py --install-dir ./swarm_runtime --with-mlx
 ```

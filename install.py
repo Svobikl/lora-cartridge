@@ -28,6 +28,12 @@ def main(argv: list[str] | None = None) -> int:
         description="Universal cross-platform installer for Svobikl/lora-cartridge & GGUF/vLLM runtimes",
     )
     parser.add_argument("--install-dir", default=".", help="Destination install directory (default: .)")
+    parser.add_argument(
+        "--profile",
+        choices=("basic", "scientific_full"),
+        default="basic",
+        help="Bundle profile: 'basic' (248 base LoRAs + 245 carts) or 'scientific_full' (+2 UltraTerminals +10 Science LoRAs +12 Pillar-9 carts)",
+    )
     parser.add_argument("--include-homelab", action="store_true", help="Include 15 CC-BY-NC homelab cartridges")
     parser.add_argument("--dry-run", action="store_true", help="Print resolved hardware & download plan without I/O")
     parser.add_argument("--build-llama-cpp", action="store_true", help="Clone & build pinned llama.cpp")
@@ -51,6 +57,7 @@ def main(argv: list[str] | None = None) -> int:
         else:
             payload = run_install(
                 install_dir=Path(args.install_dir),
+                profile=str(args.profile),
                 include_homelab=bool(args.include_homelab),
                 dry_run=bool(args.dry_run),
                 build_llama_cpp=bool(args.build_llama_cpp),

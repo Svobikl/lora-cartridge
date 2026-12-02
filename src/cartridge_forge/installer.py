@@ -754,7 +754,16 @@ def _default_hf_download(repo_id: str, repo_type: str, filename: str, dest_path:
         raise InstallerError(f"Failed downloading {repo_id}/{filename}: {exc}") from exc
 
 
-def _build_download_plan(cfg: dict[str, Any], include_homelab: bool) -> list[dict[str, str]]:
+INSTALL_PROFILES = ("basic", "scientific_full")
+
+
+def _build_download_plan(
+    cfg: dict[str, Any],
+    include_homelab: bool,
+    install_profile: str = "basic",
+) -> list[dict[str, str]]:
+    if install_profile not in INSTALL_PROFILES:
+        raise ValueError(f"Unsupported install profile '{install_profile}'. Choose from {INSTALL_PROFILES}.")
     upstream = cfg["upstream_models"]
     qwen = upstream["qwen3.8-27b"]
     inkling = upstream["inkling-2-mini"]
@@ -800,6 +809,17 @@ def _build_download_plan(cfg: dict[str, Any], include_homelab: bool) -> list[dic
                 "dest_rel": f"downloads/{arch}",
             }
         )
+
+    if install_profile == "scientific_full":
+        for arch in ds_repo.get("archives_scientific_expansion", []):
+            plan.append(
+                {
+                    "repo_id": ds_repo["repo_id"],
+                    "repo_type": ds_repo.get("repo_type", "dataset"),
+                    "filename": arch,
+                    "dest_rel": f"downloads/{arch}",
+                }
+            )
 
     if include_homelab:
         for arch in ds_repo.get("archives_homelab_nc", []):
@@ -964,6 +984,7 @@ def _setup_mlx_integration(
 def run_install(
     install_dir: str | Path = ".",
     *,
+    profile: str = "basic",
     include_homelab: bool = False,
     dry_run: bool = False,
     build_llama_cpp: bool = False,
@@ -975,14 +996,20 @@ def run_install(
     llama_cpp_dir: str | Path | None = None,
 ) -> dict[str, Any]:
     """Execute or dry-run the universal cross-platform installer (AD-9 / M1..M2)."""
+    if profile not in INSTALL_PROFILES:
+        raise ValueError(f"Unsupported install profile '{profile}'. Choose from {INSTALL_PROFILES}.")
     cfg_path = Path(configs_dir) / "hardware_profiles.json" if configs_dir else _DEFAULT_HW_PROFILES_PATH
     cfg = load_hardware_profiles_config(cfg_path)
-    profile = hw_profile if hw_profile is not None else detect_hardware_profile()
-    cmake_flags = resolve_llama_cmake_flags(profile)
-    vllm_spec = resolve_vllm_launch_spec(profile, "qwen3.8-27b") if profile.get("vllm_ready") else None
+    hw_detected = hw_profile if hw_profile is not None else detect_hardware_profile()
+    cmake_flags = resolve_llama_cmake_flags(hw_detected)
+    vllm_spec = resolve_vllm_launch_spec(hw_detected, "qwen3.8-27b") if hw_detected.get("vllm_ready") else None
 
     llama_pin = cfg["llama_cpp_pin"]
-    planned_downloads = _build_download_plan(cfg, include_homelab=bool(include_homelab))
+    planned_downloads = _build_download_plan(
+        cfg,
+        include_homelab=bool(include_homelab),
+        install_profile=profile,
+    )
 
     install_path_arg = Path(install_dir)
     if dry_run:
@@ -990,10 +1017,11 @@ def run_install(
         return {
             "status": "DRY_RUN",
             "install_dir": install_path_arg.as_posix(),
+            "profile": profile,
             "include_homelab": bool(include_homelab),
             "mlx_enabled": bool(with_mlx),
             "mlx_plugin": mlx_plan,
-            "hardware_profile": profile,
+            "hardware_profile": hw_detected,
             "llama_cpp": {
                 "repo_url": llama_pin["repo_url"],
                 "commit": llama_pin["commit"],
@@ -1064,10 +1092,11 @@ def run_install(
     return {
         "status": "INSTALLED",
         "install_dir": install_path_arg.as_posix(),
+        "profile": profile,
         "include_homelab": bool(include_homelab),
         "mlx_enabled": bool(with_mlx),
         "mlx_plugin": mlx_result,
-        "hardware_profile": profile,
+        "hardware_profile": hw_detected,
         "llama_cpp": {
             "repo_url": llama_pin["repo_url"],
             "commit": llama_pin["commit"],

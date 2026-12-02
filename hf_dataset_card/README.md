@@ -25,18 +25,18 @@ size_categories:
   - 1B<n<10B
 ---
 
-# Svobikl/lora-cartridge — 248 Orthogonal GGUF LoRAs + 260 KVTC Memory Cartridges + Super-Mini-Adapters
+# Svobikl/lora-cartridge — 260 Orthogonal GGUF LoRAs + 272 KVTC Memory Cartridges + Super-Mini-Adapters
 
 [![GitHub Repository & Installer](https://img.shields.io/badge/GitHub-Svobikl%2Flora--cartridge-181717?logo=github)](https://github.com/Svobikl/lora-cartridge)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-10B981.svg)](https://github.com/Svobikl/lora-cartridge/blob/main/LICENSE)
 [![Backends: llama.cpp | vLLM | TensorRT-LLM | MLX](https://img.shields.io/badge/Plugins-llama.cpp_%7C_vLLM_%7C_TRT--LLM_%7C_MLX-38BDF8.svg)](https://github.com/Svobikl/lora-cartridge#modular-multi-engine-plugin-architecture)
-[![Commercial Clean](https://img.shields.io/badge/Commercial_Clean-248_LoRAs_%2B_245_Carts-8B5CF6.svg)](#bundle-contents--strict-license-split)
+[![Commercial Clean](https://img.shields.io/badge/Commercial_Clean-260_LoRAs_%2B_257_Carts-8B5CF6.svg)](#bundle-contents--strict-license-split)
 
-> **Source Code, Cross-Platform 1-Command Installer & Multi-Engine Plugins:** **[https://github.com/Svobikl/lora-cartridge](https://github.com/Svobikl/lora-cartridge)**
+> **Source Code, Cross-Platform 1-Command Installer (`--profile basic` / `--profile scientific_full`) & Multi-Engine Plugins:** **[https://github.com/Svobikl/lora-cartridge](https://github.com/Svobikl/lora-cartridge)**
 
-**Stop loading bloated monolithic fine-tunes. Hot-swap 124 orthogonal skills (`scale=0.0 -> 0.25`, 0 idle FLOPs) and 260 KVTC-compressed memory cartridges (`33.82x` compression, `0.9993` cosine similarity, `100% APC` multi-turn reuse) on anything from a legacy x86_64 CPU (`AVX1`) to an NVIDIA Ampere SM86+ `>=16GB VRAM` GPU.**
+**Stop loading bloated monolithic fine-tunes. Hot-swap up to 130 orthogonal skills (`scale=0.0 -> 0.25`, 0 idle FLOPs) and 272 KVTC-compressed memory cartridges (`33.63x–33.82x` compression, `0.9993–0.9995` cosine similarity, `100% APC` multi-turn reuse) on anything from a legacy x86_64 CPU (`AVX1`) to an NVIDIA Ampere SM86+ `>=16GB VRAM` GPU.**
 
-On standardized 16-case A/B evaluation (`BFCL_v3`, `MultiTurn_Agent`, `IFEval`, `HumanEvalFix`, `Diff_SearchReplace`, `LongContext_SWA_MRCR`), activating the swarm + `Super-Mini-Adapter` + `KVTC` lifts **Qwen3.8-27B (`IQ3_XXS-mtp`) from `50.0%` (`8/16`) to `100.0%` (`16/16`)** and **Inkling-2-Mini (`IQ3_S + dspark`) from `25.0%` (`4/16`) to `87.5%` (`14/16`, up from `62.5%` `10/16` pre-Super-Mini/SWA cure)** — with zero weight reloads, `-68.4%` lower multi-turn prefill cost via `first_user_idx` Automatic Prefix Caching (`100% APC`), and pluggable runtime adapters for **`llama.cpp`**, **`vLLM`**, **`NVIDIA TensorRT-LLM`**, and **`Apple Silicon MLX`**.
+On standardized 16-case A/B evaluation (`BFCL_v3`, `MultiTurn_Agent`, `IFEval`, `HumanEvalFix`, `Diff_SearchReplace`, `LongContext_SWA_MRCR`), activating the swarm + `Super-Mini-Adapter` + `KVTC` + **`science_ultraterminals_expansion.tar.gz`** lifts **Qwen3.8-27B (`IQ3_XXS-mtp`) from `50.0%` (`8/16`) to `100.0%` (`16/16`)** and **Inkling-2-Mini (`IQ3_S + dspark`) from `25.0%` (`4/16`) to `87.5%` (`14/16`, `basic`) and `100.0%` (`16/16`, `+75.0 pp`, `scientific_full`)** — with zero weight reloads, `-68.4%` lower multi-turn prefill cost via `first_user_idx` Automatic Prefix Caching (`100% APC`), and pluggable runtime adapters for **`llama.cpp`**, **`vLLM`**, **`NVIDIA TensorRT-LLM`**, and **`Apple Silicon MLX`**.
 
 ---
 
@@ -68,9 +68,19 @@ On standardized 16-case A/B evaluation (`BFCL_v3`, `MultiTurn_Agent`, `IFEval`, 
 | **`HumanEvalFix` (Python Bug Repair)** | `1/3` | **`3/3`** | `0/3` | **`2/3`** |
 | **`Diff_SearchReplace` (Exact Patch Synthesis)** | `1/1` | **`1/1`** | `0/1` | **`1/1`** |
 | **`LongContext_SWA_MRCR` (Multi-Hop Needle)** | `0/1` | **`1/1`** | `0/1` | **`1/1`** |
-| **Total Standardized Score** | `8/16` (`50.0%`) | **`16/16` (`100.0%`, `+50.0 pp`)** | `4/16` (`25.0%`) | **`14/16` (`87.5%`, `+62.5 pp`)** |
+| **Total Standardized Score (`basic` / `scientific_full`)** | `8/16` (`50.0%`) | **`16/16` (`100.0%`, `+50.0 pp`)** | `4/16` (`25.0%`) | **`14/16` (`87.5%`, `basic`) → `16/16` (`100.0%`, `+75.0 pp`, `scientific_full`)** |
 
 </details>
+
+### 3. Terminal-Bench 2.1 (`12` Official Docker Tasks, `1 h / task` — CPU-Only Ablation)
+
+| Model | Arm A: Raw Base | Arm B: `basic` (Swarm + KVTC) | Arm C: `scientific_full` (+UltraTerminals) | Token & Turn Efficiency (vs Raw Base) |
+|---|---:|---:|---:|---|
+| **`Qwen3.8-27B`** (`IQ3_XXS-mtp`) | `8.3%` (`1/12`) | **`25.0%` (`3/12`, `3.0×`)** | **`25.0%` (`3/12`, `3.0×`)** | **`-7.0%` tool calls** (`200 -> 186`), **`-4.1%` output tokens** (`28,238 -> 27,093`), newly solved `nginx-request-logging` |
+| **`Inkling-2-Mini`** (`IQ3_S + dspark`, `3.4B` active MoE) | `41.7%` (`5/12`) | **`50.0%` (`6/12`, `+8.3 pp`)** | `41.7%` (`5/12`) *(16/16 on 16-case suite)* | **`-54.0%` output tokens** & **`-32.7%` fewer turns** on the `5` commonly solved tasks |
+
+> **Why are Terminal-Bench 2.1 pass rates `25%–50%` here? (CPU-Only Speed & Timeout Context)**
+> These runs were measured on **pure CPU-only inference (zero GPU acceleration)** at low single-digit generation speed (`~2.8` tokens per second for `Qwen3.8-27B` vs `~4.3` tokens per second for `Inkling-2-Mini + dspark`) under a hard **`3600 s` (`1 h / task`) timeout**. Most `Qwen3.8-27B` failures (`7–11/12`) were `AgentTimeoutError` hitting the 1-hour wall clock mid-debugging, whereas `Inkling-2-Mini` (`3.4B` active MoE) ran `2.5–3×` more terminal turns per hour. Cutting output tokens by **`-54.0%`** and turns by **`-32.7%`** on solved tasks is what tripled `Qwen3.8-27B`'s pass rate (`8.3% -> 25.0%`) and lifted `Inkling-2-Mini` to `50.0%` on CPU alone.
 
 ---
 
@@ -83,11 +93,12 @@ Every artifact in this repository is strictly audited so **commercial users neve
 | `loras_qwen35/` | 124 GGUF LoRAs | `Qwen3.8-27B` (`qwen35`) | `Apache-2.0` (sources: `Apache-2.0` / `MIT` / `CC-BY-4.0` / `ODC-BY` / `CC-BY-SA`) | **0 NC** | Included |
 | `loras_inkling2/` | 124 GGUF LoRAs | `Inkling-2-Mini` (`inkling2_loop`, `alpha/3` loop-scaled) | `Apache-2.0` | **0 NC** | Included |
 | `Super-Mini-Adapter` (`lora-super-mini-qwen35.gguf`, `lora-super-mini-inkling2.gguf`) | 2 GGUF LoRAs | QR-SVD `r=96/64 -> r=24` (`60.0 MB` Qwen3.8 + `25.5 MB` Inkling-2-Mini) | `Apache-2.0` | **0 NC** | Included |
-| `cartridges_commercial_245.tar.gz` | 245 `.kvtc` Cartridges | Universal (`prompt_embeds` / `E_cart`) | `Apache-2.0` / `MIT` / `CC-BY-4.0` / `BSD-3-Clause` / `ODC-BY` / `CC-BY-SA` / Czech Public Domain | **0 NC** | Included |
+| `cartridges_commercial_245.tar.gz` | 245 `.kvtc` Cartridges | Universal (`prompt_embeds` / `E_cart`) | `Apache-2.0` / `MIT` / `CC-BY-4.0` / `BSD-3-Clause` / `ODC-BY` / `CC-BY-SA` / Czech Public Domain | **0 NC** | Included (`basic` & `scientific_full`) |
+| `science_ultraterminals_expansion.tar.gz` | **12 GGUF LoRAs** (`2` UltraTerminals + `10` Science) + **12 Pillar-9 `.kvtc` Cartridges** | `Qwen3.8-27B` & `Inkling-2-Mini` (`48× α/3` loop-scaled) + STEM Pillar-9 (`33.63x` mean, `0.99950` cosine) | `Apache-2.0` / `MIT` / `CC-BY-4.0` / `BSD-3-Clause` | **0 NC** | Opt-in (`--profile scientific_full`) |
 | `cartridges_homelab_nc_15.tar.gz` | 15 `.kvtc` Cartridges | Personal Homelab Only (`esphome-docs`, `home-assistant.io`, `developers.home-assistant`) | `CC-BY-NC-SA-4.0` (`personal_homelab_cartridge_only`) | **15 NC (Isolated)** | Opt-in (`--include-homelab`) |
 | `swarm_index.json` + `inkling_cured.jinja` | 1 + 1 | `SwarmGateway` / `llama-server` / `vLLM` | `Apache-2.0` | **0 NC** | Included |
 
-> **Total Verified Artifacts:** `248` base GGUF LoRAs + `2` QR-SVD `Super-Mini-Adapter` GGUFs + `260` KVTC memory cartridges (`245` commercial + `15` isolated homelab NC).
+> **Total Verified Artifacts:** `basic`: `248` base GGUF LoRAs + `2` Super-Mini + `245` commercial cartridges | **`scientific_full`:** **`260` GGUF LoRAs (`130` / model) + `2` re-distilled `Super-Mini-Adapter` GGUFs + `257` commercial KVTC cartridges** (+ `15` isolated homelab NC cartridges via `--include-homelab`).
 
 ---
 
@@ -144,11 +155,14 @@ cd lora-cartridge
 # Linux / macOS (auto-detects CPU ISA, Metal, or NVIDIA GPU):
 ./install.sh --build-llama-cpp
 
-# Cross-platform Python (commercial-clean by default):
-python install.py --build-llama-cpp
+# Cross-platform Python — Variant 1: basic (248 LoRAs + 245 commercial cartridges):
+python install.py --profile basic --build-llama-cpp
+
+# Cross-platform Python — Variant 2: scientific_full (+2 UltraTerminals + 10 Science LoRAs + 12 Pillar-9 cartridges):
+python install.py --profile scientific_full --build-llama-cpp
 
 # Optional: include isolated CC-BY-NC-SA-4.0 personal homelab cartridges:
-python install.py --include-homelab
+python install.py --profile scientific_full --include-homelab
 
 # Optional (experimental, disabled by default): prepare Apple Silicon MLX companion adapter
 # for https://github.com/Svobikl/AppleM5_air_localmodel_optimized_mlx

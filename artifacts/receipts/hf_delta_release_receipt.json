@@ -1,0 +1,35 @@
+{
+  "schema_version": "5.3.0",
+  "status": "STAGED_DELTA",
+  "hf_repo_id": "Svobikl/lora-cartridge",
+  "counts": {
+    "delta_qwen35_loras": 6,
+    "delta_inkling2_loras": 6,
+    "delta_total_loras": 12,
+    "delta_pillar9_cartridges": 12,
+    "super_mini_adapters": 2,
+    "total_indexed_loras": 130,
+    "total_indexed_cartridges": 272,
+    "cc_by_nc_in_delta": 0
+  },
+  "staged_files": {
+    "science_ultraterminals_expansion.tar.gz": {
+      "bytes": 342212636,
+      "sha256": "7aa709513ce2535739e540d82f730e1b4026c6507abb1a2d5076066ec6ae8543",
+      "members": 48
+    },
+    "super_mini_adapters.tar.gz": {
+      "bytes": 83180854,
+      "sha256": "fc320ab47a56627de4ec4ca21fcf556950cdef1f13879e8b971d0fd34a5a9b56",
+      "members": 2
+    },
+    "swarm_index.json": {
+      "bytes": 2773678,
+      "sha256": "89794e1e53e39a5cb26f2fb19a55908d17529f34cac3176939484019b66828b8"
+    },
+    "README.md": {
+      "bytes": 17652,
+      "sha256": "c77b7360bf73b6b8dcd0307985bfdd7aeb1dcf411ff73f47b7c18d1d043ae11d"
+    }
+  }
+}

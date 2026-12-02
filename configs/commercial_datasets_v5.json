@@ -2035,6 +2035,653 @@
       "role": "eval_only",
       "lora_families": [],
       "cartridge_pillars": []
+    },
+    {
+      "id": "harness-hub/UltraTerminals",
+      "manifest_key": "harness-hub__UltraTerminals",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/harness-hub__UltraTerminals",
+      "license": "apache-2.0",
+      "role": "lora_train",
+      "lora_families": [
+        3
+      ],
+      "cartridge_pillars": []
+    }
+  ],
+  "science_expansion_sources": [
+    {
+      "id": "nvidia/Nemotron-Terminal-Corpus",
+      "manifest_key": "nvidia__Nemotron-Terminal-Corpus",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/nvidia__Nemotron-Terminal-Corpus",
+      "license": "cc-by-4.0",
+      "role": "lora_train",
+      "source_type": "hf_dataset",
+      "target_lora": "lora-sci-terminal-agent",
+      "lora_families": [
+        10
+      ],
+      "cartridge_pillars": [],
+      "max_rows": 150000,
+      "estimated_gb": 2.5
+    },
+    {
+      "id": "open-thoughts/OpenThoughts-Agent-SFT-100K",
+      "manifest_key": "open-thoughts__OpenThoughts-Agent-SFT-100K",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/open-thoughts__OpenThoughts-Agent-SFT-100K",
+      "license": "apache-2.0",
+      "role": "lora_train",
+      "source_type": "hf_dataset",
+      "target_lora": "lora-sci-terminal-agent",
+      "lora_families": [
+        10
+      ],
+      "cartridge_pillars": [],
+      "max_rows": 100000,
+      "estimated_gb": 1.8
+    },
+    {
+      "id": "Kwai-Klear/SWE-smith-mini_swe_agent_plus-trajectories-66k",
+      "manifest_key": "Kwai-Klear__SWE-smith-mini_swe_agent_plus-trajectories-66k",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/Kwai-Klear__SWE-smith-mini_swe_agent_plus-trajectories-66k",
+      "license": "mit",
+      "role": "lora_train",
+      "source_type": "hf_dataset",
+      "target_lora": "lora-sci-terminal-agent",
+      "lora_families": [
+        10
+      ],
+      "cartridge_pillars": [],
+      "max_rows": 66000,
+      "estimated_gb": 1.5
+    },
+    {
+      "id": "westenfelder/NL2SH-ALFA",
+      "manifest_key": "westenfelder__NL2SH-ALFA",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/westenfelder__NL2SH-ALFA",
+      "license": "mit",
+      "role": "lora_train",
+      "source_type": "hf_dataset",
+      "target_lora": "lora-sci-terminal-agent",
+      "lora_families": [
+        10
+      ],
+      "cartridge_pillars": [],
+      "max_rows": 50000,
+      "estimated_gb": 0.2
+    },
+    {
+      "id": "nvidia/OpenCodeReasoning-2",
+      "manifest_key": "nvidia__OpenCodeReasoning-2",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/nvidia__OpenCodeReasoning-2",
+      "license": "cc-by-4.0",
+      "role": "lora_train",
+      "source_type": "hf_dataset",
+      "target_lora": "lora-sci-algo-vectorize",
+      "lora_families": [
+        10
+      ],
+      "cartridge_pillars": [],
+      "subsets": [
+        "python",
+        "cpp"
+      ],
+      "max_rows": 150000,
+      "estimated_gb": 3.5
+    },
+    {
+      "id": "nvidia/Nemotron-Science-v1",
+      "manifest_key": "nvidia__Nemotron-Science-v1",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/nvidia__Nemotron-Science-v1",
+      "license": "cc-by-4.0",
+      "role": "lora_train",
+      "source_type": "hf_dataset",
+      "target_lora": "lora-sci-stem-reasoning",
+      "lora_families": [
+        10
+      ],
+      "cartridge_pillars": [],
+      "max_rows": 150000,
+      "estimated_gb": 2.5
+    },
+    {
+      "id": "nvidia/OpenScienceReasoning-2",
+      "manifest_key": "nvidia__OpenScienceReasoning-2",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/nvidia__OpenScienceReasoning-2",
+      "license": "cc-by-4.0",
+      "role": "lora_train",
+      "source_type": "hf_dataset",
+      "target_lora": "lora-sci-stem-reasoning",
+      "lora_families": [
+        10
+      ],
+      "cartridge_pillars": [],
+      "max_rows": 150000,
+      "estimated_gb": 2.5
+    },
+    {
+      "id": "open-thoughts/OpenThoughts3-1.2M",
+      "manifest_key": "open-thoughts__OpenThoughts3-1.2M",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/open-thoughts__OpenThoughts3-1.2M",
+      "license": "apache-2.0",
+      "role": "lora_train",
+      "source_type": "hf_dataset",
+      "target_lora": "lora-sci-stem-reasoning",
+      "lora_families": [
+        10
+      ],
+      "cartridge_pillars": [],
+      "max_rows": 100000,
+      "estimated_gb": 2.2
+    },
+    {
+      "id": "project-numina/NuminaMath-LEAN",
+      "manifest_key": "project-numina__NuminaMath-LEAN",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/project-numina__NuminaMath-LEAN",
+      "license": "apache-2.0",
+      "role": "lora_train",
+      "source_type": "hf_dataset",
+      "target_lora": "lora-sci-lean4-formal",
+      "lora_families": [
+        10
+      ],
+      "cartridge_pillars": [],
+      "max_rows": 100000,
+      "estimated_gb": 0.8
+    },
+    {
+      "id": "Goedel-LM/RL_dataset_V2",
+      "manifest_key": "Goedel-LM__RL_dataset_V2",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/Goedel-LM__RL_dataset_V2",
+      "license": "apache-2.0",
+      "role": "lora_train",
+      "source_type": "hf_dataset",
+      "target_lora": "lora-sci-lean4-formal",
+      "lora_families": [
+        10
+      ],
+      "cartridge_pillars": [],
+      "max_rows": 100000,
+      "estimated_gb": 0.7
+    },
+    {
+      "id": "mathlib-initiative/mathlib-tactics",
+      "manifest_key": "mathlib-initiative__mathlib-tactics",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/mathlib-initiative__mathlib-tactics",
+      "license": "apache-2.0",
+      "role": "lora_train",
+      "source_type": "hf_dataset",
+      "target_lora": "lora-sci-lean4-formal",
+      "lora_families": [
+        10
+      ],
+      "cartridge_pillars": [],
+      "max_rows": 100000,
+      "estimated_gb": 0.5
+    },
+    {
+      "id": "jablonkagroup/chempile-instruction",
+      "manifest_key": "jablonkagroup__chempile-instruction",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/jablonkagroup__chempile-instruction",
+      "license": "cc-by-4.0",
+      "role": "lora_train",
+      "source_type": "hf_dataset",
+      "target_lora": "lora-sci-bio-chem",
+      "lora_families": [
+        10
+      ],
+      "cartridge_pillars": [],
+      "max_rows": 100000,
+      "estimated_gb": 1.0
+    },
+    {
+      "id": "zjunlp/Mol-Instructions",
+      "manifest_key": "zjunlp__Mol-Instructions",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/zjunlp__Mol-Instructions",
+      "license": "cc-by-4.0",
+      "role": "lora_train",
+      "source_type": "hf_dataset",
+      "target_lora": "lora-sci-bio-chem",
+      "lora_families": [
+        10
+      ],
+      "cartridge_pillars": [],
+      "max_rows": 100000,
+      "estimated_gb": 0.8
+    },
+    {
+      "id": "scipy",
+      "manifest_key": "scipy",
+      "bucket": "sci_docs",
+      "local_path": "datasets/sci_docs/scipy",
+      "license": "bsd-3-clause",
+      "role": "cartridge_commercial",
+      "source_type": "doc_suite",
+      "source_url": "https://github.com/scipy/scipy",
+      "doc_subpath": "doc/source",
+      "target_cartridge": "cart-sci-scipy",
+      "lora_families": [],
+      "cartridge_pillars": [
+        9
+      ],
+      "max_rows": 25000,
+      "estimated_gb": 0.25
+    },
+    {
+      "id": "astropy",
+      "manifest_key": "astropy",
+      "bucket": "sci_docs",
+      "local_path": "datasets/sci_docs/astropy",
+      "license": "bsd-3-clause",
+      "role": "cartridge_commercial",
+      "source_type": "doc_suite",
+      "source_url": "https://github.com/astropy/astropy",
+      "doc_subpath": "docs",
+      "target_cartridge": "cart-sci-astropy",
+      "lora_families": [],
+      "cartridge_pillars": [
+        9
+      ],
+      "max_rows": 25000,
+      "estimated_gb": 0.2
+    },
+    {
+      "id": "scanpy",
+      "manifest_key": "scanpy",
+      "bucket": "sci_docs",
+      "local_path": "datasets/sci_docs/scanpy",
+      "license": "bsd-3-clause",
+      "role": "cartridge_commercial",
+      "source_type": "doc_suite",
+      "source_url": "https://github.com/scverse/scanpy",
+      "doc_subpath": "docs",
+      "target_cartridge": "cart-sci-scanpy-anndata",
+      "lora_families": [],
+      "cartridge_pillars": [
+        9
+      ],
+      "max_rows": 15000,
+      "estimated_gb": 0.15
+    },
+    {
+      "id": "anndata",
+      "manifest_key": "anndata",
+      "bucket": "sci_docs",
+      "local_path": "datasets/sci_docs/anndata",
+      "license": "bsd-3-clause",
+      "role": "cartridge_commercial",
+      "source_type": "doc_suite",
+      "source_url": "https://github.com/scverse/anndata",
+      "doc_subpath": "docs",
+      "target_cartridge": "cart-sci-scanpy-anndata",
+      "lora_families": [],
+      "cartridge_pillars": [
+        9
+      ],
+      "max_rows": 15000,
+      "estimated_gb": 0.1
+    },
+    {
+      "id": "biopython",
+      "manifest_key": "biopython",
+      "bucket": "sci_docs",
+      "local_path": "datasets/sci_docs/biopython",
+      "license": "bsd-3-clause",
+      "role": "cartridge_commercial",
+      "source_type": "doc_suite",
+      "source_url": "https://github.com/biopython/biopython",
+      "doc_subpath": "Doc",
+      "target_cartridge": "cart-sci-biopython-rdkit",
+      "lora_families": [],
+      "cartridge_pillars": [
+        9
+      ],
+      "max_rows": 15000,
+      "estimated_gb": 0.15
+    },
+    {
+      "id": "rdkit",
+      "manifest_key": "rdkit",
+      "bucket": "sci_docs",
+      "local_path": "datasets/sci_docs/rdkit",
+      "license": "bsd-3-clause",
+      "role": "cartridge_commercial",
+      "source_type": "doc_suite",
+      "source_url": "https://github.com/rdkit/rdkit",
+      "doc_subpath": "Docs/Book",
+      "target_cartridge": "cart-sci-biopython-rdkit",
+      "lora_families": [],
+      "cartridge_pillars": [
+        9
+      ],
+      "max_rows": 25000,
+      "estimated_gb": 0.25
+    },
+    {
+      "id": "samtools",
+      "manifest_key": "samtools",
+      "bucket": "sci_docs",
+      "local_path": "datasets/sci_docs/samtools",
+      "license": "mit",
+      "role": "cartridge_commercial",
+      "source_type": "doc_suite",
+      "source_url": "https://github.com/samtools/samtools",
+      "doc_subpath": "doc",
+      "target_cartridge": "cart-sci-samtools-bcftools-pysam",
+      "lora_families": [],
+      "cartridge_pillars": [
+        9
+      ],
+      "max_rows": 10000,
+      "estimated_gb": 0.1
+    },
+    {
+      "id": "bcftools",
+      "manifest_key": "bcftools",
+      "bucket": "sci_docs",
+      "local_path": "datasets/sci_docs/bcftools",
+      "license": "mit",
+      "role": "cartridge_commercial",
+      "source_type": "doc_suite",
+      "source_url": "https://github.com/samtools/bcftools",
+      "doc_subpath": "doc",
+      "target_cartridge": "cart-sci-samtools-bcftools-pysam",
+      "lora_families": [],
+      "cartridge_pillars": [
+        9
+      ],
+      "max_rows": 10000,
+      "estimated_gb": 0.1
+    },
+    {
+      "id": "pysam",
+      "manifest_key": "pysam",
+      "bucket": "sci_docs",
+      "local_path": "datasets/sci_docs/pysam",
+      "license": "mit",
+      "role": "cartridge_commercial",
+      "source_type": "doc_suite",
+      "source_url": "https://github.com/pysam-developers/pysam",
+      "doc_subpath": "doc",
+      "target_cartridge": "cart-sci-samtools-bcftools-pysam",
+      "lora_families": [],
+      "cartridge_pillars": [
+        9
+      ],
+      "max_rows": 10000,
+      "estimated_gb": 0.1
+    },
+    {
+      "id": "gdal",
+      "manifest_key": "gdal",
+      "bucket": "sci_docs",
+      "local_path": "datasets/sci_docs/gdal",
+      "license": "mit",
+      "role": "cartridge_commercial",
+      "source_type": "doc_suite",
+      "source_url": "https://github.com/OSGeo/gdal",
+      "doc_subpath": "doc/source",
+      "target_cartridge": "cart-sci-gdal-rasterio-xarray",
+      "lora_families": [],
+      "cartridge_pillars": [
+        9
+      ],
+      "max_rows": 30000,
+      "estimated_gb": 0.3
+    },
+    {
+      "id": "rasterio",
+      "manifest_key": "rasterio",
+      "bucket": "sci_docs",
+      "local_path": "datasets/sci_docs/rasterio",
+      "license": "bsd-3-clause",
+      "role": "cartridge_commercial",
+      "source_type": "doc_suite",
+      "source_url": "https://github.com/rasterio/rasterio",
+      "doc_subpath": "docs",
+      "target_cartridge": "cart-sci-gdal-rasterio-xarray",
+      "lora_families": [],
+      "cartridge_pillars": [
+        9
+      ],
+      "max_rows": 10000,
+      "estimated_gb": 0.1
+    },
+    {
+      "id": "xarray",
+      "manifest_key": "xarray",
+      "bucket": "sci_docs",
+      "local_path": "datasets/sci_docs/xarray",
+      "license": "apache-2.0",
+      "role": "cartridge_commercial",
+      "source_type": "doc_suite",
+      "source_url": "https://github.com/pydata/xarray",
+      "doc_subpath": "doc",
+      "target_cartridge": "cart-sci-gdal-rasterio-xarray",
+      "lora_families": [],
+      "cartridge_pillars": [
+        9
+      ],
+      "max_rows": 15000,
+      "estimated_gb": 0.15
+    },
+    {
+      "id": "pymatgen",
+      "manifest_key": "pymatgen",
+      "bucket": "sci_docs",
+      "local_path": "datasets/sci_docs/pymatgen",
+      "license": "mit",
+      "role": "cartridge_commercial",
+      "source_type": "doc_suite",
+      "source_url": "https://github.com/materialsproject/pymatgen",
+      "doc_subpath": "docs",
+      "target_cartridge": "cart-sci-pymatgen-ase",
+      "lora_families": [],
+      "cartridge_pillars": [
+        9
+      ],
+      "max_rows": 20000,
+      "estimated_gb": 0.2
+    },
+    {
+      "id": "ase",
+      "manifest_key": "ase",
+      "bucket": "sci_docs",
+      "local_path": "datasets/sci_docs/ase",
+      "license": "cc-by-4.0",
+      "role": "cartridge_commercial",
+      "source_type": "doc_suite",
+      "source_url": "https://gitlab.com/ase/ase",
+      "doc_subpath": "doc",
+      "target_cartridge": "cart-sci-pymatgen-ase",
+      "lora_families": [],
+      "cartridge_pillars": [
+        9
+      ],
+      "max_rows": 15000,
+      "estimated_gb": 0.15
+    },
+    {
+      "id": "r-bioconductor",
+      "manifest_key": "r-bioconductor",
+      "bucket": "sci_docs",
+      "local_path": "datasets/sci_docs/r-bioconductor",
+      "license": "cc-by-4.0",
+      "role": "cartridge_commercial",
+      "source_type": "doc_suite",
+      "source_url": "https://github.com/Bioconductor/BiocWorkshops",
+      "doc_subpath": "vignettes",
+      "target_cartridge": "cart-sci-r-bioconductor-mathlib4",
+      "lora_families": [],
+      "cartridge_pillars": [
+        9
+      ],
+      "max_rows": 35000,
+      "estimated_gb": 0.35
+    },
+    {
+      "id": "mathlib4-docs",
+      "manifest_key": "mathlib4-docs",
+      "bucket": "sci_docs",
+      "local_path": "datasets/sci_docs/mathlib4-docs",
+      "license": "apache-2.0",
+      "role": "cartridge_commercial",
+      "source_type": "doc_suite",
+      "source_url": "https://github.com/leanprover-community/mathlib4",
+      "doc_subpath": "docs",
+      "target_cartridge": "cart-sci-r-bioconductor-mathlib4",
+      "lora_families": [],
+      "cartridge_pillars": [
+        9
+      ],
+      "max_rows": 40000,
+      "estimated_gb": 0.4
+    },
+    {
+      "id": "nist-codata",
+      "manifest_key": "nist-codata",
+      "bucket": "sci_docs",
+      "local_path": "datasets/sci_docs/nist-codata",
+      "license": "cc0-1.0",
+      "role": "cartridge_commercial",
+      "source_type": "http_file",
+      "source_url": "https://physics.nist.gov/cuu/Constants/Table/allascii.txt",
+      "target_cartridge": "cart-sci-nist-codata",
+      "lora_families": [],
+      "cartridge_pillars": [
+        9
+      ],
+      "max_rows": 1000,
+      "estimated_gb": 0.01
+    },
+    {
+      "id": "crumb/openstax-text",
+      "manifest_key": "crumb__openstax-text",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/crumb__openstax-text",
+      "license": "cc-by-4.0",
+      "role": "cartridge_commercial",
+      "source_type": "hf_dataset",
+      "target_cartridge": "cart-sci-textbooks-manpages",
+      "lora_families": [],
+      "cartridge_pillars": [
+        9
+      ],
+      "max_rows": 50000,
+      "estimated_gb": 1.5
+    },
+    {
+      "id": "common-pile/libretexts",
+      "manifest_key": "common-pile__libretexts",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/common-pile__libretexts",
+      "license": "cc-by-4.0",
+      "role": "cartridge_commercial",
+      "source_type": "hf_dataset",
+      "target_cartridge": "cart-sci-textbooks-manpages",
+      "lora_families": [],
+      "cartridge_pillars": [
+        9
+      ],
+      "max_rows": 50000,
+      "estimated_gb": 2.0
+    },
+    {
+      "id": "dougiefresh/manpages",
+      "manifest_key": "dougiefresh__manpages",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/dougiefresh__manpages",
+      "license": "mit",
+      "role": "cartridge_commercial",
+      "source_type": "hf_dataset",
+      "target_cartridge": "cart-sci-textbooks-manpages",
+      "lora_families": [],
+      "cartridge_pillars": [
+        9
+      ],
+      "max_rows": 100000,
+      "estimated_gb": 0.5
+    },
+    {
+      "id": "R2MED/Bioinformatics",
+      "manifest_key": "R2MED__Bioinformatics",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/R2MED__Bioinformatics",
+      "license": "cc-by-4.0",
+      "role": "cartridge_commercial",
+      "source_type": "hf_dataset",
+      "target_cartridge": "cart-sci-stackexchange-bio",
+      "lora_families": [],
+      "cartridge_pillars": [
+        9
+      ],
+      "max_rows": 50000,
+      "estimated_gb": 0.5
+    },
+    {
+      "id": "common-pile/stackexchange_filtered",
+      "manifest_key": "common-pile__stackexchange_filtered",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/common-pile__stackexchange_filtered",
+      "license": "cc-by-sa-4.0",
+      "role": "cartridge_commercial",
+      "source_type": "hf_dataset",
+      "target_cartridge": "cart-sci-stackexchange-bio",
+      "lora_families": [],
+      "cartridge_pillars": [
+        9
+      ],
+      "sites": [
+        "scicomp",
+        "bioinformatics",
+        "biology",
+        "chemistry",
+        "physics",
+        "astronomy",
+        "earthscience",
+        "stats",
+        "or",
+        "proofassistants",
+        "gis",
+        "dsp",
+        "unix"
+      ],
+      "max_rows": 300000,
+      "estimated_gb": 6.0
+    },
+    {
+      "id": "common-pile/arxiv_papers_filtered",
+      "manifest_key": "common-pile__arxiv_papers_filtered",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/common-pile__arxiv_papers_filtered",
+      "license": "cc-by-4.0",
+      "role": "cartridge_commercial",
+      "source_type": "hf_dataset",
+      "target_cartridge": "cart-sci-arxiv-stem",
+      "lora_families": [],
+      "cartridge_pillars": [
+        9
+      ],
+      "subsets": [
+        "physics",
+        "astro",
+        "math"
+      ],
+      "max_rows": 200000,
+      "estimated_gb": 8.0
     }
   ]
 }

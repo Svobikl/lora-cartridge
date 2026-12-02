@@ -37,6 +37,102 @@ from cartridge_forge.vllm_orchestrator import (
 
 _TOOL_CALL_BLOCK_RE = re.compile(r"<tool_call\b[^>]*>.*?</tool_call>", re.DOTALL)
 
+ULTRATERMINALS_LORA_ID = "lora-terminal-ultraterminals-agent"
+HOTPOOL_LORA_IDS: tuple[str, ...] = (
+    "lora-agent-xml-json-function-calling",
+    "lora-agent-parallel-tool-dispatch",
+    "lora-agent-when2call-clarification",
+    "lora-ni-f1-45-multi-constraint-following",
+    "lora-swe-python-backend",
+    "lora-code-diff-search-replace",
+    "lora-qwen-concise-math-stem",
+    "lora-grounding-calibrated-abstention",
+    "lora-cs-formal-administrative-drafting",
+    ULTRATERMINALS_LORA_ID,
+    "lora-sci-terminal-agent",
+    "lora-sci-algo-vectorize",
+    "lora-sci-stem-reasoning",
+    "lora-sci-lean4-formal",
+    "lora-sci-bio-chem",
+)
+ULTRATERMINALS_ROUTING_KEYWORDS: tuple[str, ...] = (
+    "terminal",
+    "bash",
+    "docker",
+    "cli",
+    "shell",
+    "permissions",
+    "debug",
+    "filesystem",
+    "harbor",
+    "script",
+    "patch",
+    "fix",
+)
+_ULTRATERMINALS_KEYWORD_RE = re.compile(
+    r"\b(?:" + "|".join(re.escape(kw) for kw in ULTRATERMINALS_ROUTING_KEYWORDS) + r")\b",
+    re.IGNORECASE,
+)
+SCIENCE_ROUTING_KEYWORDS: tuple[str, ...] = (
+    "scipy",
+    "pysam",
+    "samtools",
+    "bcftools",
+    "astropy",
+    "rdkit",
+    "scanpy",
+    "lean",
+    "mathlib",
+    "gdal",
+    "xarray",
+    "Rscript",
+)
+_NON_LEAN_SCIENCE_KEYWORDS: tuple[str, ...] = tuple(
+    kw for kw in SCIENCE_ROUTING_KEYWORDS if kw.lower() != "lean"
+)
+_LEAN4_FORMAL_PATTERN = (
+    r"\blean\s*4\b|\bmathlib4?\b"
+    r"|\b(?:theorem|lemma|proof|tactic|mathlib4?|formal|sorry)\b[^\n]{0,80}\blean\b"
+    r"|\blean\b[^\n]{0,80}\b(?:proof|tactic|theorem|lemma|mathlib4?|formal|sorry)\b"
+)
+_SCIENCE_KEYWORD_RE = re.compile(
+    r"\b(?:" + "|".join(re.escape(kw) for kw in _NON_LEAN_SCIENCE_KEYWORDS) + r")\b"
+    + r"|"
+    + _LEAN4_FORMAL_PATTERN,
+    re.IGNORECASE,
+)
+_SCIENCE_KEYWORD_TO_LORAS: dict[str, tuple[str, ...]] = {
+    "scipy": ("lora-sci-algo-vectorize", "lora-sci-stem-reasoning"),
+    "pysam": ("lora-sci-bio-chem", "lora-sci-terminal-agent"),
+    "samtools": ("lora-sci-bio-chem", "lora-sci-terminal-agent"),
+    "bcftools": ("lora-sci-bio-chem", "lora-sci-terminal-agent"),
+    "astropy": ("lora-sci-stem-reasoning", "lora-sci-algo-vectorize"),
+    "rdkit": ("lora-sci-bio-chem", "lora-sci-stem-reasoning"),
+    "scanpy": ("lora-sci-bio-chem", "lora-sci-algo-vectorize"),
+    "lean": ("lora-sci-lean4-formal",),
+    "mathlib": ("lora-sci-lean4-formal",),
+    "gdal": ("lora-sci-terminal-agent", "lora-sci-algo-vectorize"),
+    "xarray": ("lora-sci-algo-vectorize", "lora-sci-stem-reasoning"),
+    "rscript": ("lora-sci-terminal-agent", "lora-sci-bio-chem"),
+}
+
+
+def _extract_user_prompt_text(messages: list[Any]) -> str:
+    parts: list[str] = []
+    for msg in messages:
+        if not isinstance(msg, dict) or msg.get("role") != "user":
+            continue
+        content = msg.get("content")
+        if isinstance(content, str):
+            parts.append(content)
+        elif isinstance(content, list):
+            for block in content:
+                if isinstance(block, dict) and isinstance(block.get("text"), str):
+                    parts.append(block["text"])
+                elif isinstance(block, str):
+                    parts.append(block)
+    return "\n".join(parts)
+
 
 def _error_payload(message: str, err_type: str, code: int) -> dict[str, Any]:
     return {
@@ -381,7 +477,8 @@ class SwarmGateway:
         # Tool-aware & strict-constraint LoRA activation boost (keeps active set <= max_k)
         meta_obj = routed.get("orchestrator_meta")
         if isinstance(meta_obj, dict):
-            sel_loras = list(meta_obj.get("selected_loras") or [])
+            orig_sel_loras = list(meta_obj.get("selected_loras") or [])
+            sel_loras = list(orig_sel_loras)
             host_loras = self.orchestrator.lora_manager._host_loras
             max_k = self.orchestrator.lora_manager.max_k
             tc_choice = payload.get("tool_choice")
@@ -403,7 +500,79 @@ class SwarmGateway:
                     and "lora-agent-parallel-tool-dispatch" not in sel_loras
                 ):
                     sel_loras = (sel_loras + ["lora-agent-parallel-tool-dispatch"])[:max_k]
+
+            user_prompt_text = _extract_user_prompt_text(messages)
+            swarm_idx = getattr(self, "_swarm_index", None)
+            idx_lora_ids: set[str] | None = None
+            if isinstance(swarm_idx, dict) and isinstance(swarm_idx.get("loras"), list):
+                idx_lora_ids = {
+                    str(item.get("id", ""))
+                    for item in swarm_idx["loras"]
+                    if isinstance(item, dict)
+                }
+
+            def _is_lora_available(lid: str) -> bool:
+                return lid in host_loras and (idx_lora_ids is None or lid in idx_lora_ids)
+
+            ut_matched = (
+                _is_lora_available(ULTRATERMINALS_LORA_ID)
+                and bool(user_prompt_text)
+                and _ULTRATERMINALS_KEYWORD_RE.search(user_prompt_text) is not None
+            )
+            if ut_matched and ULTRATERMINALS_LORA_ID not in sel_loras:
+                if (
+                    has_tools_active
+                    and sel_loras
+                    and sel_loras[0] == "lora-agent-xml-json-function-calling"
+                    and max_k >= 2
+                ):
+                    sel_loras = [sel_loras[0], ULTRATERMINALS_LORA_ID, *sel_loras[1:]][:max_k]
+                else:
+                    sel_loras = [ULTRATERMINALS_LORA_ID, *sel_loras][:max_k]
+
+            if user_prompt_text:
+                sci_boost: list[str] = []
+                for match in _SCIENCE_KEYWORD_RE.finditer(user_prompt_text):
+                    matched_low = match.group(0).lower()
+                    if "mathlib" in matched_low:
+                        kw_key = "mathlib"
+                    elif "lean" in matched_low:
+                        kw_key = "lean"
+                    else:
+                        kw_key = matched_low
+                    for lid in _SCIENCE_KEYWORD_TO_LORAS.get(kw_key, ()):
+                        if _is_lora_available(lid) and lid not in sci_boost:
+                            sci_boost.append(lid)
+                if sci_boost:
+                    prefix: list[str] = []
+                    if (
+                        has_tools_active
+                        and sel_loras
+                        and sel_loras[0] == "lora-agent-xml-json-function-calling"
+                    ):
+                        prefix.append("lora-agent-xml-json-function-calling")
+                    if (
+                        ut_matched
+                        and ULTRATERMINALS_LORA_ID in sel_loras
+                        and len(prefix) + 1 < max_k
+                    ):
+                        prefix.append(ULTRATERMINALS_LORA_ID)
+                    sci_to_add = [lid for lid in sci_boost if lid not in prefix]
+                    remaining = [
+                        lid
+                        for lid in sel_loras
+                        if lid not in prefix and lid not in sci_to_add
+                    ]
+                    sel_loras = (prefix + sci_to_add + remaining)[:max_k]
             meta_obj["selected_loras"] = sel_loras
+            if sel_loras != orig_sel_loras:
+                if sel_loras:
+                    comp = self.orchestrator.lora_manager.get_or_compose(sel_loras)
+                    meta_obj["direct_sum_rank"] = int(comp["rank"])
+                    routed["model"] = str(comp["composite_key"])
+                else:
+                    meta_obj["direct_sum_rank"] = 0
+                    routed["model"] = self.orchestrator.base_model
 
         ct_kwargs = routed.get("chat_template_kwargs")
         if not isinstance(ct_kwargs, dict):
@@ -1029,4 +1198,10 @@ class SwarmGateway:
         await self._send_json(send, 404, _error_payload("Not found", "not_found", 404))
 
 
-__all__ = ["SwarmGateway"]
+__all__ = [
+    "HOTPOOL_LORA_IDS",
+    "SCIENCE_ROUTING_KEYWORDS",
+    "SwarmGateway",
+    "ULTRATERMINALS_LORA_ID",
+    "ULTRATERMINALS_ROUTING_KEYWORDS",
+]

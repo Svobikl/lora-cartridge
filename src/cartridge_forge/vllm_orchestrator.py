@@ -86,6 +86,30 @@ _CARTRIDGE_PILLAR_KEYWORDS: dict[int, list[str]] = {
     6: ["sunspec", "modbus", "40071", "victron", "fve", "solar", "inverter", "onvif", "mediamtx", "frigate", "rtsp"],
     7: ["contract", "cuad", "nda", "clause", "indemnity", "pubmed", "clinical", "biomed"],
     8: ["home", "assistant", "home-assistant", "zigbee", "esphome", "mqtt", "light.turn_on", "automation", "automations.yaml", "climate", "illuminance", "entity_id", "yaml"],
+    9: [
+        "science",
+        "stem",
+        "scipy",
+        "pysam",
+        "samtools",
+        "bcftools",
+        "astropy",
+        "rdkit",
+        "scanpy",
+        "lean",
+        "mathlib",
+        "gdal",
+        "xarray",
+        "rscript",
+        "codata",
+        "bioconductor",
+        "anndata",
+        "rasterio",
+        "pymatgen",
+        "ase",
+        "arxiv",
+        "openstax",
+    ],
 }
 
 
@@ -569,6 +593,42 @@ class LRUCompositeLoRAManager:
             self._active_files.clear()
 
 
+_P9_NOISE_TOKENS: frozenset[str] = frozenset(
+    {"cart", "p9", "sci", "test", "common", "pile", "crumb", "dougiefresh", "filtered", "papers", "text", "docs"}
+)
+_P9_LEAN_CONTEXT_RE = re.compile(
+    r"\blean\s*4\b|\bmathlib4?\b"
+    r"|\b(?:theorem|lemma|proof|tactic|mathlib4?|formal|sorry)\b[^\n]{0,80}\blean\b"
+    r"|\blean\b[^\n]{0,80}\b(?:proof|tactic|theorem|lemma|mathlib4?|formal|sorry)\b",
+    re.IGNORECASE,
+)
+
+
+def _extract_p9_domain_tokens(spec: dict[str, Any]) -> list[str]:
+    cid = str(spec.get("id") or "")
+    spec_kw = [str(k).strip().lower() for k in (spec.get("keywords") or []) if str(k).strip()]
+    id_slug_tokens = [
+        tok
+        for tok in re.split(r"[-_]+", cid.lower())
+        if tok and tok not in _P9_NOISE_TOKENS and not tok.isdigit() and len(tok) >= 2
+    ]
+    ds_leaf_tokens: list[str] = []
+    for ds in spec.get("datasets", []):
+        leaf = str(ds).split("/")[-1]
+        for tok in re.split(r"[-_.\s]+", leaf.lower()):
+            if tok and tok not in _P9_NOISE_TOKENS and not tok.isdigit() and len(tok) >= 2:
+                ds_leaf_tokens.append(tok)
+    title_tokens = [
+        tok
+        for tok in re.split(r"[^a-z0-9]+", str(spec.get("title") or "").lower())
+        if tok and tok not in _P9_NOISE_TOKENS and not tok.isdigit() and len(tok) >= 2
+    ]
+    focused = list(dict.fromkeys(spec_kw + id_slug_tokens + ds_leaf_tokens + title_tokens))
+    if not focused:
+        focused = list(_CARTRIDGE_PILLAR_KEYWORDS.get(9, []))
+    return focused
+
+
 class AutoOrchestratorMiddleware:
     """Pure Python ASGI & request routing middleware over 124 LoRAs + 245+ Cartridges."""
 
@@ -608,20 +668,33 @@ class AutoOrchestratorMiddleware:
         for spec in c_specs:
             cid = str(spec["id"])
             pillar_id = int(spec.get("pillar_id", 0))
-            pillar_kw = _CARTRIDGE_PILLAR_KEYWORDS.get(pillar_id, [])
-            desc = " ".join(
-                [
-                    str(spec.get("pillar", "")).replace("_", " "),
-                    " ".join(pillar_kw),
-                    " ".join(str(ds).replace("_", " ").replace("/", " ") for ds in spec.get("datasets", [])),
-                ]
-            )
+            spec_kw = [str(k) for k in (spec.get("keywords") or []) if str(k).strip()]
+            ds_tokens = [
+                str(ds).replace("_", " ").replace("/", " ")
+                for ds in spec.get("datasets", [])
+            ]
+            domain_tokens: frozenset[str] = frozenset()
+            if pillar_id == 9:
+                p9_tokens = _extract_p9_domain_tokens(spec)
+                domain_tokens = frozenset(p9_tokens)
+                desc = " ".join(p9_tokens)
+            else:
+                pillar_kw = _CARTRIDGE_PILLAR_KEYWORDS.get(pillar_id, [])
+                desc = " ".join(
+                    [
+                        str(spec.get("pillar", "")).replace("_", " "),
+                        " ".join(pillar_kw),
+                        " ".join(spec_kw),
+                        " ".join(ds_tokens),
+                    ]
+                )
             centroid = _embed_text(desc, dim=1024)
             embeds = self._synthesize_cartridge_embeds(cid, rows=4, hidden_size=16)
             self._cartridges[cid] = {
                 "id": cid,
                 "spec": dict(spec),
                 "centroid": centroid,
+                "domain_tokens": domain_tokens,
                 "embeds": embeds,
                 "dtype": "bfloat16",
             }
@@ -657,9 +730,27 @@ class AutoOrchestratorMiddleware:
         q_vec = _embed_text(query_text, dim=1024)
         if float(np.linalg.norm(q_vec)) == 0.0 or not self._cartridges:
             return [], 0.0
+        q_tokens: set[str] = set()
+        for raw_tok in _TOKEN_RE.findall(query_text.lower()):
+            tok = raw_tok.strip(".,;:()[]{}\"'`")
+            if not tok or tok in _STOPWORDS:
+                continue
+            q_tokens.add(tok)
+            if "." in tok or "-" in tok or "_" in tok:
+                for part in re.split(r"[._\-]+", tok):
+                    if part and part not in _STOPWORDS:
+                        q_tokens.add(part)
+        lean_formal = _P9_LEAN_CONTEXT_RE.search(query_text) is not None
+        if not lean_formal:
+            q_tokens.discard("lean")
         scored: list[tuple[str, float]] = []
         for cid, entry in self._cartridges.items():
             sim = float(np.dot(q_vec, entry["centroid"]))
+            d_tokens = entry.get("domain_tokens")
+            if d_tokens:
+                hits = len(q_tokens & d_tokens)
+                if hits > 0:
+                    sim += min(0.35, 0.25 * hits)
             scored.append((cid, sim))
         scored.sort(key=lambda item: (-item[1], item[0]))
         all_sims = np.array([s for _, s in scored], dtype=np.float64)

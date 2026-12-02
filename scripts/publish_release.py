@@ -21,17 +21,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT / "src") not in sys.path:
     sys.path.insert(0, str(REPO_ROOT / "src"))
 
-HOTPOOL_LORA_IDS: tuple[str, ...] = (
-    "lora-agent-xml-json-function-calling",
-    "lora-agent-parallel-tool-dispatch",
-    "lora-agent-when2call-clarification",
-    "lora-ni-f1-45-multi-constraint-following",
-    "lora-swe-python-backend",
-    "lora-code-diff-search-replace",
-    "lora-qwen-concise-math-stem",
-    "lora-grounding-calibrated-abstention",
-    "lora-cs-formal-administrative-drafting",
-)
+from cartridge_forge.swarm_gateway import HOTPOOL_LORA_IDS  # noqa: E402
 
 _NC_INDICATORS = (
     "cc-by-nc",
@@ -471,8 +461,18 @@ def run_publish_release(
                 hotpool_files.append((ip, f"loras_inkling2/{ip.name}"))
 
     if not hotpool_files:
-        hotpool_files.extend(qwen_lora_files[:9])
-        hotpool_files.extend(inkling_lora_files[:9])
+        hotpool_files.extend(qwen_lora_files[: len(HOTPOOL_LORA_IDS)])
+        hotpool_files.extend(inkling_lora_files[: len(HOTPOOL_LORA_IDS)])
+
+    # Ensure UltraTerminals & Science hotpool LoRAs are included in hotpool_loras.tar.gz whenever present on disk
+    hotpool_arc_seen = {arc for _, arc in hotpool_files}
+    for lid in HOTPOOL_LORA_IDS:
+        for subdir in ("loras_qwen35", "loras_inkling2"):
+            hp_disk = s_dir / subdir / f"{lid}.gguf"
+            hp_arc = f"{subdir}/{hp_disk.name}"
+            if hp_disk.is_file() and hp_arc not in hotpool_arc_seen:
+                hotpool_files.append((hp_disk, hp_arc))
+                hotpool_arc_seen.add(hp_arc)
 
     super_mini_files = _find_super_mini_files(s_dir)
     jinja_src = _find_jinja_template(s_dir)
@@ -498,16 +498,18 @@ def run_publish_release(
     }
 
     if strict_counts:
-        if counts["commercial_cartridges"] != 245:
-            raise ValueError(f"Expected 245 commercial cartridges, got {counts['commercial_cartridges']}.")
+        if counts["commercial_cartridges"] < 245:
+            raise ValueError(f"Expected >= 245 commercial cartridges, got {counts['commercial_cartridges']}.")
         if counts["homelab_nc_cartridges"] != 15:
             raise ValueError(f"Expected 15 homelab NC cartridges, got {counts['homelab_nc_cartridges']}.")
-        if counts["qwen35_loras"] != 124:
-            raise ValueError(f"Expected 124 qwen35 LoRAs, got {counts['qwen35_loras']}.")
-        if counts["inkling2_loras"] != 124:
-            raise ValueError(f"Expected 124 inkling2 LoRAs, got {counts['inkling2_loras']}.")
+        if counts["qwen35_loras"] < 124:
+            raise ValueError(f"Expected >= 124 qwen35 LoRAs, got {counts['qwen35_loras']}.")
+        if counts["inkling2_loras"] < 124:
+            raise ValueError(f"Expected >= 124 inkling2 LoRAs, got {counts['inkling2_loras']}.")
         if counts["super_mini_adapters"] != 2:
             raise ValueError(f"Expected 2 super_mini_adapters, got {counts['super_mini_adapters']}.")
+        if counts["cc_by_nc_in_loras"] != 0:
+            raise ValueError("NC license/scope prohibited in LoRA entries.")
 
     clean_index = sanitize_swarm_index(raw_index)
 

@@ -1,0 +1,128 @@
+{
+  "schema_version": "1.0.0",
+  "dataset_id": "terminal-bench/terminal-bench-science@0.1",
+  "expected_task_count": 16,
+  "timeout_per_task_s": 3600,
+  "agent": "terminus-2",
+  "arms": [
+    "arm_a_raw_base",
+    "arm_b_current_swarm",
+    "arm_c_ultraterminals_swarm"
+  ],
+  "categories": {
+    "scientific_computing_scipy": [
+      "scipy-sparse-eigen-solve",
+      "scipy-nonlinear-ode-fit"
+    ],
+    "astrophysics_astropy": [
+      "astropy-wcs-skycoord-crossmatch",
+      "astropy-planck18-luminosity-distance"
+    ],
+    "bioinformatics_scanpy_samtools": [
+      "scanpy-scrna-leiden-qc",
+      "samtools-bcftools-bam-vcf-call"
+    ],
+    "chemistry_rdkit": [
+      "rdkit-smiles-tanimoto-screen",
+      "rdkit-substructure-molwt-filter"
+    ],
+    "geospatial_gdal_xarray": [
+      "gdal-rasterio-reproject-clip",
+      "xarray-netcdf-anomaly-regridding"
+    ],
+    "materials_pymatgen_ase": [
+      "pymatgen-poscar-bandgap-symmetry",
+      "ase-cif-relaxation-energy"
+    ],
+    "formal_math_lean4": [
+      "lean4-mathlib-ring-tactic-proof",
+      "lean4-mathlib-induction-lemma"
+    ],
+    "r_bioconductor": [
+      "r-bioconductor-deseq2-contrast",
+      "r-bioconductor-genomicranges-overlap"
+    ]
+  },
+  "tasks": [
+    {
+      "task_id": "scipy-sparse-eigen-solve",
+      "category": "scientific_computing_scipy",
+      "keywords": ["scipy", "sparse", "linalg"]
+    },
+    {
+      "task_id": "scipy-nonlinear-ode-fit",
+      "category": "scientific_computing_scipy",
+      "keywords": ["scipy", "integrate", "optimize"]
+    },
+    {
+      "task_id": "astropy-wcs-skycoord-crossmatch",
+      "category": "astrophysics_astropy",
+      "keywords": ["astropy", "wcs", "fits"]
+    },
+    {
+      "task_id": "astropy-planck18-luminosity-distance",
+      "category": "astrophysics_astropy",
+      "keywords": ["astropy", "cosmology", "codata"]
+    },
+    {
+      "task_id": "scanpy-scrna-leiden-qc",
+      "category": "bioinformatics_scanpy_samtools",
+      "keywords": ["scanpy", "anndata", "leiden"]
+    },
+    {
+      "task_id": "samtools-bcftools-bam-vcf-call",
+      "category": "bioinformatics_scanpy_samtools",
+      "keywords": ["samtools", "bcftools", "pysam"]
+    },
+    {
+      "task_id": "rdkit-smiles-tanimoto-screen",
+      "category": "chemistry_rdkit",
+      "keywords": ["rdkit", "smiles", "tanimoto"]
+    },
+    {
+      "task_id": "rdkit-substructure-molwt-filter",
+      "category": "chemistry_rdkit",
+      "keywords": ["rdkit", "biopython", "molwt"]
+    },
+    {
+      "task_id": "gdal-rasterio-reproject-clip",
+      "category": "geospatial_gdal_xarray",
+      "keywords": ["gdal", "rasterio", "geotiff"]
+    },
+    {
+      "task_id": "xarray-netcdf-anomaly-regridding",
+      "category": "geospatial_gdal_xarray",
+      "keywords": ["xarray", "netcdf", "coords"]
+    },
+    {
+      "task_id": "pymatgen-poscar-bandgap-symmetry",
+      "category": "materials_pymatgen_ase",
+      "keywords": ["pymatgen", "poscar", "cif"]
+    },
+    {
+      "task_id": "ase-cif-relaxation-energy",
+      "category": "materials_pymatgen_ase",
+      "keywords": ["ase", "cif", "codata"]
+    },
+    {
+      "task_id": "lean4-mathlib-ring-tactic-proof",
+      "category": "formal_math_lean4",
+      "keywords": ["lean", "mathlib", "lean4"]
+    },
+    {
+      "task_id": "lean4-mathlib-induction-lemma",
+      "category": "formal_math_lean4",
+      "keywords": ["lean", "mathlib", "theorem"]
+    },
+    {
+      "task_id": "r-bioconductor-deseq2-contrast",
+      "category": "r_bioconductor",
+      "keywords": ["Rscript", "bioconductor", "deseq2"]
+    },
+    {
+      "task_id": "r-bioconductor-genomicranges-overlap",
+      "category": "r_bioconductor",
+      "keywords": ["Rscript", "bioconductor", "genomicranges"]
+    }
+  ]
+}

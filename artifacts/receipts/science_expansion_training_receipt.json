@@ -1,0 +1,265 @@
+{
+  "schema": "science_expansion_training_receipt.v1",
+  "status": "PASS",
+  "science_loras_trained": 5,
+  "qwen35_loras_trained": 5,
+  "inkling2_loras_trained": 5,
+  "all_loras_loss_dropped": true,
+  "cc_by_nc_in_loras": 0,
+  "science_cartridges_distilled": 12,
+  "total_indexed_loras": 130,
+  "total_indexed_cartridges": 272,
+  "min_kvtc_compression_ratio": 32.3156,
+  "mean_kvtc_compression_ratio": 33.6334,
+  "min_kvtc_cosine_similarity": 0.999053,
+  "mean_kvtc_cosine_similarity": 0.999503,
+  "loras": [
+    {
+      "id": "lora-sci-terminal-agent",
+      "family": "science_stem_terminal_formal",
+      "rank": 16,
+      "licenses": [
+        "cc-by-4.0",
+        "apache-2.0",
+        "mit",
+        "mit"
+      ],
+      "qwen35": {
+        "val_loss_before": 5.7303,
+        "val_loss_after": 2.2451,
+        "tensor_count": 138,
+        "sha256": "9fa5449fa5b6f4e069a46865346d7783c1d76106defcf967e317b413f86b723e"
+      },
+      "inkling2": {
+        "val_loss_before": 6.0539,
+        "val_loss_after": 1.1531,
+        "tensor_count": 128,
+        "scaled_loop_tensor_count": 48,
+        "sha256": "c3aef9553cc2a45d5f9399cca1957541fe3e77e87ed5568746503daa0846fa1a"
+      }
+    },
+    {
+      "id": "lora-sci-algo-vectorize",
+      "family": "science_stem_terminal_formal",
+      "rank": 16,
+      "licenses": [
+        "cc-by-4.0"
+      ],
+      "qwen35": {
+        "val_loss_before": 5.684,
+        "val_loss_after": 4.7985,
+        "tensor_count": 138,
+        "sha256": "d386cf8fb591f1c4c45cb193eb83e330c35bf538677fb1c3bc3596d8908652aa"
+      },
+      "inkling2": {
+        "val_loss_before": 5.9519,
+        "val_loss_after": 5.2043,
+        "tensor_count": 128,
+        "scaled_loop_tensor_count": 48,
+        "sha256": "c3d6df8da17647ed42337a666db85bbe72266e6d4b4c8558c217704b802f484a"
+      }
+    },
+    {
+      "id": "lora-sci-stem-reasoning",
+      "family": "science_stem_terminal_formal",
+      "rank": 16,
+      "licenses": [
+        "cc-by-4.0",
+        "cc-by-4.0",
+        "apache-2.0"
+      ],
+      "qwen35": {
+        "val_loss_before": 5.7361,
+        "val_loss_after": 3.612,
+        "tensor_count": 138,
+        "sha256": "ad3af289b21a95f0a28dc8d7f7234e736b988a5d4ca9e5a716da5c40fd1a4c32"
+      },
+      "inkling2": {
+        "val_loss_before": 6.132,
+        "val_loss_after": 2.9971,
+        "tensor_count": 128,
+        "scaled_loop_tensor_count": 48,
+        "sha256": "8e27b99b988a34aa2a024a4a08b5d81ff3c138499b8eed5116704566035eed24"
+      }
+    },
+    {
+      "id": "lora-sci-lean4-formal",
+      "family": "science_stem_terminal_formal",
+      "rank": 16,
+      "licenses": [
+        "apache-2.0",
+        "apache-2.0",
+        "apache-2.0"
+      ],
+      "qwen35": {
+        "val_loss_before": 5.9218,
+        "val_loss_after": 3.9469,
+        "tensor_count": 138,
+        "sha256": "577667d558ed55b145cf1236154bfb1b59910fa9efc62095aedcd3165a7fec93"
+      },
+      "inkling2": {
+        "val_loss_before": 6.0423,
+        "val_loss_after": 2.0944,
+        "tensor_count": 128,
+        "scaled_loop_tensor_count": 48,
+        "sha256": "ff3f56b8b7d282a132fbf7f89865eb4174bc46ea9e1f4824d1ba228a5918e384"
+      }
+    },
+    {
+      "id": "lora-sci-bio-chem",
+      "family": "science_stem_terminal_formal",
+      "rank": 16,
+      "licenses": [
+        "cc-by-4.0",
+        "cc-by-4.0"
+      ],
+      "qwen35": {
+        "val_loss_before": 5.7107,
+        "val_loss_after": 4.3022,
+        "tensor_count": 138,
+        "sha256": "af3d6dbe7b126b07a6219e09786a904b99c6ae225148945c405a233a4ab6a127"
+      },
+      "inkling2": {
+        "val_loss_before": 6.1024,
+        "val_loss_after": 3.525,
+        "tensor_count": 128,
+        "scaled_loop_tensor_count": 48,
+        "sha256": "0f2de8a9db640b893a202f103f7b224a96da99c6aef1f38a60d9bb1c4f63ac22"
+      }
+    }
+  ],
+  "cartridges": [
+    {
+      "cartridge_id": "cart-p9-sci-001-scipy-linalg-stats",
+      "pillar_id": 9,
+      "scope": "commercial_clean",
+      "license": "bsd-3-clause",
+      "compression_ratio": 33.8512,
+      "cosine_similarity": 0.999053,
+      "entity_span_count": 238,
+      "raw_bytes": 16384,
+      "compressed_bytes": 484
+    },
+    {
+      "cartridge_id": "cart-p9-sci-002-astropy-cosmology",
+      "pillar_id": 9,
+      "scope": "commercial_clean",
+      "license": "bsd-3-clause",
+      "compression_ratio": 32.3794,
+      "cosine_similarity": 0.999357,
+      "entity_span_count": 155,
+      "raw_bytes": 16384,
+      "compressed_bytes": 506
+    },
+    {
+      "cartridge_id": "cart-p9-sci-003-scanpy-anndata",
+      "pillar_id": 9,
+      "scope": "commercial_clean",
+      "license": "bsd-3-clause, bsd-3-clause",
+      "compression_ratio": 36.818,
+      "cosine_similarity": 0.999315,
+      "entity_span_count": 201,
+      "raw_bytes": 16384,
+      "compressed_bytes": 445
+    },
+    {
+      "cartridge_id": "cart-p9-sci-004-biopython-rdkit",
+      "pillar_id": 9,
+      "scope": "commercial_clean",
+      "license": "bsd-3-clause, bsd-3-clause",
+      "compression_ratio": 32.6375,
+      "cosine_similarity": 0.999663,
+      "entity_span_count": 175,
+      "raw_bytes": 16384,
+      "compressed_bytes": 502
+    },
+    {
+      "cartridge_id": "cart-p9-sci-005-samtools-bcftools-pysam",
+      "pillar_id": 9,
+      "scope": "commercial_clean",
+      "license": "mit, mit, mit",
+      "compression_ratio": 34.348,
+      "cosine_similarity": 0.999923,
+      "entity_span_count": 408,
+      "raw_bytes": 16384,
+      "compressed_bytes": 477
+    },
+    {
+      "cartridge_id": "cart-p9-sci-006-gdal-rasterio-xarray",
+      "pillar_id": 9,
+      "scope": "commercial_clean",
+      "license": "mit, bsd-3-clause, apache-2.0",
+      "compression_ratio": 33.5051,
+      "cosine_similarity": 0.999333,
+      "entity_span_count": 163,
+      "raw_bytes": 16384,
+      "compressed_bytes": 489
+    },
+    {
+      "cartridge_id": "cart-p9-sci-007-pymatgen-ase",
+      "pillar_id": 9,
+      "scope": "commercial_clean",
+      "license": "mit, cc-by-4.0",
+      "compression_ratio": 32.3156,
+      "cosine_similarity": 0.999566,
+      "entity_span_count": 182,
+      "raw_bytes": 16384,
+      "compressed_bytes": 507
+    },
+    {
+      "cartridge_id": "cart-p9-sci-008-r-bioconductor-mathlib4",
+      "pillar_id": 9,
+      "scope": "commercial_clean",
+      "license": "cc-by-4.0, apache-2.0",
+      "compression_ratio": 33.9213,
+      "cosine_similarity": 0.999597,
+      "entity_span_count": 171,
+      "raw_bytes": 16384,
+      "compressed_bytes": 483
+    },
+    {
+      "cartridge_id": "cart-p9-sci-009-nist-codata-constants",
+      "pillar_id": 9,
+      "scope": "commercial_clean",
+      "license": "cc0-1.0",
+      "compression_ratio": 34.8596,
+      "cosine_similarity": 0.99999,
+      "entity_span_count": 1564,
+      "raw_bytes": 16384,
+      "compressed_bytes": 470
+    },
+    {
+      "cartridge_id": "cart-p9-sci-010-openstax-libretexts-manpages",
+      "pillar_id": 9,
+      "scope": "commercial_clean",
+      "license": "cc-by-4.0, cc-by-4.0, mit",
+      "compression_ratio": 32.9658,
+      "cosine_similarity": 0.999457,
+      "entity_span_count": 268,
+      "raw_bytes": 16384,
+      "compressed_bytes": 497
+    },
+    {
+      "cartridge_id": "cart-p9-sci-011-r2med-stackexchange13",
+      "pillar_id": 9,
+      "scope": "commercial_clean",
+      "license": "cc-by-4.0, cc-by-sa-4.0",
+      "compression_ratio": 33.166,
+      "cosine_similarity": 0.999553,
+      "entity_span_count": 174,
+      "raw_bytes": 16384,
+      "compressed_bytes": 494
+    },
+    {
+      "cartridge_id": "cart-p9-sci-012-arxiv-physics-astro-math",
+      "pillar_id": 9,
+      "scope": "commercial_clean",
+      "license": "cc-by-4.0",
+      "compression_ratio": 32.8337,
+      "cosine_similarity": 0.999229,
+      "entity_span_count": 398,
+      "raw_bytes": 16384,
+      "compressed_bytes": 499
+    }
+  ]
+}

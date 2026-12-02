@@ -792,3 +792,543 @@ class TestSwarmGatewayM4:
         prompt_embeds = user_msg["prompt_embeds"]
         assert prompt_embeds["kvtc_decompressed"] is True
         assert prompt_embeds["ephemeral_swa"] is True
+
+
+class TestUltraTerminalsHotpoolAndRoutingM3:
+    def test_centralized_hotpool_and_keywords_contract(self) -> None:
+        import sys
+        from pathlib import Path
+
+        from cartridge_forge.swarm_gateway import (
+            HOTPOOL_LORA_IDS,
+            SCIENCE_ROUTING_KEYWORDS,
+            ULTRATERMINALS_ROUTING_KEYWORDS,
+        )
+
+        repo_root = Path(__file__).resolve().parents[1]
+        scripts_dir = str(repo_root / "scripts")
+        if scripts_dir not in sys.path:
+            sys.path.insert(0, scripts_dir)
+
+        import benchmark_runtime
+        import orchestrate_ab_benchmarks
+        import publish_release
+
+        assert len(HOTPOOL_LORA_IDS) == 15
+        assert len(HOTPOOL_LORA_IDS) <= 16
+        assert len(set(HOTPOOL_LORA_IDS)) == 15
+        assert "lora-terminal-ultraterminals-agent" in HOTPOOL_LORA_IDS
+        for sci_lid in (
+            "lora-sci-terminal-agent",
+            "lora-sci-algo-vectorize",
+            "lora-sci-stem-reasoning",
+            "lora-sci-lean4-formal",
+            "lora-sci-bio-chem",
+        ):
+            assert sci_lid in HOTPOOL_LORA_IDS
+        assert SCIENCE_ROUTING_KEYWORDS == (
+            "scipy",
+            "pysam",
+            "samtools",
+            "bcftools",
+            "astropy",
+            "rdkit",
+            "scanpy",
+            "lean",
+            "mathlib",
+            "gdal",
+            "xarray",
+            "Rscript",
+        )
+        assert ULTRATERMINALS_ROUTING_KEYWORDS == (
+            "terminal",
+            "bash",
+            "docker",
+            "cli",
+            "shell",
+            "permissions",
+            "debug",
+            "filesystem",
+            "harbor",
+            "script",
+            "patch",
+            "fix",
+        )
+        assert benchmark_runtime.HOTPOOL_LORA_IDS is HOTPOOL_LORA_IDS
+        assert orchestrate_ab_benchmarks.HOTPOOL_LORA_IDS is HOTPOOL_LORA_IDS
+        assert publish_release.HOTPOOL_LORA_IDS is HOTPOOL_LORA_IDS
+
+    def test_ultraterminals_routing_boost_and_pre_ut_fallback(self, tmp_path) -> None:
+        from cartridge_forge.swarm_gateway import HOTPOOL_LORA_IDS
+        from cartridge_forge.swarm_trainer import load_swarm_gateway_from_index
+
+        def _build_gateway(include_ut: bool) -> SwarmGateway:
+            swarm_dir = tmp_path / ("post_ut" if include_ut else "pre_ut")
+            (swarm_dir / "cartridges").mkdir(parents=True, exist_ok=True)
+            lora_ids = [
+                lid for lid in HOTPOOL_LORA_IDS
+                if include_ut or lid != "lora-terminal-ultraterminals-agent"
+            ]
+            loras_json = [
+                {
+                    "id": lid,
+                    "family_id": (idx % 9) + 1,
+                    "family": "terminal_agent" if lid == "lora-terminal-ultraterminals-agent" else "agentic_tool_use",
+                    "rank": 16,
+                    "keywords": ["terminal", "bash", "docker"] if lid == "lora-terminal-ultraterminals-agent" else ["tool"],
+                    "qwen35_path": f"loras_qwen35/{lid}.gguf",
+                    "inkling2_path": f"loras_inkling2/{lid}.gguf",
+                }
+                for idx, lid in enumerate(lora_ids)
+            ]
+            idx_path = swarm_dir / "swarm_index.json"
+            idx_path.write_text(
+                json.dumps(
+                    {
+                        "schema_version": "5.0.0",
+                        "commercial_only": True,
+                        "loras": loras_json,
+                        "cartridges": [],
+                    }
+                ),
+                encoding="utf-8",
+            )
+
+            mounted_adapters = [
+                {"id": 0, "path": "/opt/super/lora-super-mini-qwen35.gguf", "scale": 0.0}
+            ] + [
+                {"id": i + 1, "path": f"/opt/loras/{lid}.gguf", "scale": 0.0}
+                for i, lid in enumerate(HOTPOOL_LORA_IDS)
+            ]
+
+            def handler(request: httpx.Request) -> httpx.Response:
+                if request.url.path == "/lora-adapters" and request.method == "GET":
+                    return httpx.Response(200, json=mounted_adapters)
+                if request.url.path == "/lora-adapters" and request.method == "POST":
+                    return httpx.Response(200, json={"ok": True})
+                if request.url.path == "/v1/chat/completions":
+                    return httpx.Response(
+                        200,
+                        json={
+                            "id": "chatcmpl-ut",
+                            "choices": [
+                                {
+                                    "index": 0,
+                                    "finish_reason": "stop",
+                                    "message": {"role": "assistant", "content": "Done."},
+                                }
+                            ],
+                        },
+                    )
+                return httpx.Response(404)
+
+            return load_swarm_gateway_from_index(
+                idx_path,
+                transport=httpx.MockTransport(handler),
+                default_lora_scale=0.35,
+            )
+
+        gw_post = _build_gateway(include_ut=True)
+        st, resp = gw_post.handle_chat_completions(
+            {
+                "model": "qwen3.8-27b",
+                "tools": SAMPLE_TOOLS,
+                "messages": [
+                    {
+                        "role": "user",
+                        "content": "Fix permissions in the Docker container filesystem using a bash script.",
+                    }
+                ],
+            }
+        )
+        assert st == 200
+        meta = resp["_swarm_meta"]
+        assert "lora-terminal-ultraterminals-agent" in meta["selected_loras"]
+        assert "lora-agent-xml-json-function-calling" in meta["selected_loras"]
+        active_map = {item["lora_id"]: item["scale"] for item in meta["active_lora_scales"]}
+        assert active_map.get("lora-terminal-ultraterminals-agent", 0.0) > 0.0
+        assert active_map.get("lora-super-mini-qwen35", 0.0) > 0.0
+
+        # Non-terminal & substring-only prompts must NOT spuriously boost UltraTerminals
+        _, _, _, meta_non_ut, _ = gw_post._prepare_routed_request(
+            {
+                "model": "qwen3.8-27b",
+                "messages": [{"role": "user", "content": "Explain client prefix dispatch rules."}],
+            }
+        )
+        assert "lora-terminal-ultraterminals-agent" not in meta_non_ut["selected_loras"]
+
+        # Pre-UltraTerminals 124-LoRA index skips boost gracefully without error
+        gw_pre = _build_gateway(include_ut=False)
+        st_pre, resp_pre = gw_pre.handle_chat_completions(
+            {
+                "model": "qwen3.8-27b",
+                "messages": [
+                    {
+                        "role": "user",
+                        "content": "Debug the Docker bash shell script.",
+                    }
+                ],
+            }
+        )
+        assert st_pre == 200
+        assert "lora-terminal-ultraterminals-agent" not in resp_pre["_swarm_meta"]["selected_loras"]
+
+    def test_scripts_hotpool_9_vs_10_publish_gte_124_and_privacy(self, tmp_path) -> None:
+        import sys
+        import tarfile
+        from pathlib import Path
+
+        repo_root = Path(__file__).resolve().parents[1]
+        scripts_dir = str(repo_root / "scripts")
+        if scripts_dir not in sys.path:
+            sys.path.insert(0, scripts_dir)
+
+        import benchmark_runtime
+        import orchestrate_ab_benchmarks
+        import publish_release
+        from cartridge_forge.swarm_gateway import HOTPOOL_LORA_IDS
+
+        # 1. Pre-UT 9-LoRA, Post-UT 10-LoRA, and Science 15-LoRA hotpool disk filtering
+        for count in (9, 10, 15):
+            s_dir = tmp_path / f"swarm_{count}"
+            (s_dir / "super_mini_adapters").mkdir(parents=True, exist_ok=True)
+            (s_dir / "loras_qwen35").mkdir(parents=True, exist_ok=True)
+            (s_dir / "super_mini_adapters" / "lora-super-mini-qwen35.gguf").write_bytes(b"SM")
+            if count == 9:
+                active_ids = [
+                    lid
+                    for lid in HOTPOOL_LORA_IDS
+                    if lid != "lora-terminal-ultraterminals-agent" and not lid.startswith("lora-sci-")
+                ]
+            elif count == 10:
+                active_ids = [lid for lid in HOTPOOL_LORA_IDS if not lid.startswith("lora-sci-")]
+            else:
+                active_ids = list(HOTPOOL_LORA_IDS)
+            for lid in active_ids:
+                (s_dir / "loras_qwen35" / f"{lid}.gguf").write_bytes(b"LORA")
+
+            mounted = benchmark_runtime._collect_lora_mount_paths(
+                s_dir, "loras_qwen35", "lora-super-mini-qwen35.gguf", allow_planned=False
+            )
+            assert len(mounted) == 1 + count
+            arg_str, _ = orchestrate_ab_benchmarks._build_lora_scaled_arg(s_dir / "loras_qwen35")
+            assert len(arg_str.split(",")) == count
+            has_ut = any("lora-terminal-ultraterminals-agent.gguf" in m for m in mounted)
+            assert has_ut is (count >= 10)
+            has_sci = any("lora-sci-" in m for m in mounted)
+            assert has_sci is (count == 15)
+
+        # 2. publish_release supports >= 124 (125 LoRAs) and packs UT in hotpool_loras.tar.gz
+        pub_swarm = tmp_path / "pub_swarm_125"
+        pub_stage = tmp_path / "pub_stage_125"
+        (pub_swarm / "loras_qwen35").mkdir(parents=True, exist_ok=True)
+        (pub_swarm / "loras_inkling2").mkdir(parents=True, exist_ok=True)
+        (pub_swarm / "super_mini_adapters").mkdir(parents=True, exist_ok=True)
+        (pub_swarm / "cartridges").mkdir(parents=True, exist_ok=True)
+        (pub_swarm / "inkling_cured.jinja").write_text("{{ messages[0]['content'] }}", encoding="utf-8")
+        (pub_swarm / "super_mini_adapters" / "lora-super-mini-qwen35.gguf").write_bytes(b"SMQ")
+        (pub_swarm / "super_mini_adapters" / "lora-super-mini-inkling2.gguf").write_bytes(b"SMI")
+
+        hotpool_list = list(HOTPOOL_LORA_IDS)
+        loras_entries: list[dict[str, Any]] = []
+        for idx in range(125):
+            lid = hotpool_list[idx] if idx < len(hotpool_list) else f"lora-spec-{idx:03d}"
+            (pub_swarm / "loras_qwen35" / f"{lid}.gguf").write_bytes(b"Q")
+            (pub_swarm / "loras_inkling2" / f"{lid}.gguf").write_bytes(b"I")
+            loras_entries.append(
+                {
+                    "id": lid,
+                    "family_id": (idx % 9) + 1,
+                    "family": "test",
+                    "rank": 16,
+                    "license": "apache-2.0",
+                    "qwen35_path": f"loras_qwen35/{lid}.gguf",
+                    "inkling2_path": f"loras_inkling2/{lid}.gguf",
+                }
+            )
+
+        from tests.test_local_bench_and_publish import _write_dummy_kvtc_cartridge
+
+        cart_entries: list[dict[str, Any]] = []
+        for idx in range(245):
+            cart_entries.append(
+                _write_dummy_kvtc_cartridge(
+                    pub_swarm / "cartridges",
+                    f"cart-comm-{idx:03d}",
+                    idx % 8,
+                    "comm",
+                    "commercial_clean",
+                    "apache-2.0",
+                    anchor_summary="comm",
+                )
+            )
+        for idx in range(15):
+            cart_entries.append(
+                _write_dummy_kvtc_cartridge(
+                    pub_swarm / "cartridges",
+                    f"cart-homelab-nc-{idx:02d}",
+                    8,
+                    "nc",
+                    "personal_homelab_cartridge_only",
+                    "cc-by-nc-sa-4.0",
+                    anchor_summary="nc",
+                )
+            )
+
+        idx_obj = {
+            "schema_version": "5.0.0",
+            "commercial_only": False,
+            "loras": loras_entries,
+            "cartridges": cart_entries,
+        }
+        (pub_swarm / "swarm_index.json").write_text(json.dumps(idx_obj), encoding="utf-8")
+
+        res = publish_release.run_publish_release(
+            swarm_dir=pub_swarm,
+            stage_dir=pub_stage,
+            receipt_out=tmp_path / "receipt_125.json",
+            dry_run=False,
+            strict_counts=True,
+        )
+        assert res["counts"]["qwen35_loras"] == 125
+        assert res["counts"]["inkling2_loras"] == 125
+        assert res["counts"]["cc_by_nc_in_loras"] == 0
+        with tarfile.open(pub_stage / "hotpool_loras.tar.gz", "r:gz") as tf_hp:
+            hp_names = {m.name for m in tf_hp.getmembers() if m.isfile()}
+        assert "loras_qwen35/lora-terminal-ultraterminals-agent.gguf" in hp_names
+        assert "loras_inkling2/lora-terminal-ultraterminals-agent.gguf" in hp_names
+        assert len(hp_names) == 2 * len(HOTPOOL_LORA_IDS)
+
+        # Negative: < 124 LoRAs still fails strict_counts
+        bad_idx = copy.deepcopy(idx_obj)
+        bad_idx["loras"] = loras_entries[:123]
+        (pub_swarm / "swarm_index.json").write_text(json.dumps(bad_idx), encoding="utf-8")
+        with pytest.raises(ValueError, match="124"):
+            publish_release.run_publish_release(
+                swarm_dir=pub_swarm,
+                stage_dir=pub_stage,
+                dry_run=True,
+                strict_counts=True,
+            )
+
+        # 3. Privacy check on modified source files
+        forbidden = (
+            "tok" + "/s",
+            "dl" + "580",
+            "3960" + "x",
+            "48" + "80",
+            "rtx" + "3080",
+        )
+        for rel in (
+            "src/cartridge_forge/swarm_gateway.py",
+            "scripts/benchmark_runtime.py",
+            "scripts/orchestrate_ab_benchmarks.py",
+            "scripts/publish_release.py",
+        ):
+            txt = (repo_root / rel).read_text(encoding="utf-8").lower()
+            for tok in forbidden:
+                assert tok not in txt, f"Forbidden token '{tok}' found in {rel}"
+
+
+class TestScienceHotpoolRoutingAndPillar9M4:
+    def test_all_12_science_keywords_route_loras_and_absent_skips_cleanly(self, tmp_path) -> None:
+        from cartridge_forge.swarm_gateway import (
+            HOTPOOL_LORA_IDS,
+            SCIENCE_ROUTING_KEYWORDS,
+        )
+        from cartridge_forge.swarm_trainer import load_swarm_gateway_from_index
+
+        def _build_sci_gateway(include_science: bool) -> SwarmGateway:
+            swarm_dir = tmp_path / ("with_sci" if include_science else "no_sci")
+            (swarm_dir / "cartridges").mkdir(parents=True, exist_ok=True)
+            lora_ids = [
+                lid
+                for lid in HOTPOOL_LORA_IDS
+                if include_science or not lid.startswith("lora-sci-")
+            ]
+            loras_json = [
+                {
+                    "id": lid,
+                    "family_id": (idx % 9) + 1,
+                    "family": "science" if lid.startswith("lora-sci-") else "agentic_tool_use",
+                    "rank": 16,
+                    "keywords": ["science"] if lid.startswith("lora-sci-") else ["tool"],
+                    "qwen35_path": f"loras_qwen35/{lid}.gguf",
+                    "inkling2_path": f"loras_inkling2/{lid}.gguf",
+                }
+                for idx, lid in enumerate(lora_ids)
+            ]
+            idx_path = swarm_dir / "swarm_index.json"
+            idx_path.write_text(
+                json.dumps(
+                    {
+                        "schema_version": "5.0.0",
+                        "commercial_only": True,
+                        "loras": loras_json,
+                        "cartridges": [],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            mounted_adapters = [
+                {"id": 0, "path": "/opt/super/lora-super-mini-qwen35.gguf", "scale": 0.0}
+            ] + [
+                {"id": i + 1, "path": f"/opt/loras/{lid}.gguf", "scale": 0.0}
+                for i, lid in enumerate(HOTPOOL_LORA_IDS)
+            ]
+
+            def handler(request: httpx.Request) -> httpx.Response:
+                if request.url.path == "/lora-adapters" and request.method == "GET":
+                    return httpx.Response(200, json=mounted_adapters)
+                if request.url.path == "/lora-adapters" and request.method == "POST":
+                    return httpx.Response(200, json={"ok": True})
+                if request.url.path == "/v1/chat/completions":
+                    return httpx.Response(
+                        200,
+                        json={
+                            "id": "chatcmpl-sci",
+                            "choices": [
+                                {
+                                    "index": 0,
+                                    "finish_reason": "stop",
+                                    "message": {"role": "assistant", "content": "Done."},
+                                }
+                            ],
+                        },
+                    )
+                return httpx.Response(404)
+
+            return load_swarm_gateway_from_index(
+                idx_path,
+                transport=httpx.MockTransport(handler),
+                default_lora_scale=0.35,
+            )
+
+        expected_map: dict[str, str] = {
+            "scipy": "lora-sci-algo-vectorize",
+            "pysam": "lora-sci-bio-chem",
+            "samtools": "lora-sci-bio-chem",
+            "bcftools": "lora-sci-bio-chem",
+            "astropy": "lora-sci-stem-reasoning",
+            "rdkit": "lora-sci-bio-chem",
+            "scanpy": "lora-sci-bio-chem",
+            "lean": "lora-sci-lean4-formal",
+            "mathlib": "lora-sci-lean4-formal",
+            "gdal": "lora-sci-terminal-agent",
+            "xarray": "lora-sci-algo-vectorize",
+            "Rscript": "lora-sci-terminal-agent",
+        }
+        assert tuple(expected_map.keys()) == SCIENCE_ROUTING_KEYWORDS
+
+        gw_sci = _build_sci_gateway(include_science=True)
+        for kw, expected_lora in expected_map.items():
+            prompt_txt = (
+                "Prove this theorem in lean 4 using tactics."
+                if kw.lower() == "lean"
+                else f"Solve this task using {kw}."
+            )
+            _, _, routed_sci, meta, _ = gw_sci._prepare_routed_request(
+                {
+                    "model": "qwen3.8-27b",
+                    "tools": SAMPLE_TOOLS,
+                    "messages": [{"role": "user", "content": prompt_txt}],
+                }
+            )
+            assert expected_lora in meta["selected_loras"], (
+                f"Keyword '{kw}' failed to boost '{expected_lora}': {meta['selected_loras']}"
+            )
+            assert "lora-agent-xml-json-function-calling" in meta["selected_loras"]
+            assert len(meta["selected_loras"]) <= 3
+            assert meta["direct_sum_rank"] > 0
+            assert routed_sci["model"] != "qwen3.8-27b"
+
+        # Negative: plain English 'lean' without formal-math context does not trigger lora-sci-lean4-formal
+        _, _, _, meta_lean_en, _ = gw_sci._prepare_routed_request(
+            {
+                "model": "qwen3.8-27b",
+                "messages": [{"role": "user", "content": "Use lean memory footprint in a lean architecture."}],
+            }
+        )
+        assert "lora-sci-lean4-formal" not in meta_lean_en["selected_loras"]
+
+        # End-to-end scale activation check via handle_chat_completions
+        st, resp = gw_sci.handle_chat_completions(
+            {
+                "model": "qwen3.8-27b",
+                "messages": [{"role": "user", "content": "Prove the lemma in Lean with mathlib."}],
+            }
+        )
+        assert st == 200
+        active_map = {item["lora_id"]: item["scale"] for item in resp["_swarm_meta"]["active_lora_scales"]}
+        assert active_map.get("lora-sci-lean4-formal", 0.0) > 0.0
+
+        # Negative: non-science & substring-only prompts (e.g. 'clean', 'boolean') do not boost science LoRAs
+        _, _, _, meta_clean, _ = gw_sci._prepare_routed_request(
+            {
+                "model": "qwen3.8-27b",
+                "messages": [{"role": "user", "content": "Clean the boolean configuration output."}],
+            }
+        )
+        assert not any(lid.startswith("lora-sci-") for lid in meta_clean["selected_loras"])
+
+        # Negative / graceful fallback: pre-science index without lora-sci-* skips cleanly
+        gw_no_sci = _build_sci_gateway(include_science=False)
+        for kw in SCIENCE_ROUTING_KEYWORDS:
+            st_pre, resp_pre = gw_no_sci.handle_chat_completions(
+                {
+                    "model": "qwen3.8-27b",
+                    "messages": [{"role": "user", "content": f"Run pipeline with {kw}."}],
+                }
+            )
+            assert st_pre == 200
+            assert not any(
+                lid.startswith("lora-sci-") for lid in resp_pre["_swarm_meta"]["selected_loras"]
+            )
+
+    def test_pillar9_science_stem_reference_keywords_and_cartridge_ranking(self) -> None:
+        from cartridge_forge.swarm_gateway import SCIENCE_ROUTING_KEYWORDS
+        from cartridge_forge.swarm_partitioner import build_245_cartridge_taxonomy
+        from cartridge_forge.vllm_orchestrator import (
+            _CARTRIDGE_PILLAR_KEYWORDS,
+            AutoOrchestratorMiddleware,
+        )
+
+        assert 9 in _CARTRIDGE_PILLAR_KEYWORDS
+        p9_lower = {kw.lower() for kw in _CARTRIDGE_PILLAR_KEYWORDS[9]}
+        expected_p9 = {kw.lower() for kw in SCIENCE_ROUTING_KEYWORDS} | {
+            "codata",
+            "bioconductor",
+            "anndata",
+            "rasterio",
+            "pymatgen",
+            "ase",
+            "arxiv",
+            "openstax",
+        }
+        assert expected_p9.issubset(p9_lower)
+
+        base_specs = build_245_cartridge_taxonomy(commercial_only=True)
+        p9_spec = {
+            "id": "cart-p9-sci-test-001",
+            "pillar_id": 9,
+            "pillar": "science_stem_reference",
+            "scope": "commercial_clean",
+            "licenses": ["apache-2.0"],
+            "datasets": ["scipy", "astropy", "codata"],
+        }
+        mw = AutoOrchestratorMiddleware(cartridge_specs=base_specs + [p9_spec], commercial_only=True)
+        ranked, _ = mw._rank_cartridges("Use scipy and astropy with CODATA constants and xarray.")
+        assert ranked[0][0] == "cart-p9-sci-test-001"
+        routed = mw.route_chat_request(
+            {
+                "model": "auto",
+                "messages": [
+                    {
+                        "role": "user",
+                        "content": "Use scipy, astropy, xarray, rasterio, pymatgen, and codata constants.",
+                    }
+                ],
+            }
+        )
+        assert "cart-p9-sci-test-001" in routed["orchestrator_meta"]["selected_cartridges"]

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import argparse
 import csv
 import gzip
 import hashlib
@@ -9,6 +10,8 @@ import json
 import math
 import os
 import re
+import sys
+import tempfile
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from pathlib import Path
 from typing import Any, Sequence
@@ -35,6 +38,8 @@ from cartridge_forge.kvtc_codec import (
 from cartridge_forge.swarm_partitioner import (
     build_124_lora_taxonomy,
     build_245_cartridge_taxonomy,
+    build_science_cartridge_specs,
+    build_science_lora_specs,
 )
 from cartridge_forge.trajectory_ir import (
     SwarmPartitionOrBenchmarkError,
@@ -45,11 +50,15 @@ from cartridge_forge.vllm_orchestrator import (
     AutoOrchestratorMiddleware,
     LRUCompositeLoRAManager,
     _embed_text,
+    _extract_p9_domain_tokens,
 )
 
 # File extensions prioritized for structured data vs documentation
 _STRUCTURED_EXTS = (".jsonl.gz", ".parquet", ".jsonl", ".json", ".csv", ".tsv")
-_DOC_EXTS = (".md", ".mdx", ".markdown", ".rst", ".yaml", ".yml", ".txt", ".xml", ".sgml", ".toml", ".py", ".sh")
+_DOC_EXTS = (
+    ".md", ".mdx", ".markdown", ".rst", ".yaml", ".yml", ".txt", ".xml", ".sgml", ".toml",
+    ".py", ".sh", ".lean", ".r", ".rd", ".rmd", ".tex",
+)
 _SKIP_FILENAMES = frozenset(
     {
         ".gitignore",
@@ -86,6 +95,8 @@ _ENTITY_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(r"\bASVS-[A-Za-z0-9.\-]+\b", re.IGNORECASE),
     re.compile(r"\bT\d{4}(?:\.\d{3})?\b"),
     re.compile(r"\b0[xX][0-9a-fA-F_]+\b"),
+    re.compile(r"\b[-+]?\d+(?:\.\d+)?[eE][-+]?\d+\b"),
+    re.compile(r"\b[A-Za-zµΩ°Å]+\^[-+]?\d+\b"),
     re.compile(r"\b[A-Za-z_][A-Za-z0-9_]*\.[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z0-9_]+)*\b"),
     re.compile(r"\b[A-Za-z_][A-Za-z0-9_]*\([^()\n]{0,50}\)"),
     re.compile(r"(?m)^[ \t]*([A-Za-z_][A-Za-z0-9_.\-/]{2,}):(?=\s|$)"),
@@ -94,6 +105,16 @@ _ENTITY_PATTERNS: tuple[re.Pattern[str], ...] = (
 )
 _SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?;\n])\s+")
 _SPAN_TOKEN_RE = re.compile(r"§\s*\d+|\S+")
+_SCI_NOTATION_RE = re.compile(r"^[-+]?(?:\d+(?:\.\d*)?|\.\d+)[eE][-+]?\d+$")
+_UNIT_EXPONENT_RE = re.compile(r"^[A-Za-zµΩ°Å]+(?:\^[-+]?\d+)+$")
+_FUNC_CALL_PREFIX_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*\(")
+_SCIENCE_UNIT_TOKENS: frozenset[str] = frozenset(
+    {
+        "Hz", "MeV", "GeV", "keV", "eV", "kPa", "MPa", "GPa", "mol", "atm",
+        "bar", "ppm", "ppb", "kpc", "Mpc", "Gpc", "au", "ly", "pc", "erg",
+        "dyn", "Wb", "Bq", "Gy", "Sv", "kat", "sr", "rad", "CODATA", "NIST", "SI",
+    }
+)
 
 # Worker-process read-only state initialized once per worker in ProcessPoolExecutor
 _WORKER_STATE: dict[str, Any] = {}
@@ -248,7 +269,7 @@ def _resolve_source_paths(datasets_root: Path, source_entry: dict[str, Any]) -> 
             bucket_dir = datasets_root / bucket / slug
             if bucket_dir.exists():
                 candidates.append(bucket_dir)
-        for sub in ("huggingface", "github_schemas", "ml_docs", "tech_docs"):
+        for sub in ("huggingface", "sci_docs", "github_schemas", "ml_docs", "tech_docs"):
             sub_dir = datasets_root / sub / slug
             if sub_dir.exists() and sub_dir not in candidates:
                 candidates.append(sub_dir)
@@ -263,6 +284,8 @@ def _resolve_source_paths(datasets_root: Path, source_entry: dict[str, Any]) -> 
             rel_p = datasets_root.joinpath(*lp.parts[1:])
             if rel_p.exists() and rel_p not in candidates:
                 candidates.append(rel_p)
+        elif not lp.is_absolute() and (datasets_root / lp).exists() and (datasets_root / lp) not in candidates:
+            candidates.append(datasets_root / lp)
         elif lp.exists() and lp not in candidates:
             candidates.append(lp)
 
@@ -449,13 +472,32 @@ def load_dataset_records(
         )
 
     read_budget = max_records + max(0, int(record_offset))
-    collected: list[str] = []
-    for fpath in ordered_files:
-        need = read_budget - len(collected)
-        if need <= 0:
-            break
-        recs = _read_records_from_file(fpath, limit=need)
-        collected.extend(recs)
+    if len(ordered_files) == 1:
+        collected = _read_records_from_file(ordered_files[0], limit=read_budget)
+    else:
+        n_files = len(ordered_files)
+        start_file_idx = int(record_offset) % n_files if record_offset > 0 else 0
+        rotated_files = ordered_files[start_file_idx:] + ordered_files[:start_file_idx]
+        per_file_cap = max(1, math.ceil(read_budget / n_files))
+        per_file_recs: list[list[str]] = [
+            _read_records_from_file(fpath, limit=read_budget)
+            for fpath in rotated_files
+        ]
+        # Round-robin across all files so every shard/site (e.g. stackexchange_filtered 13 sites) contributes evenly
+        collected = []
+        round_idx = 0
+        while len(collected) < read_budget:
+            added_this_round = False
+            for recs in per_file_recs:
+                if round_idx < len(recs):
+                    collected.append(recs[round_idx])
+                    added_this_round = True
+                    if len(collected) >= read_budget:
+                        break
+            if not added_this_round:
+                break
+            round_idx += 1
+        _ = per_file_cap
 
     if not collected:
         raise SwarmPartitionOrBenchmarkError(
@@ -625,12 +667,39 @@ def build_memo_anchor_summary(
     return summary[:max_chars]
 
 
-def _embed_span_weighted_doc(doc: str, dim: int) -> tuple[np.ndarray, float]:
-    """Embed a document amplifying w_t=3.0 numeric/entity spans before unit normalization."""
+def _compute_science_aware_span_weights(
+    tokens: list[str],
+    base_weight: float = 1.0,
+    entity_weight: float = 3.0,
+) -> np.ndarray:
+    """Assign entity_weight (3.0) to numeric, CODATA scientific notation, units, and API spans."""
+    weights = compute_numeric_span_weights(
+        tokens, base_weight=base_weight, entity_weight=entity_weight
+    )
+    if not tokens:
+        return weights
+    for idx, tok in enumerate(tokens):
+        if float(weights[idx]) >= entity_weight - 1e-6:
+            continue
+        core = tok.strip(".,;()[]{}\"'`")
+        if not core:
+            continue
+        if (
+            _SCI_NOTATION_RE.fullmatch(core)
+            or _UNIT_EXPONENT_RE.fullmatch(core)
+            or _FUNC_CALL_PREFIX_RE.match(tok.strip())
+            or core in _SCIENCE_UNIT_TOKENS
+        ):
+            weights[idx] = float(entity_weight)
+    return weights
+
+
+def _embed_span_weighted_doc(doc: str, dim: int, entity_weight: float = 3.0) -> tuple[np.ndarray, float]:
+    """Embed a document amplifying w_t=3.0 numeric/CODATA/API entity spans before unit normalization."""
     toks = _SPAN_TOKEN_RE.findall(doc)
     if not toks:
         return _embed_text(doc, dim=dim), 1.0
-    weights = compute_numeric_span_weights(toks, base_weight=1.0, entity_weight=3.0)
+    weights = _compute_science_aware_span_weights(toks, base_weight=1.0, entity_weight=entity_weight)
     boosted_parts: list[str] = []
     for tok, w in zip(toks, weights):
         reps = 3 if float(w) >= 2.5 else 1
@@ -756,8 +825,11 @@ def distill_single_cartridge(
         + [f"{p['question']} {p['answer']}" for p in reflection_qa_pairs]
     )
     tokens = _SPAN_TOKEN_RE.findall(all_token_src)
-    span_weights = compute_numeric_span_weights(tokens, base_weight=1.0, entity_weight=3.0)
-    entity_span_count = int(np.sum(span_weights >= 3.0 - 1e-6))
+    entity_w = float(spec.get("entity_span_weight", 3.0))
+    span_weights = _compute_science_aware_span_weights(
+        tokens, base_weight=1.0, entity_weight=entity_w
+    )
+    entity_span_count = int(np.sum(span_weights >= entity_w - 1e-6))
 
     cal_kv, eval_kv, cal_ids, eval_ids = _build_domain_kv_folds(
         pack_id=pack_id,
@@ -787,22 +859,34 @@ def distill_single_cartridge(
             f"(>=16.0), cos={metrics['cosine_similarity']:.5f} (>=0.995)."
         )
 
-    # 1024-dim routing centroid blending pillar keywords (0.75) + pack-specific entities/summary (0.25)
+    # 1024-dim routing centroid blending pillar/domain keywords + pack-specific entities/summary
     # so short user queries reliably clear the 0.15 margin gate while differentiating packs within a pillar.
     pillar_id_int = int(spec.get("pillar_id", 0))
-    pillar_kw = _CARTRIDGE_PILLAR_KEYWORDS.get(pillar_id_int, [])
-    pillar_text = " ".join(
-        [
-            domain.replace("_", " "),
-            " ".join(pillar_kw),
-            " ".join(str(ds).replace("_", " ").replace("/", " ") for ds in spec.get("datasets", [])),
-        ]
-    )
+    spec_kw = [str(k) for k in (spec.get("keywords") or []) if str(k).strip()]
+    ds_tokens = [
+        str(ds).replace("_", " ").replace("/", " ")
+        for ds in spec.get("datasets", [])
+    ]
+    if pillar_id_int == 9:
+        p9_tokens = _extract_p9_domain_tokens(spec)
+        pillar_text = " ".join(p9_tokens)
+        p_weight = 0.85
+    else:
+        pillar_kw = _CARTRIDGE_PILLAR_KEYWORDS.get(pillar_id_int, [])
+        pillar_text = " ".join(
+            [
+                domain.replace("_", " "),
+                " ".join(pillar_kw),
+                " ".join(spec_kw),
+                " ".join(ds_tokens),
+            ]
+        )
+        p_weight = 0.75
     entities_flat = [e for p in reflection_qa_pairs for e in p.get("entities", [])]
     doc_text = f"{anchor_summary} {' '.join(entities_flat[:24])}"
     p_vec = _embed_text(pillar_text, dim=1024)
     d_vec = _embed_text(doc_text, dim=1024)
-    blended = 0.75 * p_vec + 0.25 * d_vec
+    blended = p_weight * p_vec + (1.0 - p_weight) * d_vec
     b_norm = float(np.linalg.norm(blended))
     centroid_vec = blended / b_norm if b_norm > 0.0 else p_vec
 
@@ -834,6 +918,7 @@ def distill_single_cartridge(
         "licenses": list(raw_licenses) if isinstance(raw_licenses, list) else [license_str],
         "datasets": list(spec.get("datasets", [])),
         "dataset_keys": list(spec.get("dataset_keys", [])),
+        "keywords": spec_kw,
         "dtype": ir.dtype,
         "k_tokens": ir.k_tokens,
         "d_model": ir.hidden_size,
@@ -860,6 +945,7 @@ def distill_single_cartridge(
         "pillar": domain,
         "scope": scope,
         "license": license_str,
+        "keywords": spec_kw,
         "dtype": ir.dtype,
         "replay_ratio": float(replay_ratio),
         "entity_span_count": entity_span_count,
@@ -884,6 +970,11 @@ def _load_registry_map(registry_path: Path) -> dict[str, dict[str, Any]]:
             out[str(entry["manifest_key"])] = entry
         if entry.get("id"):
             out[str(entry["id"])] = entry
+    for entry in list(data.get("science_expansion_sources") or []):
+        if entry.get("manifest_key"):
+            out.setdefault(str(entry["manifest_key"]), entry)
+        if entry.get("id"):
+            out.setdefault(str(entry["id"]), entry)
     return out
 
 
@@ -939,6 +1030,10 @@ def _init_worker_state(
     rank: int,
     steps: int,
     output_dir_str: str,
+    alpha: float | None = None,
+    lr: float = 0.08,
+    resume_if_valid: bool = True,
+    seed_offset: int = 100,
 ) -> None:
     _set_single_thread_blas()
     _WORKER_STATE.clear()
@@ -952,6 +1047,10 @@ def _init_worker_state(
             "rank": int(rank),
             "steps": int(steps),
             "output_dir": Path(output_dir_str),
+            "alpha": float(alpha) if alpha is not None else float(int(rank) * 2),
+            "lr": float(lr),
+            "resume_if_valid": bool(resume_if_valid),
+            "seed_offset": int(seed_offset),
         }
     )
 
@@ -966,6 +1065,9 @@ def _train_one_lora_worker(task: tuple[int, dict[str, Any]]) -> dict[str, Any]:
     rank: int = state["rank"]
     steps: int = state["steps"]
     output_dir: Path = state["output_dir"]
+    lr: float = float(state.get("lr", 0.08))
+    resume_if_valid: bool = bool(state.get("resume_if_valid", True))
+    seed_offset: int = int(state.get("seed_offset", 100))
 
     # Double-check zero cc-by-nc or eval_only in LoRA sources
     ds_keys = list(spec.get("dataset_keys", []))
@@ -998,8 +1100,8 @@ def _train_one_lora_worker(task: tuple[int, dict[str, Any]]) -> dict[str, Any]:
         # Cycle existing real replay records only if pool is tiny
         replay_slice = [replay_pool[i % len(replay_pool)] for i in range(min_rep)]
 
-    alpha = float(rank * 2)
-    seed = 100 + idx
+    alpha = float(spec.get("alpha", state.get("alpha", rank * 2)))
+    seed = seed_offset + idx
     result: dict[str, Any] = {
         "id": lora_id,
         "family_id": int(spec.get("family_id", 0)),
@@ -1023,10 +1125,11 @@ def _train_one_lora_worker(task: tuple[int, dict[str, Any]]) -> dict[str, Any]:
             rank=rank,
             alpha=alpha,
             steps=steps,
+            lr=lr,
             output_path=qwen_out,
             lora_id=lora_id,
             seed=seed,
-            resume_if_valid=True,
+            resume_if_valid=resume_if_valid,
         )
         result["qwen35"] = qwen_res
         result["qwen35_path"] = qwen_res["output_path"]
@@ -1041,10 +1144,11 @@ def _train_one_lora_worker(task: tuple[int, dict[str, Any]]) -> dict[str, Any]:
             rank=rank,
             alpha=alpha,
             steps=steps,
+            lr=lr,
             output_path=ink_out,
             lora_id=lora_id,
             seed=seed + 1000,
-            resume_if_valid=True,
+            resume_if_valid=resume_if_valid,
         )
         result["inkling2"] = ink_res
         result["inkling2_path"] = ink_res["output_path"]
@@ -1063,19 +1167,32 @@ def _distill_one_cartridge_worker(task: tuple[int, dict[str, Any]]) -> dict[str,
     scope = str(spec.get("scope", "commercial_clean"))
     target = "homelab_cartridge" if scope == "personal_homelab_cartridge_only" else "cartridge_commercial"
     ds_keys = list(spec.get("dataset_keys", []))
-    texts: list[str] = []
+    per_source_lists: list[list[str]] = []
+    per_source_limit = max(8, math.ceil(32 / max(1, len(ds_keys)))) if ds_keys else 32
     for ds_key in ds_keys:
         entry = registry_map[ds_key]
         recs = load_dataset_records(
             datasets_root,
             entry,
-            max_records=32,
+            max_records=max(per_source_limit, 16),
             target=target,
             record_offset=idx * 5,
         )
-        texts.extend(recs)
+        per_source_lists.append(recs)
 
-    texts = texts[:32]
+    texts: list[str] = []
+    round_idx = 0
+    while len(texts) < 32 and per_source_lists:
+        added_this_round = False
+        for recs in per_source_lists:
+            if round_idx < len(recs):
+                texts.append(recs[round_idx])
+                added_this_round = True
+                if len(texts) >= 32:
+                    break
+        if not added_this_round:
+            break
+        round_idx += 1
     min_rep = max(4, math.ceil(0.15 * len(texts)))
     replay_slice = [replay_pool[i % len(replay_pool)] for i in range(min_rep)]
 
@@ -1324,6 +1441,7 @@ def load_swarm_gateway_from_index(
                 "pillar": c_entry.get("pillar", ""),
                 "scope": c_entry.get("scope", "commercial_clean"),
                 "licenses": [c_entry.get("license", "apache-2.0")],
+                "keywords": list(c_entry.get("keywords") or []),
                 "datasets": [],
             }
         )
@@ -1362,10 +1480,15 @@ def load_swarm_gateway_from_index(
         codec_path = _resolve_idx_file(str(c_entry["codec_path"]))
 
         meta_data = json.loads(meta_path.read_text(encoding="utf-8"))
-        if "centroid" in meta_data and cid in orchestrator._cartridges:
-            orchestrator._cartridges[cid]["centroid"] = np.asarray(
-                meta_data["centroid"], dtype=np.float64
-            )
+        if cid in orchestrator._cartridges:
+            if "centroid" in meta_data:
+                orchestrator._cartridges[cid]["centroid"] = np.asarray(
+                    meta_data["centroid"], dtype=np.float64
+                )
+            if int(meta_data.get("pillar_id", 0)) == 9:
+                orchestrator._cartridges[cid]["domain_tokens"] = frozenset(
+                    _extract_p9_domain_tokens(meta_data)
+                )
 
         domain_anchor = str(meta_data.get("anchor_summary") or c_entry.get("anchor_summary") or "")
         if lazy_cartridges:
@@ -1388,11 +1511,454 @@ def load_swarm_gateway_from_index(
     return gateway
 
 
+def _atomic_write_json(path: Path, payload: dict[str, Any]) -> None:
+    """Write JSON atomically via same-directory temp file + os.replace with try/finally cleanup."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    rendered = json.dumps(payload, indent=2, ensure_ascii=False) + "\n"
+    tmp_path: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w",
+            encoding="utf-8",
+            dir=path.parent,
+            prefix=f".{path.name}.",
+            suffix=".tmp",
+            delete=False,
+        ) as fh:
+            tmp_path = Path(fh.name)
+            fh.write(rendered)
+        os.replace(tmp_path, path)
+        tmp_path = None
+    finally:
+        if tmp_path is not None and tmp_path.exists():
+            try:
+                tmp_path.unlink()
+            except OSError:
+                pass
+
+
+def train_science_expansion(
+    datasets_registry: Path | str = "configs/commercial_datasets_v5.json",
+    datasets_root: Path | str = "datasets",
+    qwen_gguf: Path | str | None = None,
+    inkling_gguf: Path | str | None = None,
+    output_dir: Path | str = "artifacts/swarm",
+    *,
+    swarm_index_path: Path | str | None = None,
+    workers: int = 16,
+    max_loras: int | None = None,
+    max_cartridges: int | None = None,
+    rank: int = 16,
+    alpha: float = 32.0,
+    steps: int = 24,
+    lr: float = 0.08,
+    resume_if_valid: bool = True,
+    dry_run: bool = False,
+) -> dict[str, Any]:
+    """Train 5 Science LoRAs (qwen35 + inkling2_loop) and distill 12 Pillar-9 KVTC Cartridges additively."""
+    if workers < 1:
+        raise SwarmPartitionOrBenchmarkError(f"workers must be >= 1, got {workers}.")
+    if rank < 1:
+        raise SwarmPartitionOrBenchmarkError(f"rank must be >= 1, got {rank}.")
+    if not math.isfinite(float(alpha)) or float(alpha) <= 0.0:
+        raise SwarmPartitionOrBenchmarkError(f"alpha must be finite and > 0, got {alpha}.")
+
+    reg_path = Path(datasets_registry)
+    ds_root = Path(datasets_root)
+    out_dir = Path(output_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    idx_path = Path(swarm_index_path) if swarm_index_path is not None else out_dir / "swarm_index.json"
+
+    registry_map = _load_registry_map(reg_path)
+    lora_specs = build_science_lora_specs(reg_path)
+    cartridge_specs = build_science_cartridge_specs(reg_path)
+
+    if max_loras is not None:
+        if max_loras < 0:
+            raise SwarmPartitionOrBenchmarkError(f"max_loras must be >= 0, got {max_loras}.")
+        lora_specs = lora_specs[:max_loras]
+    if max_cartridges is not None:
+        if max_cartridges < 0:
+            raise SwarmPartitionOrBenchmarkError(f"max_cartridges must be >= 0, got {max_cartridges}.")
+        cartridge_specs = cartridge_specs[:max_cartridges]
+
+    for spec in lora_specs:
+        if int(spec.get("rank", rank)) != int(rank):
+            spec["rank"] = int(rank)
+        spec["alpha"] = float(alpha)
+        if spec.get("scope") != "commercial_clean" or any(
+            "cc-by-nc" in str(lic).lower() or "-nc-" in str(lic).lower()
+            for lic in spec.get("licenses", [])
+        ):
+            raise SwarmPartitionOrBenchmarkError(
+                f"Non-commercial license leaked into science LoRA '{spec.get('id')}'."
+            )
+
+    for cspec in cartridge_specs:
+        if int(cspec.get("pillar_id", 0)) != 9 or cspec.get("scope") != "commercial_clean":
+            raise SwarmPartitionOrBenchmarkError(
+                f"Science cartridge '{cspec.get('id')}' must have pillar_id=9 and scope='commercial_clean'."
+            )
+        if any(
+            "cc-by-nc" in str(lic).lower() or "-nc-" in str(lic).lower()
+            for lic in cspec.get("licenses", [])
+        ):
+            raise SwarmPartitionOrBenchmarkError(
+                f"Non-commercial license leaked into science Cartridge '{cspec.get('id')}'."
+            )
+
+    if dry_run:
+        unique_keys = list(
+            dict.fromkeys(
+                [k for sp in lora_specs for k in sp.get("dataset_keys", [])]
+                + [k for csp in cartridge_specs for k in csp.get("dataset_keys", [])]
+            )
+        )
+        present = 0
+        for key in unique_keys:
+            entry = registry_map.get(key)
+            if entry is not None and _collect_ordered_files(_resolve_source_paths(ds_root, entry)):
+                present += 1
+        plan = {
+            "status": "DRY_RUN",
+            "datasets_registry": reg_path.as_posix(),
+            "datasets_root": ds_root.as_posix(),
+            "swarm_index_path": idx_path.as_posix(),
+            "science_loras": len(lora_specs),
+            "science_cartridges": len(cartridge_specs),
+            "lora_ids": [sp["id"] for sp in lora_specs],
+            "cartridge_ids": [csp["id"] for csp in cartridge_specs],
+            "sources_present_on_disk": present,
+            "sources_total": len(unique_keys),
+            "rank": int(rank),
+            "alpha": float(alpha),
+            "cc_by_nc_in_loras": 0,
+            "qwen_gguf": Path(qwen_gguf).as_posix() if qwen_gguf is not None else None,
+            "inkling_gguf": Path(inkling_gguf).as_posix() if inkling_gguf is not None else None,
+        }
+        plan_path = out_dir / "science_dry_run_plan.json"
+        _atomic_write_json(plan_path, plan)
+        plan["dry_run_plan_path"] = plan_path.as_posix()
+        return plan
+
+    qwen_summary = extract_model_summary_from_gguf(qwen_gguf) if qwen_gguf is not None else None
+    inkling_summary = extract_model_summary_from_gguf(inkling_gguf) if inkling_gguf is not None else None
+
+    if inkling_summary is not None and inkling_summary.get("architecture") in ("inkling2", "inkling2_loop"):
+        if int(inkling_summary.get("num_loops", 1)) <= 1 or inkling_summary.get("loop_range") is None:
+            raise GGUFLoRATrainerError(
+                "Inkling2/inkling2_loop base GGUF must define num_loops > 1 and loop_range (blk.6..17) for alpha/3 scaling."
+            )
+
+    if lora_specs and qwen_summary is None and inkling_summary is None:
+        raise ValueError(
+            "train_science_expansion requires at least one of qwen_gguf or inkling_gguf when LoRA training is enabled (use max_loras=0 or --dry-run to skip LoRAs)."
+        )
+
+    replay_pool = _collect_replay_pool(registry_map, ds_root)
+    lora_tasks = list(enumerate(lora_specs))
+    cart_tasks = list(enumerate(cartridge_specs))
+
+    lora_results: list[dict[str, Any]] = []
+    cart_results: list[dict[str, Any]] = []
+
+    total_tasks = len(lora_tasks) + len(cart_tasks)
+    eff_workers = min(int(workers), max(1, total_tasks))
+
+    if eff_workers <= 1:
+        _init_worker_state(
+            qwen_summary,
+            inkling_summary,
+            registry_map,
+            str(ds_root),
+            replay_pool,
+            rank,
+            steps,
+            str(out_dir),
+            alpha=float(alpha),
+            lr=float(lr),
+            resume_if_valid=bool(resume_if_valid),
+            seed_offset=500,
+        )
+        lora_results = [_train_one_lora_worker(t) for t in lora_tasks]
+        cart_results = [_distill_one_cartridge_worker(t) for t in cart_tasks]
+    else:
+        with ProcessPoolExecutor(
+            max_workers=eff_workers,
+            initializer=_init_worker_state,
+            initargs=(
+                qwen_summary,
+                inkling_summary,
+                registry_map,
+                str(ds_root),
+                replay_pool,
+                int(rank),
+                int(steps),
+                str(out_dir),
+                float(alpha),
+                float(lr),
+                bool(resume_if_valid),
+                500,
+            ),
+        ) as pool:
+            lora_futs = {pool.submit(_train_one_lora_worker, t): t[0] for t in lora_tasks}
+            cart_futs = {pool.submit(_distill_one_cartridge_worker, t): t[0] for t in cart_tasks}
+
+            lora_by_idx: dict[int, dict[str, Any]] = {}
+            for fut in as_completed(lora_futs):
+                idx = lora_futs[fut]
+                lora_by_idx[idx] = fut.result()
+            lora_results = [lora_by_idx[i] for i in sorted(lora_by_idx)]
+
+            cart_by_idx: dict[int, dict[str, Any]] = {}
+            for fut in as_completed(cart_futs):
+                idx = cart_futs[fut]
+                cart_by_idx[idx] = fut.result()
+            cart_results = [cart_by_idx[i] for i in sorted(cart_by_idx)]
+
+    if lora_specs and not lora_results:
+        raise RuntimeError("train_science_expansion produced 0 trained LoRAs while LoRA training was enabled.")
+
+    qwen_count = 0
+    inkling_count = 0
+    expect_ink_loop = bool(
+        inkling_summary is not None
+        and inkling_summary.get("architecture") in ("inkling2", "inkling2_loop")
+        and int(inkling_summary.get("num_loops", 1)) > 1
+    )
+    for rec in lora_results:
+        if "qwen35" in rec:
+            qwen_count += 1
+            if not (rec["qwen35"]["val_loss_after"] < rec["qwen35"]["val_loss_before"]):
+                raise GGUFLoRATrainerError(f"Science Qwen3.5 LoRA '{rec['id']}' failed loss drop check.")
+        if "inkling2" in rec:
+            inkling_count += 1
+            if not (rec["inkling2"]["val_loss_after"] < rec["inkling2"]["val_loss_before"]):
+                raise GGUFLoRATrainerError(f"Science Inkling2 LoRA '{rec['id']}' failed loss drop check.")
+            if expect_ink_loop and not rec["inkling2"].get("scaled_loop_tensors"):
+                raise GGUFLoRATrainerError(
+                    f"Science Inkling2 LoRA '{rec['id']}' missing blk.6..17 alpha/num_loops scaling."
+                )
+
+    for c_rec in cart_results:
+        if c_rec["compression_ratio"] < 16.0 or c_rec["cosine_similarity"] < 0.995:
+            raise SwarmPartitionOrBenchmarkError(
+                f"Science KVTC gate failed for '{c_rec['cartridge_id']}'."
+            )
+
+    new_cart_entries = [
+        {
+            "id": c["cartridge_id"],
+            "pillar_id": c["pillar_id"],
+            "pillar": c["pillar"],
+            "scope": c["scope"],
+            "license": c["license"],
+            "keywords": list(c.get("keywords") or []),
+            "kvtc_path": c["kvtc_path"],
+            "codec_path": c["codec_path"],
+            "meta_path": c["meta_path"],
+            "anchor_summary": c["anchor_summary"],
+            "compression_ratio": c["compression_ratio"],
+            "cosine_similarity": c["cosine_similarity"],
+        }
+        for c in cart_results
+    ]
+
+    if idx_path.is_file():
+        idx_data = json.loads(idx_path.read_text(encoding="utf-8"))
+        if not isinstance(idx_data, dict):
+            raise SwarmPartitionOrBenchmarkError(f"Invalid swarm_index.json object at {idx_path.as_posix()}")
+    else:
+        idx_data = {
+            "schema_version": "5.0.0",
+            "commercial_only": True,
+            "qwen_gguf": Path(qwen_gguf).as_posix() if qwen_gguf is not None else None,
+            "inkling_gguf": Path(inkling_gguf).as_posix() if inkling_gguf is not None else None,
+            "loras": [],
+            "cartridges": [],
+            "summary": {},
+        }
+
+    existing_loras = list(idx_data.get("loras") or [])
+    new_lora_by_id = {rec["id"]: rec for rec in lora_results}
+    merged_loras: list[dict[str, Any]] = []
+    seen_lora_ids: set[str] = set()
+    for old_rec in existing_loras:
+        lid = str(old_rec.get("id") or "")
+        if lid in new_lora_by_id:
+            new_rec = dict(new_lora_by_id[lid])
+            merged_rec = dict(old_rec)
+            merged_rec.update(new_rec)
+            # Preserve prior model weights across separate Qwen3.5 / Inkling2 passes
+            if "qwen35" not in new_rec and "qwen35" in old_rec:
+                merged_rec["qwen35"] = old_rec["qwen35"]
+            if "qwen35_path" not in new_rec and "qwen35_path" in old_rec:
+                merged_rec["qwen35_path"] = old_rec["qwen35_path"]
+            if "inkling2" not in new_rec and "inkling2" in old_rec:
+                merged_rec["inkling2"] = old_rec["inkling2"]
+            if "inkling2_path" not in new_rec and "inkling2_path" in old_rec:
+                merged_rec["inkling2_path"] = old_rec["inkling2_path"]
+            merged_loras.append(merged_rec)
+        else:
+            merged_loras.append(old_rec)
+        seen_lora_ids.add(lid)
+    for new_rec in lora_results:
+        if new_rec["id"] not in seen_lora_ids:
+            merged_loras.append(new_rec)
+            seen_lora_ids.add(new_rec["id"])
+
+    existing_carts = list(idx_data.get("cartridges") or [])
+    new_cart_by_id = {c["id"]: c for c in new_cart_entries}
+    merged_carts: list[dict[str, Any]] = []
+    seen_cart_ids: set[str] = set()
+    for old_c in existing_carts:
+        cid = str(old_c.get("id") or "")
+        merged_carts.append(new_cart_by_id[cid] if cid in new_cart_by_id else old_c)
+        seen_cart_ids.add(cid)
+    for new_c in new_cart_entries:
+        if new_c["id"] not in seen_cart_ids:
+            merged_carts.append(new_c)
+            seen_cart_ids.add(new_c["id"])
+
+    idx_data["loras"] = merged_loras
+    idx_data["cartridges"] = merged_carts
+    if qwen_gguf is not None:
+        idx_data["qwen_gguf"] = Path(qwen_gguf).as_posix()
+    if inkling_gguf is not None:
+        idx_data["inkling_gguf"] = Path(inkling_gguf).as_posix()
+
+    summary = dict(idx_data.get("summary") or {})
+    homelab_total = sum(1 for c in merged_carts if c.get("scope") == "personal_homelab_cartridge_only")
+    summary["qwen35_loras_trained"] = sum(1 for rec in merged_loras if "qwen35" in rec)
+    summary["inkling2_loras_trained"] = sum(1 for rec in merged_loras if "inkling2" in rec)
+    summary["total_cartridges_distilled"] = len(merged_carts)
+    summary["commercial_cartridges"] = len(merged_carts) - homelab_total
+    summary["homelab_nc_cartridges"] = homelab_total
+    summary["cc_by_nc_in_loras"] = 0
+    summary["science_loras_trained"] = sum(
+        1 for rec in merged_loras if str(rec.get("id", "")).startswith("lora-sci-")
+    )
+    summary["science_cartridges_distilled"] = sum(
+        1 for c in merged_carts if int(c.get("pillar_id", 0)) == 9
+    )
+    idx_data["summary"] = summary
+
+    _atomic_write_json(idx_path, idx_data)
+
+    ratios = [c["compression_ratio"] for c in cart_results]
+    cosines = [c["cosine_similarity"] for c in cart_results]
+    return {
+        "status": "PASS",
+        "swarm_index_path": idx_path.as_posix(),
+        "workers": int(eff_workers),
+        "science_loras_trained": len(lora_results),
+        "qwen35_loras_trained": qwen_count,
+        "inkling2_loras_trained": inkling_count,
+        "all_loras_loss_dropped": True,
+        "cc_by_nc_in_loras": 0,
+        "science_cartridges_distilled": len(cart_results),
+        "total_indexed_loras": len(merged_loras),
+        "total_indexed_cartridges": len(merged_carts),
+        "min_kvtc_compression_ratio": float(min(ratios)) if ratios else 0.0,
+        "mean_kvtc_compression_ratio": float(sum(ratios) / len(ratios)) if ratios else 0.0,
+        "min_kvtc_cosine_similarity": float(min(cosines)) if cosines else 0.0,
+        "mean_kvtc_cosine_similarity": float(sum(cosines) / len(cosines)) if cosines else 0.0,
+        "loras": lora_results,
+        "cartridges": cart_results,
+    }
+
+
+def _build_cli_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="python -m cartridge_forge.swarm_trainer",
+        description="Swarm Trainer CLI (full swarm & additive Science expansion).",
+    )
+    parser.add_argument(
+        "--science-expansion",
+        action="store_true",
+        help="Train 5 Science LoRAs and distill 12 Pillar-9 KVTC Cartridges additively",
+    )
+    parser.add_argument("--datasets", default="configs/commercial_datasets_v5.json", help="Dataset registry JSON")
+    parser.add_argument("--datasets-root", default="datasets", help="Datasets root directory")
+    parser.add_argument("--qwen-gguf", default=None, help="Base Qwen3.8 GGUF path")
+    parser.add_argument("--inkling-gguf", default=None, help="Base Inkling-2-Mini GGUF path")
+    parser.add_argument("--output-dir", default="artifacts/swarm", help="Output swarm directory")
+    parser.add_argument("--swarm-index", default=None, help="Optional explicit swarm_index.json path")
+    parser.add_argument("--workers", type=int, default=16, help="Worker processes")
+    parser.add_argument("--commercial-only", action="store_true", help="Exclude NC homelab cartridges in full run")
+    parser.add_argument("--max-loras", type=int, default=None, help="Optional cap on LoRAs")
+    parser.add_argument("--max-cartridges", type=int, default=None, help="Optional cap on Cartridges")
+    parser.add_argument("--rank", type=int, default=16, help="LoRA rank (default: 16)")
+    parser.add_argument("--alpha", type=float, default=32.0, help="LoRA alpha (default: 32.0)")
+    parser.add_argument("--steps", type=int, default=24, help="Adam steps per LoRA (default: 24)")
+    parser.add_argument("--lr", type=float, default=0.08, help="Adam learning rate (default: 0.08)")
+    parser.add_argument("--no-resume", action="store_true", help="Retrain existing valid adapters instead of resuming")
+    parser.add_argument("--dry-run", action="store_true", help="Validate specs and disk sources without training")
+    return parser
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    arg_list = list(argv) if argv is not None else sys.argv[1:]
+    force_science = False
+    if arg_list and arg_list[0] in ("train-science-expansion", "science-expansion"):
+        force_science = True
+        arg_list = arg_list[1:]
+
+    parser = _build_cli_parser()
+    args = parser.parse_args(arg_list)
+
+    try:
+        if force_science or args.science_expansion:
+            result = train_science_expansion(
+                datasets_registry=args.datasets,
+                datasets_root=args.datasets_root,
+                qwen_gguf=args.qwen_gguf,
+                inkling_gguf=args.inkling_gguf,
+                output_dir=args.output_dir,
+                swarm_index_path=args.swarm_index,
+                workers=int(args.workers),
+                max_loras=args.max_loras,
+                max_cartridges=args.max_cartridges,
+                rank=int(args.rank),
+                alpha=float(args.alpha),
+                steps=int(args.steps),
+                lr=float(args.lr),
+                resume_if_valid=not bool(args.no_resume),
+                dry_run=bool(args.dry_run),
+            )
+        else:
+            result = train_all_swarm(
+                datasets_registry=args.datasets,
+                datasets_root=args.datasets_root,
+                qwen_gguf=args.qwen_gguf,
+                inkling_gguf=args.inkling_gguf,
+                output_dir=args.output_dir,
+                workers=int(args.workers),
+                commercial_only=bool(args.commercial_only),
+                max_loras=args.max_loras,
+                max_cartridges=args.max_cartridges,
+                rank=int(args.rank),
+                steps=int(args.steps),
+            )
+    except Exception as exc:
+        print(json.dumps({"status": "ERROR", "error": str(exc)}), file=sys.stderr)
+        return 1
+
+    print(json.dumps(result, indent=2, ensure_ascii=False))
+    return 0
+
+
 __all__ = [
     "build_memo_anchor_summary",
     "distill_single_cartridge",
     "load_dataset_records",
     "load_swarm_gateway_from_index",
+    "main",
     "synthesize_memo_reflection_qa",
     "train_all_swarm",
+    "train_science_expansion",
 ]
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,0 +1,83 @@
+{
+  "schema_version": "1.0.0",
+  "dataset_id": "terminal-bench/terminal-bench-2-1@latest",
+  "timeout_per_task_s": 3600,
+  "agent": "terminus-2",
+  "arms": [
+    "arm_a_raw_base",
+    "arm_b_current_swarm",
+    "arm_c_ultraterminals_swarm"
+  ],
+  "categories": {
+    "coding_and_bug_fixing": [
+      "cancel-async-tasks",
+      "fix-code-vulnerability",
+      "build-cython-ext"
+    ],
+    "git_devops_and_sysadmin": [
+      "fix-git",
+      "nginx-request-logging",
+      "configure-git-webserver"
+    ],
+    "security_and_crypto": [
+      "openssl-selfsigned-cert",
+      "sanitize-git-repo",
+      "password-recovery"
+    ],
+    "data_sql_and_file_ops": [
+      "log-summary-date-ranges",
+      "regex-log",
+      "sqlite-db-truncate"
+    ]
+  },
+  "tasks": [
+    {
+      "task_id": "cancel-async-tasks",
+      "category": "coding_and_bug_fixing"
+    },
+    {
+      "task_id": "fix-code-vulnerability",
+      "category": "coding_and_bug_fixing"
+    },
+    {
+      "task_id": "build-cython-ext",
+      "category": "coding_and_bug_fixing"
+    },
+    {
+      "task_id": "fix-git",
+      "category": "git_devops_and_sysadmin"
+    },
+    {
+      "task_id": "nginx-request-logging",
+      "category": "git_devops_and_sysadmin"
+    },
+    {
+      "task_id": "configure-git-webserver",
+      "category": "git_devops_and_sysadmin"
+    },
+    {
+      "task_id": "openssl-selfsigned-cert",
+      "category": "security_and_crypto"
+    },
+    {
+      "task_id": "sanitize-git-repo",
+      "category": "security_and_crypto"
+    },
+    {
+      "task_id": "password-recovery",
+      "category": "security_and_crypto"
+    },
+    {
+      "task_id": "log-summary-date-ranges",
+      "category": "data_sql_and_file_ops"
+    },
+    {
+      "task_id": "regex-log",
+      "category": "data_sql_and_file_ops"
+    },
+    {
+      "task_id": "sqlite-db-truncate",
+      "category": "data_sql_and_file_ops"
+    }
+  ]
+}

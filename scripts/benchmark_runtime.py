@@ -28,6 +28,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT / "src") not in sys.path:
     sys.path.insert(0, str(REPO_ROOT / "src"))
 
+from cartridge_forge.swarm_gateway import HOTPOOL_LORA_IDS  # noqa: E402
 from cartridge_forge.swarm_trainer import load_swarm_gateway_from_index  # noqa: E402
 from cartridge_forge.installer import (  # noqa: E402
     INKLING_DSPARK_FILE,
@@ -36,18 +37,6 @@ from cartridge_forge.installer import (  # noqa: E402
     detect_hardware_profile,
     resolve_llama_cmake_flags,
     resolve_vllm_launch_spec,
-)
-
-HOTPOOL_LORA_IDS: tuple[str, ...] = (
-    "lora-agent-xml-json-function-calling",
-    "lora-agent-parallel-tool-dispatch",
-    "lora-agent-when2call-clarification",
-    "lora-ni-f1-45-multi-constraint-following",
-    "lora-swe-python-backend",
-    "lora-code-diff-search-replace",
-    "lora-qwen-concise-math-stem",
-    "lora-grounding-calibrated-abstention",
-    "lora-cs-formal-administrative-drafting",
 )
 
 _WINDOWS_DRIVE_PATH_RE = re.compile(r"^([A-Za-z]):[/\\](.*)$")

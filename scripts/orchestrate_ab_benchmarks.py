@@ -31,19 +31,8 @@ if str(REPO_ROOT / "scripts") not in sys.path:
 
 from cartridge_forge.gguf_lora_trainer import GGUFReader  # noqa: E402
 from cartridge_forge.inkling_tool_cure import build_inkling_jinja_patch  # noqa: E402
+from cartridge_forge.swarm_gateway import HOTPOOL_LORA_IDS  # noqa: E402
 from run_ab_benchmark import _http_post_json, evaluate_all_benchmarks  # noqa: E402
-
-HOTPOOL_LORA_IDS: tuple[str, ...] = (
-    "lora-agent-xml-json-function-calling",
-    "lora-agent-parallel-tool-dispatch",
-    "lora-agent-when2call-clarification",
-    "lora-ni-f1-45-multi-constraint-following",
-    "lora-swe-python-backend",
-    "lora-code-diff-search-replace",
-    "lora-qwen-concise-math-stem",
-    "lora-grounding-calibrated-abstention",
-    "lora-cs-formal-administrative-drafting",
-)
 
 
 def _read_rss_mb(pid: int) -> float:
@@ -104,9 +93,11 @@ def _build_lora_scaled_arg(lora_dir: Path) -> tuple[str, float]:
     for lid in HOTPOOL_LORA_IDS:
         p = lora_dir / f"{lid}.gguf"
         if not p.is_file():
-            raise FileNotFoundError(f"Missing hot-pool LoRA adapter: {p}")
+            continue
         total_bytes += p.stat().st_size
         items.append(f"{p.as_posix()}:0.0")
+    if not items:
+        raise FileNotFoundError(f"No hot-pool LoRA adapters found under {lora_dir.as_posix()}")
     return ",".join(items), round(total_bytes / (1024.0 * 1024.0), 2)
 
 

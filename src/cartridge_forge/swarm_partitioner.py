@@ -31,6 +31,13 @@ def _load_registry(registry_path: str | Path) -> dict[str, dict[str, Any]]:
             index[str(mkey)] = entry
         if cid:
             index[str(cid)] = entry
+    for entry in list(payload.get("science_expansion_sources") or []):
+        mkey = entry.get("manifest_key")
+        cid = entry.get("id")
+        if mkey:
+            index.setdefault(str(mkey), entry)
+        if cid:
+            index.setdefault(str(cid), entry)
     return index
 
 
@@ -512,9 +519,264 @@ def filter_orthogonal_subspaces(
     return selected_ids
 
 
+def _resolve_science_dataset_keys(
+    key_groups: list[list[str]],
+    registry: dict[str, dict[str, Any]],
+    *,
+    combined_aliases: list[str] | None = None,
+    cartridge_id: str | None = None,
+) -> list[str]:
+    """Resolve candidate manifest_key/id aliases against registry without silent fallbacks."""
+    resolved: list[str] = []
+    missing_primary: list[str] = []
+    for group in key_groups:
+        hit = next((cand for cand in group if cand in registry), None)
+        if hit is not None:
+            if hit not in resolved:
+                resolved.append(hit)
+        else:
+            missing_primary.append(group[0])
+
+    if not missing_primary and resolved:
+        return resolved
+
+    for alias in combined_aliases or []:
+        if alias in registry:
+            return [alias]
+
+    if cartridge_id:
+        tagged = [
+            str(entry.get("manifest_key") or entry.get("id"))
+            for entry in registry.values()
+            if entry.get("cartridge_id") == cartridge_id
+            or cartridge_id in (entry.get("cartridge_ids") or [])
+        ]
+        if tagged:
+            return list(dict.fromkeys(tagged))
+
+    return resolved + missing_primary
+
+
+def build_science_lora_specs(
+    registry_path: str | Path = "configs/commercial_datasets_v5.json",
+) -> list[dict[str, Any]]:
+    """Build 5 additive commercial-clean Science/Terminal/STEM LoRA specs (r=16, alpha=32)."""
+    registry = _load_registry(registry_path)
+    specs: list[dict[str, Any]] = []
+
+    sci_defs: list[tuple[str, list[list[str]], list[str]]] = [
+        (
+            "lora-sci-terminal-agent",
+            [
+                ["nvidia__Nemotron-Terminal-Corpus", "nvidia/Nemotron-Terminal-Corpus"],
+                ["open-thoughts__OpenThoughts-Agent-SFT-100K", "open-thoughts/OpenThoughts-Agent-SFT-100K"],
+                [
+                    "Kwai-Klear__SWE-smith-mini_swe_agent_plus-trajectories-66k",
+                    "Kwai-Klear/SWE-smith-mini_swe_agent_plus-trajectories-66k",
+                ],
+                ["westenfelder__NL2SH-ALFA", "westenfelder/NL2SH-ALFA"],
+            ],
+            ["terminal", "bash", "shell", "linux", "cli", "harbor", "docker", "agent", "nl2sh"],
+        ),
+        (
+            "lora-sci-algo-vectorize",
+            [
+                ["nvidia__OpenCodeReasoning-2", "nvidia/OpenCodeReasoning-2"],
+            ],
+            ["algorithm", "vectorize", "numpy", "scipy", "cpp", "python", "complexity", "optimization"],
+        ),
+        (
+            "lora-sci-stem-reasoning",
+            [
+                ["nvidia__Nemotron-Science-v1", "nvidia/Nemotron-Science-v1"],
+                ["nvidia__OpenScienceReasoning-2", "nvidia/OpenScienceReasoning-2"],
+                ["open-thoughts__OpenThoughts3-1.2M", "open-thoughts/OpenThoughts3-1.2M"],
+            ],
+            ["physics", "chemistry", "mathematics", "astrophysics", "cosmology", "stem", "science"],
+        ),
+        (
+            "lora-sci-lean4-formal",
+            [
+                ["project-numina__NuminaMath-LEAN", "project-numina/NuminaMath-LEAN"],
+                ["Goedel-LM__RL_dataset_V2", "Goedel-LM/RL_dataset_V2"],
+                ["mathlib-initiative__mathlib-tactics", "mathlib-initiative/mathlib-tactics"],
+            ],
+            ["lean", "lean4", "mathlib", "mathlib4", "theorem", "proof", "tactic", "formal"],
+        ),
+        (
+            "lora-sci-bio-chem",
+            [
+                ["jablonkagroup__chempile-instruction", "jablonkagroup/chempile-instruction"],
+                ["zjunlp__Mol-Instructions", "zjunlp/Mol-Instructions"],
+            ],
+            ["biology", "chemistry", "bioinformatics", "smiles", "molecule", "protein", "rdkit", "biopython"],
+        ),
+    ]
+
+    for lid, key_groups, kw in sci_defs:
+        ds_keys = _resolve_science_dataset_keys(key_groups, registry)
+        spec = _make_lora_spec(
+            lora_id=lid,
+            family_id=10,
+            family_name="science_stem_terminal_formal",
+            dataset_keys=ds_keys,
+            partition_slice=f"f10_{lid}",
+            keywords=kw,
+            registry=registry,
+            replay_ratio=0.15,
+            rank=16,
+        )
+        spec["alpha"] = 32
+        spec["scope"] = "commercial_clean"
+        if any("cc-by-nc" in lic.lower() or "-nc-" in lic.lower() for lic in spec["licenses"]):
+            raise SwarmPartitionOrBenchmarkError(
+                f"Non-commercial license leaked into science LoRA '{lid}': {spec['licenses']}"
+            )
+        specs.append(spec)
+
+    return specs
+
+
+def build_science_cartridge_specs(
+    registry_path: str | Path = "configs/commercial_datasets_v5.json",
+) -> list[dict[str, Any]]:
+    """Build 12 additive Pillar-9 Science KVTC Cartridge specs (commercial_clean, w_t=3.0)."""
+    registry = _load_registry(registry_path)
+    specs: list[dict[str, Any]] = []
+
+    p9_defs: list[tuple[str, list[list[str]], list[str], list[str]]] = [
+        (
+            "cart-p9-sci-001-scipy-linalg-stats",
+            [["scipy", "scipy-docs", "scipy__scipy", "scipy/scipy"]],
+            ["scipy-docs", "scipy_linalg_stats"],
+            ["scipy", "linalg", "stats", "svd", "optimize", "integrate", "sparse"],
+        ),
+        (
+            "cart-p9-sci-002-astropy-cosmology",
+            [["astropy", "astropy-docs", "astropy__astropy", "astropy/astropy"]],
+            ["astropy-docs", "astropy_cosmology"],
+            ["astropy", "cosmology", "planck18", "fits", "wcs", "units", "astronomy"],
+        ),
+        (
+            "cart-p9-sci-003-scanpy-anndata",
+            [
+                ["scanpy", "scanpy-docs", "scverse__scanpy", "scverse/scanpy"],
+                ["anndata", "anndata-docs", "scverse__anndata", "scverse/anndata"],
+            ],
+            ["scanpy-anndata", "scanpy_anndata", "scanpy-anndata-docs"],
+            ["scanpy", "anndata", "single-cell", "scrna", "leiden", "umap"],
+        ),
+        (
+            "cart-p9-sci-004-biopython-rdkit",
+            [
+                ["biopython", "biopython-docs", "biopython__biopython", "biopython/biopython"],
+                ["rdkit", "rdkit-docs", "rdkit__rdkit", "rdkit/rdkit"],
+            ],
+            ["biopython-rdkit", "biopython_rdkit", "biopython-rdkit-docs"],
+            ["biopython", "rdkit", "smiles", "fasta", "seqio", "chem", "molwt"],
+        ),
+        (
+            "cart-p9-sci-005-samtools-bcftools-pysam",
+            [
+                ["samtools", "samtools-docs", "samtools__samtools", "samtools/samtools"],
+                ["bcftools", "bcftools-docs", "samtools__bcftools", "samtools/bcftools"],
+                ["pysam", "pysam-docs", "pysam-developers__pysam", "pysam-developers/pysam"],
+            ],
+            ["samtools-bcftools-pysam", "samtools_bcftools_pysam"],
+            ["samtools", "bcftools", "pysam", "bam", "sam", "vcf", "bcf", "genomics"],
+        ),
+        (
+            "cart-p9-sci-006-gdal-rasterio-xarray",
+            [
+                ["gdal", "gdal-docs", "OSGeo__gdal", "OSGeo/gdal"],
+                ["rasterio", "rasterio-docs", "rasterio__rasterio", "rasterio/rasterio"],
+                ["xarray", "xarray-docs", "pydata__xarray", "pydata/xarray"],
+            ],
+            ["gdal-rasterio-xarray", "gdal_rasterio_xarray"],
+            ["gdal", "rasterio", "xarray", "geotiff", "netcdf", "epsg", "geospatial"],
+        ),
+        (
+            "cart-p9-sci-007-pymatgen-ase",
+            [
+                ["pymatgen", "pymatgen-docs", "materialsproject__pymatgen", "materialsproject/pymatgen"],
+                ["ase", "ase-docs", "ase__ase", "ase/ase"],
+            ],
+            ["pymatgen-ase", "pymatgen_ase"],
+            ["pymatgen", "ase", "poscar", "cif", "crystal", "lattice", "materials"],
+        ),
+        (
+            "cart-p9-sci-008-r-bioconductor-mathlib4",
+            [
+                ["r-bioconductor", "bioconductor", "r-docs", "Bioconductor__Bioconductor", "Bioconductor"],
+                ["mathlib4", "mathlib4-docs", "leanprover-community__mathlib4", "leanprover-community/mathlib4"],
+            ],
+            ["r-bioconductor-mathlib4", "r_bioconductor_mathlib4"],
+            ["rscript", "bioconductor", "deseq2", "lean", "lean4", "mathlib", "mathlib4"],
+        ),
+        (
+            "cart-p9-sci-009-nist-codata-constants",
+            [["nist-codata", "nist_codata", "nist-codata-constants", "codata", "nist-codata__allascii"]],
+            ["codata-constants", "nist_codata_allascii"],
+            ["codata", "nist", "planck", "boltzmann", "avogadro", "constants", "si"],
+        ),
+        (
+            "cart-p9-sci-010-openstax-libretexts-manpages",
+            [
+                ["crumb__openstax-text", "crumb/openstax-text"],
+                ["common-pile__libretexts", "common-pile/libretexts"],
+                ["dougiefresh__manpages", "dougiefresh/manpages"],
+            ],
+            ["openstax-libretexts-manpages"],
+            ["openstax", "libretexts", "manpages", "textbook", "man", "linux", "physics"],
+        ),
+        (
+            "cart-p9-sci-011-r2med-stackexchange13",
+            [
+                ["R2MED__Bioinformatics", "R2MED/Bioinformatics"],
+                ["common-pile__stackexchange_filtered", "common-pile/stackexchange_filtered"],
+            ],
+            ["r2med-stackexchange13"],
+            ["r2med", "stackexchange", "scicomp", "bioinformatics", "physics", "chemistry", "stats"],
+        ),
+        (
+            "cart-p9-sci-012-arxiv-physics-astro-math",
+            [["common-pile__arxiv_papers_filtered", "common-pile/arxiv_papers_filtered"]],
+            ["arxiv-physics-astro-math"],
+            ["arxiv", "physics", "astro-ph", "mathematics", "theorem", "astrophysics"],
+        ),
+    ]
+
+    for cid, key_groups, combined_aliases, kw in p9_defs:
+        ds_keys = _resolve_science_dataset_keys(
+            key_groups,
+            registry,
+            combined_aliases=combined_aliases,
+            cartridge_id=cid,
+        )
+        spec = _make_cartridge_spec(
+            cartridge_id=cid,
+            pillar_id=9,
+            pillar_name="science_stem_reference",
+            dataset_keys=ds_keys,
+            scope="commercial_clean",
+            registry=registry,
+        )
+        spec["entity_span_weight"] = 3.0
+        spec["keywords"] = kw
+        if any("cc-by-nc" in lic.lower() or "-nc-" in lic.lower() for lic in spec["licenses"]):
+            raise SwarmPartitionOrBenchmarkError(
+                f"Non-commercial license leaked into science Cartridge '{cid}': {spec['licenses']}"
+            )
+        specs.append(spec)
+
+    return specs
+
+
 __all__ = [
     "SwarmPartitionOrBenchmarkError",
     "build_124_lora_taxonomy",
     "build_245_cartridge_taxonomy",
+    "build_science_cartridge_specs",
+    "build_science_lora_specs",
     "filter_orthogonal_subspaces",
 ]

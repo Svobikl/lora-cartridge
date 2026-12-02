@@ -1,0 +1,141 @@
+{
+  "schema_version": "5.3.0",
+  "status": "PASS",
+  "dataset_id": "terminal-bench/terminal-bench-2-1@latest",
+  "timeout_per_task_s": 3600,
+  "ultraterminals_training": {
+    "lora_id": "lora-terminal-ultraterminals-agent",
+    "total_indexed_loras": 125,
+    "nc_count": 0,
+    "licenses": [
+      "apache-2.0",
+      "bsd-2-clause",
+      "bsd-3-clause",
+      "mit"
+    ],
+    "qwen35_val_loss": [
+      5.71,
+      2.2585
+    ],
+    "inkling2_val_loss": [
+      6.0822,
+      1.5056
+    ],
+    "qwen35_super_mini_mean_energy": 0.9338,
+    "inkling2_super_mini_mean_energy": 0.8238
+  },
+  "terminal_bench_2_1_12tasks": {
+    "arm_a_raw_base": {
+      "qwen3.8-27b": {
+        "passed": 1,
+        "total": 12,
+        "pass_rate": 0.0833,
+        "total_tool_calls": 91,
+        "total_output_tokens": 17517
+      },
+      "inkling-2-mini": {
+        "passed": 5,
+        "total": 12,
+        "pass_rate": 0.4167,
+        "total_tool_calls": 133,
+        "total_output_tokens": 31498
+      }
+    },
+    "arm_b_current_swarm": {
+      "qwen3.8-27b": {
+        "passed": 3,
+        "total": 12,
+        "pass_rate": 0.25,
+        "total_tool_calls": 200,
+        "total_output_tokens": 28238
+      },
+      "inkling-2-mini": {
+        "passed": 6,
+        "total": 12,
+        "pass_rate": 0.5,
+        "total_tool_calls": 137,
+        "total_output_tokens": 25637
+      }
+    },
+    "arm_c_ultraterminals_swarm": {
+      "qwen3.8-27b": {
+        "passed": 3,
+        "total": 12,
+        "pass_rate": 0.25,
+        "total_tool_calls": 186,
+        "total_output_tokens": 27093
+      },
+      "inkling-2-mini": {
+        "passed": 5,
+        "total": 12,
+        "pass_rate": 0.4167,
+        "total_tool_calls": 152,
+        "total_output_tokens": 29069
+      }
+    }
+  },
+  "standardized_16case_post_ultraterminals": {
+    "qwen3.8-27b": {
+      "passed": 16,
+      "total": 16,
+      "pass_rate": 1.0,
+      "by_suite": {
+        "BFCL_v3": {
+          "passed": 6,
+          "total": 6
+        },
+        "MultiTurn_Agent": {
+          "passed": 2,
+          "total": 2
+        },
+        "IFEval": {
+          "passed": 3,
+          "total": 3
+        },
+        "HumanEvalFix": {
+          "passed": 3,
+          "total": 3
+        },
+        "Diff_SearchReplace": {
+          "passed": 1,
+          "total": 1
+        },
+        "LongContext_SWA_MRCR": {
+          "passed": 1,
+          "total": 1
+        }
+      }
+    },
+    "inkling-2-mini": {
+      "passed": 16,
+      "total": 16,
+      "pass_rate": 1.0,
+      "by_suite": {
+        "BFCL_v3": {
+          "passed": 6,
+          "total": 6
+        },
+        "MultiTurn_Agent": {
+          "passed": 2,
+          "total": 2
+        },
+        "IFEval": {
+          "passed": 3,
+          "total": 3
+        },
+        "HumanEvalFix": {
+          "passed": 3,
+          "total": 3
+        },
+        "Diff_SearchReplace": {
+          "passed": 1,
+          "total": 1
+        },
+        "LongContext_SWA_MRCR": {
+          "passed": 1,
+          "total": 1
+        }
+      }
+    }
+  }
+}

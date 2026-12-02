@@ -755,42 +755,58 @@ def _default_hf_download(repo_id: str, repo_type: str, filename: str, dest_path:
 
 
 INSTALL_PROFILES = ("basic", "scientific_full")
+INSTALL_MODELS = ("both", "inkling", "qwen")
 
 
 def _build_download_plan(
     cfg: dict[str, Any],
     include_homelab: bool,
     install_profile: str = "basic",
+    model_selection: str = "both",
 ) -> list[dict[str, str]]:
     if install_profile not in INSTALL_PROFILES:
         raise ValueError(f"Unsupported install profile '{install_profile}'. Choose from {INSTALL_PROFILES}.")
+    if model_selection not in INSTALL_MODELS:
+        raise ValueError(f"Unsupported model selection '{model_selection}'. Choose from {INSTALL_MODELS}.")
     upstream = cfg["upstream_models"]
     qwen = upstream["qwen3.8-27b"]
     inkling = upstream["inkling-2-mini"]
     ds_repo = cfg["hf_dataset_repo"]
 
-    plan: list[dict[str, str]] = [
-        {
-            "repo_id": qwen["repo_id"],
-            "repo_type": "model",
-            "filename": qwen["filename"],
-            "dest_rel": f"{qwen['target_subdir']}/{qwen['filename']}",
-        },
-        {
-            "repo_id": inkling["repo_id"],
-            "repo_type": "model",
-            "filename": inkling["filename"],
-            "dest_rel": f"{inkling['target_subdir']}/{inkling['filename']}",
-        },
-        {
-            "repo_id": inkling["repo_id"],
-            "repo_type": "model",
-            "filename": inkling["draft_filename"],
-            "dest_rel": f"{inkling['target_subdir']}/{inkling['draft_filename']}",
-        },
-    ]
+    want_qwen = model_selection in {"both", "qwen"}
+    want_inkling = model_selection in {"both", "inkling"}
+
+    plan: list[dict[str, str]] = []
+    if want_qwen:
+        plan.append(
+            {
+                "repo_id": qwen["repo_id"],
+                "repo_type": "model",
+                "filename": qwen["filename"],
+                "dest_rel": f"{qwen['target_subdir']}/{qwen['filename']}",
+            }
+        )
+    if want_inkling:
+        plan.append(
+            {
+                "repo_id": inkling["repo_id"],
+                "repo_type": "model",
+                "filename": inkling["filename"],
+                "dest_rel": f"{inkling['target_subdir']}/{inkling['filename']}",
+            }
+        )
+        plan.append(
+            {
+                "repo_id": inkling["repo_id"],
+                "repo_type": "model",
+                "filename": inkling["draft_filename"],
+                "dest_rel": f"{inkling['target_subdir']}/{inkling['draft_filename']}",
+            }
+        )
 
     for fname in ds_repo.get("files", []):
+        if fname == "inkling_cured.jinja" and not want_inkling:
+            continue
         plan.append(
             {
                 "repo_id": ds_repo["repo_id"],
@@ -801,6 +817,10 @@ def _build_download_plan(
         )
 
     for arch in ds_repo.get("archives_commercial", []):
+        if arch.startswith("loras_qwen35_") and not want_qwen:
+            continue
+        if arch.startswith("loras_inkling2_") and not want_inkling:
+            continue
         plan.append(
             {
                 "repo_id": ds_repo["repo_id"],
@@ -985,6 +1005,7 @@ def run_install(
     install_dir: str | Path = ".",
     *,
     profile: str = "basic",
+    model: str = "both",
     include_homelab: bool = False,
     dry_run: bool = False,
     build_llama_cpp: bool = False,
@@ -998,17 +1019,21 @@ def run_install(
     """Execute or dry-run the universal cross-platform installer (AD-9 / M1..M2)."""
     if profile not in INSTALL_PROFILES:
         raise ValueError(f"Unsupported install profile '{profile}'. Choose from {INSTALL_PROFILES}.")
+    if model not in INSTALL_MODELS:
+        raise ValueError(f"Unsupported model selection '{model}'. Choose from {INSTALL_MODELS}.")
     cfg_path = Path(configs_dir) / "hardware_profiles.json" if configs_dir else _DEFAULT_HW_PROFILES_PATH
     cfg = load_hardware_profiles_config(cfg_path)
     hw_detected = hw_profile if hw_profile is not None else detect_hardware_profile()
     cmake_flags = resolve_llama_cmake_flags(hw_detected)
-    vllm_spec = resolve_vllm_launch_spec(hw_detected, "qwen3.8-27b") if hw_detected.get("vllm_ready") else None
+    vllm_target = "inkling-2-mini" if model == "inkling" else "qwen3.8-27b"
+    vllm_spec = resolve_vllm_launch_spec(hw_detected, vllm_target) if hw_detected.get("vllm_ready") else None
 
     llama_pin = cfg["llama_cpp_pin"]
     planned_downloads = _build_download_plan(
         cfg,
         include_homelab=bool(include_homelab),
         install_profile=profile,
+        model_selection=model,
     )
 
     install_path_arg = Path(install_dir)
@@ -1018,6 +1043,7 @@ def run_install(
             "status": "DRY_RUN",
             "install_dir": install_path_arg.as_posix(),
             "profile": profile,
+            "model": model,
             "include_homelab": bool(include_homelab),
             "mlx_enabled": bool(with_mlx),
             "mlx_plugin": mlx_plan,
@@ -1064,11 +1090,14 @@ def run_install(
 
     swarm_index_path = rewrite_swarm_index_paths(dest_root / "swarm_index.json", dest_root)
 
-    inkling_rel = f"{cfg['upstream_models']['inkling-2-mini']['target_subdir']}/{cfg['upstream_models']['inkling-2-mini']['filename']}"
-    inkling_gguf_path = dest_root / inkling_rel
-    bundled_tpl_path = dest_root / "inkling_cured.jinja"
-    output_tpl_path = dest_root / "models" / "inkling-2-mini" / "inkling_cured.jinja"
-    patch_inkling_template_from_install(inkling_gguf_path, bundled_tpl_path, output_tpl_path)
+    output_tpl_rel: str | None = None
+    if model in {"both", "inkling"}:
+        inkling_rel = f"{cfg['upstream_models']['inkling-2-mini']['target_subdir']}/{cfg['upstream_models']['inkling-2-mini']['filename']}"
+        inkling_gguf_path = dest_root / inkling_rel
+        bundled_tpl_path = dest_root / "inkling_cured.jinja"
+        output_tpl_path = dest_root / "models" / "inkling-2-mini" / "inkling_cured.jinja"
+        patch_inkling_template_from_install(inkling_gguf_path, bundled_tpl_path, output_tpl_path)
+        output_tpl_rel = output_tpl_path.relative_to(dest_root).as_posix()
 
     llama_build_dir: str | None = None
     if build_llama_cpp:
@@ -1093,6 +1122,7 @@ def run_install(
         "status": "INSTALLED",
         "install_dir": install_path_arg.as_posix(),
         "profile": profile,
+        "model": model,
         "include_homelab": bool(include_homelab),
         "mlx_enabled": bool(with_mlx),
         "mlx_plugin": mlx_result,
@@ -1107,7 +1137,7 @@ def run_install(
         "downloaded_files": downloaded_rel,
         "extracted_files_count": extracted_count,
         "swarm_index_path": swarm_index_path.relative_to(dest_root).as_posix(),
-        "inkling_jinja_path": output_tpl_path.relative_to(dest_root).as_posix(),
+        "inkling_jinja_path": output_tpl_rel,
     }
 
 

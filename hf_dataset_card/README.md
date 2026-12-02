@@ -161,6 +161,10 @@ python install.py --profile basic --build-llama-cpp
 # Cross-platform Python — Variant 2: scientific_full (+2 UltraTerminals + 10 Science LoRAs + 12 Pillar-9 cartridges):
 python install.py --profile scientific_full --build-llama-cpp
 
+# Single-model install (--model / -model: inkling | qwen | both):
+python install.py --profile scientific_full --model inkling
+python install.py --profile basic --model qwen
+
 # Optional: include isolated CC-BY-NC-SA-4.0 personal homelab cartridges:
 python install.py --profile scientific_full --include-homelab
 

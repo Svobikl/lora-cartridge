@@ -34,6 +34,13 @@ def main(argv: list[str] | None = None) -> int:
         default="basic",
         help="Bundle profile: 'basic' (248 base LoRAs + 245 carts) or 'scientific_full' (+2 UltraTerminals +10 Science LoRAs +12 Pillar-9 carts)",
     )
+    parser.add_argument(
+        "-m",
+        "--model",
+        choices=("both", "inkling", "qwen"),
+        default="both",
+        help="Model selection: 'both' (default), 'inkling' (only Inkling-2-Mini + Inkling LoRAs + cartridges), or 'qwen' (only Qwen3.8-27B + Qwen LoRAs + cartridges). Also accepts '-model <choice>'.",
+    )
     parser.add_argument("--include-homelab", action="store_true", help="Include 15 CC-BY-NC homelab cartridges")
     parser.add_argument("--dry-run", action="store_true", help="Print resolved hardware & download plan without I/O")
     parser.add_argument("--build-llama-cpp", action="store_true", help="Clone & build pinned llama.cpp")
@@ -43,7 +50,12 @@ def main(argv: list[str] | None = None) -> int:
         help="Opt-in (experimental): integrate external MLX backend and export MLX adapters",
     )
     parser.add_argument("--detect-only", action="store_true", help="Only print detected hardware profile & build flags")
-    args = parser.parse_args(argv)
+    raw_argv = list(sys.argv[1:] if argv is None else argv)
+    normalized_argv = [
+        "--model" if tok == "-model" else ("--model=" + tok[7:] if tok.startswith("-model=") else tok)
+        for tok in raw_argv
+    ]
+    args = parser.parse_args(normalized_argv)
 
     try:
         if args.detect_only:
@@ -58,6 +70,7 @@ def main(argv: list[str] | None = None) -> int:
             payload = run_install(
                 install_dir=Path(args.install_dir),
                 profile=str(args.profile),
+                model=str(args.model),
                 include_homelab=bool(args.include_homelab),
                 dry_run=bool(args.dry_run),
                 build_llama_cpp=bool(args.build_llama_cpp),

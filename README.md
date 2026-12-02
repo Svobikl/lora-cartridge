@@ -101,6 +101,9 @@ pip install -e .
 python install.py --install-dir ./swarm_runtime --profile basic
 # Variant 2: scientific_full (basic + UltraTerminals + 10 Science LoRAs + 12 Pillar-9 Science cartridges)
 python install.py --install-dir ./swarm_runtime --profile scientific_full
+# Single-model install (--model / -model: inkling | qwen | both):
+python install.py --install-dir ./swarm_runtime --profile scientific_full --model inkling
+python install.py --install-dir ./swarm_runtime --profile basic --model qwen
 # Optional: include the 15 isolated CC-BY-NC-SA-4.0 Home Assistant / ESPHome packs
 python install.py --install-dir ./swarm_runtime --profile scientific_full --include-homelab
 # Optional (experimental, opt-in): integrate external Apple Silicon MLX backend + MLX adapters

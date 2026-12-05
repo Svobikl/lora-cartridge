@@ -17,10 +17,10 @@ from cartridge_forge.cartridge_spec import _float32_to_bf16_uint16
 from cartridge_forge.gguf_lora_trainer import GGUFLoRATrainerError, GGUFReader
 
 _BLK_PROJ_RE = re.compile(
-    r"^blk\.(\d+)\.(attn_q|attn_k|attn_v|attn_output|ffn_gate|ffn_up|ffn_down)(?:\.weight)?$"
+    r"^blk\.(\d+)\.(attn_q|attn_k|attn_v|attn_output|ffn_gate|ffn_up|ffn_down|ffn_gate_shexp|ffn_up_shexp|ffn_down_shexp)(?:\.weight)?$"
 )
 _HF_LAYER_RE = re.compile(
-    r"^(?:base_model\.model\.)?(model\.layers\.(\d+)\.(?:self_attn\.(?:q|k|v|o)_proj|mlp\.(?:gate|up|down)_proj))(?:\.weight)?$"
+    r"^(?:base_model\.model\.)?(model\.layers\.(\d+)\.(?:self_attn\.(?:q|k|v|o)_proj|mlp\.(?:shared_expert\.)?(?:gate|up|down)_proj))(?:\.weight)?$"
 )
 
 _GGUF_TO_HF_SUBMODULE: dict[str, str] = {
@@ -31,6 +31,9 @@ _GGUF_TO_HF_SUBMODULE: dict[str, str] = {
     "ffn_gate": "mlp.gate_proj",
     "ffn_up": "mlp.up_proj",
     "ffn_down": "mlp.down_proj",
+    "ffn_gate_shexp": "mlp.shared_expert.gate_proj",
+    "ffn_up_shexp": "mlp.shared_expert.up_proj",
+    "ffn_down_shexp": "mlp.shared_expert.down_proj",
 }
 
 _HF_SUBMODULE_SHORT: dict[str, str] = {
@@ -41,6 +44,9 @@ _HF_SUBMODULE_SHORT: dict[str, str] = {
     "mlp.gate_proj": "gate_proj",
     "mlp.up_proj": "up_proj",
     "mlp.down_proj": "down_proj",
+    "mlp.shared_expert.gate_proj": "gate_proj",
+    "mlp.shared_expert.up_proj": "up_proj",
+    "mlp.shared_expert.down_proj": "down_proj",
 }
 
 

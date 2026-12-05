@@ -312,6 +312,130 @@
         "lm_head"
       ],
       "loop_config": null
+    },
+    "qwen4-35b-a3b": {
+      "repo_id": "unsloth/Qwen4-35B-A3B-GGUF",
+      "pinned_sha": "main",
+      "architectures": [
+        "Qwen4MoeForCausalLM"
+      ],
+      "model_type": "qwen4exp",
+      "model_type_aliases": [
+        "qwen4_35b_a3b",
+        "qwen4moe",
+        "qwen35moe"
+      ],
+      "topology": "hybrid_deltanet_qsa_moe",
+      "total_params_b": 35.0,
+      "active_params_b": 3.0,
+      "num_hidden_layers": 40,
+      "mtp_layers": 1,
+      "num_attention_heads": 16,
+      "num_key_value_heads": 4,
+      "head_dim": 256,
+      "full_attention_interval": 4,
+      "full_attention_layers": [
+        3,
+        7,
+        11,
+        15,
+        19,
+        23,
+        27,
+        31,
+        35,
+        39
+      ],
+      "linear_attention_layers_count": 30,
+      "linear_num_key_heads": 16,
+      "linear_key_head_dim": 128,
+      "linear_num_value_heads": 48,
+      "linear_value_head_dim": 128,
+      "mamba_ssm_dtype": "float32",
+      "n_routed_experts": 256,
+      "has_shared_expert": true,
+      "sparse_attention_type": "qwen_sparse_attention",
+      "indexer_compress_ratio": 4,
+      "qsa_guards": {
+        "indexer_compress_ratio": 4,
+        "require_qsa_indexer_preserved": true,
+        "forbid_naive_kv_projection": true
+      },
+      "gguf_quant": "UD-IQ3_S",
+      "gguf_shards": [
+        "Qwen4-35B-A3B-UD-IQ3_S-00001-of-00002.gguf",
+        "Qwen4-35B-A3B-UD-IQ3_S-00002-of-00002.gguf"
+      ],
+      "sm86_recommended_quant": "awq_marlin",
+      "forbidden_sm86_quants": [
+        "fp8",
+        "nvfp4",
+        "nvfp4_native",
+        "mxfp8_native"
+      ],
+      "max_num_seqs": 4,
+      "max_num_seqs_20gb": 4,
+      "max_cpu_loras": 128,
+      "max_loras": 16,
+      "max_lora_rank": 48,
+      "tool_dialect": "openai_json_or_template_auto",
+      "reasoning_mode": "reasoning_effort_locked",
+      "allowed_reasoning_efforts": [
+        "xhigh",
+        "high",
+        "low",
+        "off"
+      ],
+      "allowed_lora_target_modules": [
+        "attn_q",
+        "attn_k",
+        "attn_v",
+        "attn_output",
+        "ffn_gate_shexp",
+        "ffn_up_shexp",
+        "ffn_down_shexp",
+        "q_proj",
+        "k_proj",
+        "v_proj",
+        "o_proj",
+        "gate_proj",
+        "up_proj",
+        "down_proj"
+      ],
+      "excluded_lora_modules": [
+        "mtp",
+        "visual",
+        "ngram",
+        "ple",
+        "ple_",
+        "per_layer",
+        "router",
+        "indexer",
+        "hc_",
+        "nextn",
+        "blk.40",
+        "_exps",
+        "ffn_gate_inp",
+        "embed_tokens",
+        "lm_head"
+      ],
+      "excluded_lora_prefixes": [
+        "mtp.",
+        "visual.",
+        "ngram",
+        "ple",
+        "ple_",
+        "per_layer",
+        "router",
+        "indexer",
+        "hc_",
+        "nextn",
+        "blk.40.",
+        "ffn_gate_inp",
+        "embed_tokens",
+        "lm_head"
+      ],
+      "loop_config": null
     }
   }
 }

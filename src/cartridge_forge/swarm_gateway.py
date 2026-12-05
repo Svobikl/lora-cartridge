@@ -36,6 +36,7 @@ from cartridge_forge.vllm_orchestrator import (
 )
 
 _TOOL_CALL_BLOCK_RE = re.compile(r"<tool_call\b[^>]*>.*?</tool_call>", re.DOTALL)
+QWEN4_ALLOWED_REASONING_EFFORTS: tuple[str, ...] = ("xhigh", "high", "low", "off")
 
 ULTRATERMINALS_LORA_ID = "lora-terminal-ultraterminals-agent"
 HOTPOOL_LORA_IDS: tuple[str, ...] = (
@@ -146,6 +147,111 @@ def _error_payload(message: str, err_type: str, code: int) -> dict[str, Any]:
 
 def _normalize_adapter_key(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", text.strip().lower()).strip("-")
+
+
+def _parse_qwen4_json_dict(raw: str, context: str) -> dict[str, Any]:
+    stripped = raw.strip()
+    if not stripped:
+        raise ValueError(f"Empty JSON string for {context}.")
+    try:
+        parsed = json.loads(stripped)
+    except json.JSONDecodeError:
+        repaired = repair_tool_call_quotes(stripped)
+        try:
+            parsed = json.loads(repaired)
+        except json.JSONDecodeError as exc:
+            raise ValueError(f"Malformed JSON in {context}: {exc}") from exc
+    if not isinstance(parsed, dict):
+        raise ValueError(
+            f"{context} must parse to a JSON object/dict, got {type(parsed).__name__}."
+        )
+    return parsed
+
+
+def _parse_qwen4_effort(val: Any) -> str:
+    if not isinstance(val, str):
+        raise ValueError(
+            f"Invalid qwen4 reasoning_effort {val!r}; allowed: {QWEN4_ALLOWED_REASONING_EFFORTS}."
+        )
+    norm = val.strip().lower()
+    if norm not in QWEN4_ALLOWED_REASONING_EFFORTS:
+        raise ValueError(
+            f"Invalid qwen4 reasoning_effort {val!r}; allowed: {QWEN4_ALLOWED_REASONING_EFFORTS}."
+        )
+    return norm
+
+
+def _normalize_qwen4_request(payload: dict[str, Any]) -> tuple[dict[str, Any], str, bool]:
+    prepared = copy.deepcopy(payload)
+    for idx, msg in enumerate(prepared["messages"]):
+        if not isinstance(msg, dict):
+            raise ValueError(f"Message at index {idx} must be a dictionary.")
+        if msg.get("role") != "assistant":
+            continue
+        tool_calls = msg.get("tool_calls")
+        if not isinstance(tool_calls, list):
+            continue
+        for tc_idx, tc in enumerate(tool_calls):
+            if not isinstance(tc, dict):
+                raise ValueError(f"tool_calls[{tc_idx}] in assistant message {idx} must be a dict.")
+            fn = tc.get("function")
+            if isinstance(fn, dict):
+                raw_args = fn.get("arguments")
+                if isinstance(raw_args, str):
+                    fn["arguments"] = _parse_qwen4_json_dict(
+                        raw_args, f"messages[{idx}].tool_calls[{tc_idx}].function.arguments"
+                    )
+                elif isinstance(raw_args, dict):
+                    pass
+                elif raw_args is None:
+                    fn["arguments"] = {}
+                else:
+                    raise ValueError(
+                        f"Unsupported arguments type {type(raw_args).__name__} in "
+                        f"messages[{idx}].tool_calls[{tc_idx}]."
+                    )
+            elif "arguments" in tc:
+                raw_args = tc.get("arguments")
+                if isinstance(raw_args, str):
+                    tc["arguments"] = _parse_qwen4_json_dict(
+                        raw_args, f"messages[{idx}].tool_calls[{tc_idx}].arguments"
+                    )
+                elif raw_args is None:
+                    tc["arguments"] = {}
+                elif not isinstance(raw_args, dict):
+                    raise ValueError(
+                        f"Unsupported arguments type {type(raw_args).__name__} in "
+                        f"messages[{idx}].tool_calls[{tc_idx}]."
+                    )
+
+    raw_ctk = prepared.get("chat_template_kwargs")
+    if raw_ctk is not None and not isinstance(raw_ctk, dict):
+        raise ValueError("chat_template_kwargs must be a dictionary.")
+    ctk_in = dict(raw_ctk) if isinstance(raw_ctk, dict) else {}
+
+    top_et = prepared.get("enable_thinking")
+    ctk_et = ctk_in.get("enable_thinking")
+    for et_val in (top_et, ctk_et):
+        if et_val is not None and not isinstance(et_val, bool):
+            raise ValueError(f"enable_thinking must be a boolean, got {et_val!r}.")
+    explicit_enable_thinking = ctk_et if ctk_et is not None else top_et
+
+    top_eff = prepared.get("reasoning_effort")
+    ctk_eff = ctk_in.get("reasoning_effort")
+    parsed_top_eff = _parse_qwen4_effort(top_eff) if top_eff is not None else None
+    parsed_ctk_eff = _parse_qwen4_effort(ctk_eff) if ctk_eff is not None else None
+
+    if explicit_enable_thinking is False:
+        qwen4_effort = "off"
+        qwen4_enable_thinking = False
+    else:
+        qwen4_effort = parsed_ctk_eff or parsed_top_eff or "low"
+        if qwen4_effort == "off":
+            qwen4_enable_thinking = False
+        else:
+            qwen4_enable_thinking = True if explicit_enable_thinking is None else bool(explicit_enable_thinking)
+
+    return prepared, qwen4_effort, qwen4_enable_thinking
 
 
 class SwarmGateway:
@@ -281,6 +387,8 @@ class SwarmGateway:
         model_str = str(model_name or "").strip().lower()
         if "inkling" in model_str:
             return "inkling", self.inkling_backend_url
+        if "qwen4" in model_str or "qwen35moe" in model_str:
+            return "qwen4", self.qwen_backend_url
         return "qwen3.8", self.qwen_backend_url
 
     def _apply_kvtc_decompression_if_registered(
@@ -455,8 +563,12 @@ class SwarmGateway:
 
         target_backend, backend_url = self._select_backend(payload.get("model"))
 
+        qwen4_effort: str | None = None
+        qwen4_enable_thinking: bool | None = None
         if target_backend == "inkling":
             prepared = normalize_inkling_request(payload)
+        elif target_backend == "qwen4":
+            prepared, qwen4_effort, qwen4_enable_thinking = _normalize_qwen4_request(payload)
         else:
             prepared = copy.deepcopy(payload)
 
@@ -610,6 +722,12 @@ class SwarmGateway:
                 qwen_eff = "low"
             ct_kwargs["reasoning_effort"] = qwen_eff
             routed["reasoning_effort"] = qwen_eff
+            routed["chat_template_kwargs"] = ct_kwargs
+        elif target_backend == "qwen4":
+            eff_final = str(qwen4_effort or "low")
+            ct_kwargs["enable_thinking"] = bool(qwen4_enable_thinking)
+            ct_kwargs["reasoning_effort"] = eff_final
+            routed["reasoning_effort"] = eff_final
             routed["chat_template_kwargs"] = ct_kwargs
         elif target_backend == "inkling":
             eff_val = routed.get("reasoning_effort", "low")
@@ -842,6 +960,10 @@ class SwarmGateway:
             retry_req["reasoning_effort"] = "low"
             ctk["enable_thinking"] = False
             ctk["reasoning_effort"] = "low"
+        elif target_backend == "qwen4":
+            retry_req["reasoning_effort"] = "off"
+            ctk["enable_thinking"] = False
+            ctk["reasoning_effort"] = "off"
         else:
             retry_req["reasoning_effort"] = "none"
             ctk["reasoning_effort"] = "none"
@@ -1163,6 +1285,7 @@ class SwarmGateway:
                     "object": "list",
                     "data": [
                         {"id": "qwen3.8-27b", "object": "model", "owned_by": "swarm-gateway"},
+                        {"id": "qwen4-35b-a3b", "object": "model", "owned_by": "swarm-gateway"},
                         {"id": "inkling-2-mini", "object": "model", "owned_by": "swarm-gateway"},
                         {"id": "auto", "object": "model", "owned_by": "swarm-gateway"},
                         {"id": "auto-inkling", "object": "model", "owned_by": "swarm-gateway"},
@@ -1200,6 +1323,7 @@ class SwarmGateway:
 
 __all__ = [
     "HOTPOOL_LORA_IDS",
+    "QWEN4_ALLOWED_REASONING_EFFORTS",
     "SCIENCE_ROUTING_KEYWORDS",
     "SwarmGateway",
     "ULTRATERMINALS_LORA_ID",

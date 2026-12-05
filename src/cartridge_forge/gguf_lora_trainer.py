@@ -124,10 +124,23 @@ FORBIDDEN_LORA_SUBSTRINGS: tuple[str, ...] = (
     ".router.",
     ".visual.",
     ".ple.",
+    "ple_",
+    "per_layer",
     ".ngram.",
+    "indexer",
+    "hc_",
 )
 FORBIDDEN_LORA_SEGMENTS: frozenset[str] = frozenset(
-    {"nextn", "mtp", "ffn_gate_inp", "router", "visual", "ple", "ngram"}
+    {"nextn", "mtp", "ffn_gate_inp", "router", "visual", "ple", "ngram", "indexer"}
+)
+QWEN4EXP_ARCHITECTURES: frozenset[str] = frozenset(
+    {"qwen4exp", "qwen4_35b_a3b", "qwen4moe", "qwen35moe"}
+)
+_QWEN4EXP_ATTN_SEGMENTS: frozenset[str] = frozenset(
+    {"attn_q", "attn_k", "attn_v", "attn_output"}
+)
+_QWEN4EXP_SHEXP_SEGMENTS: frozenset[str] = frozenset(
+    {"ffn_gate_shexp", "ffn_up_shexp", "ffn_down_shexp"}
 )
 _EXACT_ELIGIBLE_PROJ_SEGMENTS: frozenset[str] = frozenset(
     {
@@ -143,6 +156,9 @@ _EXACT_ELIGIBLE_PROJ_SEGMENTS: frozenset[str] = frozenset(
         "ffn_gate",
         "ffn_up",
         "ffn_down",
+        "ffn_gate_shexp",
+        "ffn_up_shexp",
+        "ffn_down_shexp",
         "gate_proj",
         "up_proj",
         "down_proj",
@@ -162,6 +178,15 @@ _ATTENTION_ONLY_SEGMENTS: frozenset[str] = frozenset(
     }
 )
 _BLK_INDEX_RE = re.compile(r"(?:^|\.)blk\.(\d+)\.")
+_GGUF_SPLIT_RE = re.compile(r"^(?P<prefix>.+)-(?P<index>\d{5})-of-(?P<count>\d{5})\.gguf$")
+
+
+def is_qwen4exp_architecture(architecture: str | None) -> bool:
+    """Return True if `architecture` matches a supported Qwen4 MoE / qwen4exp GGUF alias."""
+    if not isinstance(architecture, str):
+        return False
+    norm = architecture.strip().lower().replace("-", "_")
+    return norm in QWEN4EXP_ARCHITECTURES
 
 
 class GGUFLoRATrainerError(Exception):
@@ -196,7 +221,7 @@ def _align_up(value: int, alignment: int) -> int:
     return ((value + alignment - 1) // alignment) * alignment
 
 
-def _validate_target_tensor_name(name: str) -> None:
+def _validate_target_tensor_name(name: str, architecture: str | None = None) -> None:
     if not isinstance(name, str) or not name.strip():
         raise GGUFLoRATrainerError("LoRA target tensor name must be a non-empty string.")
     lower = name.strip().lower()
@@ -207,13 +232,28 @@ def _validate_target_tensor_name(name: str) -> None:
             )
     segments = [seg for seg in lower.split(".") if seg]
     for seg in segments:
-        if seg in FORBIDDEN_LORA_SEGMENTS or seg.endswith("_exps"):
+        if (
+            seg in FORBIDDEN_LORA_SEGMENTS
+            or seg.endswith("_exps")
+            or seg.startswith("hc_")
+            or seg.startswith("ple_")
+        ):
             raise GGUFLoRATrainerError(
                 f"Forbidden LoRA target tensor '{name}' (matched segment '{seg}')."
             )
+    if is_qwen4exp_architecture(architecture):
+        m_blk = _BLK_INDEX_RE.search(lower)
+        if m_blk is not None and int(m_blk.group(1)) >= 40:
+            raise GGUFLoRATrainerError(
+                f"Forbidden LoRA target tensor '{name}' (blk.{m_blk.group(1)} MTP/reserved on '{architecture}')."
+            )
 
 
-def _is_eligible_target_tensor(tensor: GGUFTensorInfo, attention_only: bool = False) -> bool:
+def _is_eligible_target_tensor(
+    tensor: GGUFTensorInfo,
+    attention_only: bool = False,
+    architecture: str | None = None,
+) -> bool:
     if len(tensor.dims) != 2:
         return False
     # Exclude tiny 1D-conv or scalar-clip weights such as attn_k_conv [4, 1024] or attn_q_clip [128, 24]
@@ -224,11 +264,27 @@ def _is_eligible_target_tensor(tensor: GGUFTensorInfo, attention_only: bool = Fa
         if sub in lower:
             return False
     segments = [seg for seg in lower.split(".") if seg]
-    if any(seg in FORBIDDEN_LORA_SEGMENTS or seg.endswith("_exps") for seg in segments):
+    if any(
+        seg in FORBIDDEN_LORA_SEGMENTS
+        or seg.endswith("_exps")
+        or seg.startswith("hc_")
+        or seg.startswith("ple_")
+        for seg in segments
+    ):
         return False
     if lower == "output.weight" or any(tok in lower for tok in ("token_embd", "lm_head", "_norm", ".bias")):
         return False
-    if _BLK_INDEX_RE.search(lower) is None:
+    m_blk = _BLK_INDEX_RE.search(lower)
+    if m_blk is None:
+        return False
+    if is_qwen4exp_architecture(architecture):
+        b_idx = int(m_blk.group(1))
+        if b_idx >= 40:
+            return False
+        if any(seg in _QWEN4EXP_ATTN_SEGMENTS for seg in segments):
+            return (b_idx % 4) == 3
+        if any(seg in _QWEN4EXP_SHEXP_SEGMENTS for seg in segments):
+            return b_idx == 0 or (b_idx % 4) == 3
         return False
     allowed = _ATTENTION_ONLY_SEGMENTS if attention_only else _EXACT_ELIGIBLE_PROJ_SEGMENTS
     return any(seg in allowed for seg in segments)
@@ -419,7 +475,7 @@ def _dequantize_bytes_to_f32(raw: bytes, ggml_type: int, n_elems: int) -> np.nda
 
 
 class GGUFReader:
-    """Windows- and Linux-safe GGUF v3 binary metadata and tensor reader."""
+    """Windows- and Linux-safe single- or multi-shard GGUF v3 binary metadata and tensor reader."""
 
     def __init__(self, path: str | Path) -> None:
         self.path = Path(path)
@@ -427,11 +483,15 @@ class GGUFReader:
             raise GGUFLoRATrainerError(f"GGUF file not found: {self.path.as_posix()}")
 
         self._ctx_fh: Any = None
+        self._ctx_fhs: dict[Path, Any] = {}
+        self._in_context: bool = False
+        self.shard_paths: list[Path] = [self.path]
         self.version: int = 0
         self.n_tensors: int = 0
         self.n_kv: int = 0
         self.metadata: dict[str, Any] = {}
         self.tensors: dict[str, GGUFTensorInfo] = {}
+        self._tensor_locations: dict[str, tuple[Path, int, GGUFTensorInfo]] = {}
         self.alignment: int = 32
         self.data_offset: int = 0
         self._token_to_id: dict[str, int] | None = None
@@ -439,37 +499,57 @@ class GGUFReader:
 
         self._parse_header_and_toc()
 
-    def _parse_header_and_toc(self) -> None:
+    def _discover_shards(self) -> list[Path]:
+        m_split = _GGUF_SPLIT_RE.match(self.path.name)
+        if m_split is None:
+            return [self.path]
+
+        prefix = m_split.group("prefix")
+        shard_index = int(m_split.group("index"))
+        shard_count = int(m_split.group("count"))
+        if shard_count < 1 or shard_index < 1 or shard_index > shard_count:
+            raise GGUFLoRATrainerError(
+                f"Invalid GGUF split shard numbering in '{self.path.as_posix()}'."
+            )
+
+        shards: list[Path] = []
+        for idx in range(1, shard_count + 1):
+            candidate = self.path.parent / f"{prefix}-{idx:05d}-of-{shard_count:05d}.gguf"
+            if not candidate.is_file():
+                raise GGUFLoRATrainerError(
+                    f"Missing GGUF split shard {idx}/{shard_count}: '{candidate.as_posix()}'."
+                )
+            shards.append(candidate)
+        return shards
+
+    def _parse_single_shard(
+        self, shard_path: Path
+    ) -> tuple[int, int, int, dict[str, Any], dict[str, GGUFTensorInfo], int, int]:
         fh: Any = None
         try:
-            fh = self.path.open("rb", buffering=1024 * 1024)
+            fh = shard_path.open("rb", buffering=1024 * 1024)
             hdr_raw = _read_exact(fh, _HEADER_STRUCT.size, "GGUF header")
             magic, version, n_tensors, n_kv = _HEADER_STRUCT.unpack(hdr_raw)
             if magic != _GGUF_MAGIC:
                 raise GGUFLoRATrainerError(
-                    f"Invalid GGUF magic {magic!r} in '{self.path.as_posix()}'."
+                    f"Invalid GGUF magic {magic!r} in '{shard_path.as_posix()}'."
                 )
             if version != _GGUF_VERSION:
                 raise GGUFLoRATrainerError(
-                    f"Unsupported GGUF version {version} (expected 3) in '{self.path.as_posix()}'."
+                    f"Unsupported GGUF version {version} (expected 3) in '{shard_path.as_posix()}'."
                 )
 
-            self.version = int(version)
-            self.n_tensors = int(n_tensors)
-            self.n_kv = int(n_kv)
-
             metadata: dict[str, Any] = {}
-            for _ in range(self.n_kv):
+            for _ in range(int(n_kv)):
                 key = _read_gguf_string(fh)
                 (vtype,) = _U32_STRUCT.unpack(_read_exact(fh, 4, f"metadata type for '{key}'"))
                 if key in _SKIP_HEAVY_METADATA_KEYS:
                     _skip_gguf_value(fh, vtype)
                 else:
                     metadata[key] = _read_gguf_value(fh, vtype)
-            self.metadata = metadata
 
             tensors: dict[str, GGUFTensorInfo] = {}
-            for _ in range(self.n_tensors):
+            for _ in range(int(n_tensors)):
                 t_name = _read_gguf_string(fh)
                 (n_dims,) = _U32_STRUCT.unpack(_read_exact(fh, 4, f"n_dims for '{t_name}'"))
                 if n_dims == 0 or n_dims > 8:
@@ -487,37 +567,129 @@ class GGUFReader:
                     ggml_type=int(ggml_type),
                     offset=int(offset),
                 )
-            self.tensors = tensors
 
             align_val = int(metadata.get("general.alignment", 32))
             if align_val <= 0:
                 align_val = 32
-            self.alignment = align_val
-            self.data_offset = _align_up(fh.tell(), self.alignment)
+            data_offset = _align_up(fh.tell(), align_val)
+            return int(version), int(n_tensors), int(n_kv), metadata, tensors, align_val, data_offset
         except GGUFLoRATrainerError:
             raise
         except Exception as exc:
             raise GGUFLoRATrainerError(
-                f"Failed to parse GGUF file '{self.path.as_posix()}': {exc}"
+                f"Failed to parse GGUF file '{shard_path.as_posix()}': {exc}"
             ) from exc
         finally:
             if fh is not None:
                 fh.close()
 
+    def _parse_header_and_toc(self) -> None:
+        shards = self._discover_shards()
+        self.shard_paths = shards
+        total_shards = len(shards)
+        is_split_named = _GGUF_SPLIT_RE.match(self.path.name) is not None
+
+        merged_metadata: dict[str, Any] = {}
+        merged_tensors: dict[str, GGUFTensorInfo] = {}
+        tensor_locations: dict[str, tuple[Path, int, GGUFTensorInfo]] = {}
+        expected_total_tensors: int | None = None
+
+        for shard_idx, shard_path in enumerate(shards, start=1):
+            version, _, _, shard_meta, shard_tensors, align_val, shard_data_offset = (
+                self._parse_single_shard(shard_path)
+            )
+            if shard_idx == 1:
+                self.version = version
+                self.alignment = align_val
+                self.data_offset = shard_data_offset
+
+            if "split.count" in shard_meta:
+                declared_count = int(shard_meta["split.count"])
+                if not is_split_named:
+                    if declared_count > 1:
+                        raise GGUFLoRATrainerError(
+                            f"GGUF file '{shard_path.as_posix()}' declares split.count={declared_count} "
+                            "without '*-NNNNN-of-MMMMM.gguf' shard naming."
+                        )
+                elif declared_count != total_shards:
+                    raise GGUFLoRATrainerError(
+                        f"GGUF split.count mismatch in '{shard_path.as_posix()}': "
+                        f"declared {declared_count}, expected {total_shards}."
+                    )
+
+            if "split.no" in shard_meta:
+                declared_no = int(shard_meta["split.no"])
+                if declared_no != shard_idx - 1:
+                    raise GGUFLoRATrainerError(
+                        f"GGUF split.no mismatch in '{shard_path.as_posix()}': "
+                        f"declared {declared_no}, expected {shard_idx - 1}."
+                    )
+
+            if "split.tensors.count" in shard_meta:
+                declared_tc = int(shard_meta["split.tensors.count"])
+                if expected_total_tensors is None:
+                    expected_total_tensors = declared_tc
+                elif declared_tc != expected_total_tensors:
+                    raise GGUFLoRATrainerError(
+                        f"GGUF split.tensors.count mismatch in '{shard_path.as_posix()}': "
+                        f"declared {declared_tc}, expected {expected_total_tensors}."
+                    )
+
+            for k, v in shard_meta.items():
+                merged_metadata.setdefault(k, v)
+
+            for t_name, t_info in shard_tensors.items():
+                if t_name in merged_tensors:
+                    raise GGUFLoRATrainerError(
+                        f"Duplicate tensor '{t_name}' across GGUF shards in '{shard_path.as_posix()}'."
+                    )
+                merged_tensors[t_name] = t_info
+                tensor_locations[t_name] = (shard_path, shard_data_offset, t_info)
+
+        if expected_total_tensors is not None and len(merged_tensors) != expected_total_tensors:
+            raise GGUFLoRATrainerError(
+                f"GGUF split.tensors.count mismatch: declared {expected_total_tensors}, "
+                f"found {len(merged_tensors)} across {total_shards} shard(s)."
+            )
+
+        self.metadata = merged_metadata
+        self.tensors = merged_tensors
+        self._tensor_locations = tensor_locations
+        self.n_tensors = len(merged_tensors)
+        self.n_kv = len(merged_metadata)
+
     def __enter__(self) -> GGUFReader:
-        if self._ctx_fh is None:
-            self._ctx_fh = self.path.open("rb", buffering=1024 * 1024)
+        self._in_context = True
+        if self.path not in self._ctx_fhs:
+            self._ctx_fhs[self.path] = self.path.open("rb", buffering=1024 * 1024)
+        self._ctx_fh = self._ctx_fhs[self.path]
         return self
 
     def __exit__(self, exc_type: Any, exc: Any, tb: Any) -> None:
         self.close()
 
     def close(self) -> None:
-        if self._ctx_fh is not None:
+        self._in_context = False
+        first_exc: Exception | None = None
+        seen: set[int] = set()
+        for fh in list(self._ctx_fhs.values()):
+            if fh is not None and id(fh) not in seen:
+                seen.add(id(fh))
+                try:
+                    fh.close()
+                except Exception as exc:
+                    if first_exc is None:
+                        first_exc = exc
+        self._ctx_fhs.clear()
+        if self._ctx_fh is not None and id(self._ctx_fh) not in seen:
             try:
                 self._ctx_fh.close()
-            finally:
-                self._ctx_fh = None
+            except Exception as exc:
+                if first_exc is None:
+                    first_exc = exc
+        self._ctx_fh = None
+        if first_exc is not None:
+            raise first_exc
 
     def _get_arch_prefixed(self, suffix: str, default: Any = None) -> Any:
         arch = self.architecture
@@ -652,14 +824,23 @@ class GGUFReader:
 
         n_blocks = n_elems // block_size
         n_bytes = n_blocks * type_size
-        abs_offset = self.data_offset + info.offset
+        shard_path, shard_data_offset, _ = self._tensor_locations.get(
+            name, (self.path, self.data_offset, info)
+        )
+        abs_offset = shard_data_offset + info.offset
 
         fh_owned: Any = None
         try:
-            fh = self._ctx_fh
-            if fh is None:
-                fh_owned = self.path.open("rb")
-                fh = fh_owned
+            if self._in_context:
+                fh = self._ctx_fhs.get(shard_path)
+                if fh is None:
+                    fh = shard_path.open("rb", buffering=1024 * 1024)
+                    self._ctx_fhs[shard_path] = fh
+            else:
+                fh = self._ctx_fh if shard_path == self.path else None
+                if fh is None:
+                    fh_owned = shard_path.open("rb")
+                    fh = fh_owned
             fh.seek(abs_offset)
             raw = _read_exact(fh, n_bytes, f"tensor '{name}'")
         finally:
@@ -758,7 +939,7 @@ def write_gguf_lora_adapter(
 
     prepared_tensors: list[tuple[str, list[int], bytes]] = []
     for base_name, pair in lora_pairs.items():
-        _validate_target_tensor_name(base_name)
+        _validate_target_tensor_name(base_name, architecture=arch_clean)
         if not isinstance(pair, (tuple, list)) or len(pair) != 2:
             raise GGUFLoRATrainerError(
                 f"LoRA entry for '{base_name}' must be a (A, B) 2-tuple."
@@ -892,10 +1073,12 @@ def extract_model_summary_from_gguf(
         # For large production GGUFs (>= 24 blocks), target linear attention projections across
         # full-attention / strided layers + looped core layers so each adapter stays compact (~8-20 MB)
         # and avoids 1D-conv/SSM/FFN bloat while preserving all 12 looped blocks on Inkling2.
-        deep_model = blk_count >= 24
+        # For Qwen4 MoE (qwen4exp / qwen35moe / etc.), target QSA blk.3,7..39 attn + blk.0,3..39 shexp (73 pairs).
+        is_qwen4 = is_qwen4exp_architecture(arch)
+        deep_model = (blk_count >= 24) and not is_qwen4
         target_shapes: dict[str, tuple[int, int]] = {}
         for t_name, t_info in reader.tensors.items():
-            if not _is_eligible_target_tensor(t_info, attention_only=deep_model):
+            if not _is_eligible_target_tensor(t_info, attention_only=deep_model, architecture=arch):
                 continue
             if deep_model:
                 m_blk = _BLK_INDEX_RE.search(t_name)
@@ -1178,7 +1361,7 @@ def train_lora_from_base_gguf(
     if not target_shapes:
         raise GGUFLoRATrainerError("Model summary contains no eligible target_shapes.")
     for t_name in target_shapes:
-        _validate_target_tensor_name(t_name)
+        _validate_target_tensor_name(t_name, architecture=arch)
 
     precomputed_cache = summary.get("token_cache")
     token_cache = precomputed_cache if precomputed_cache is not None else (_build_token_index(tokens) if tokens else None)
@@ -1619,7 +1802,7 @@ def distill_super_mini_lora_gguf(
                 "No common eligible LoRA target tensors found across source adapters."
             )
         for t_name in target_names:
-            _validate_target_tensor_name(t_name)
+            _validate_target_tensor_name(t_name, architecture=resolved_arch)
 
         exported_pairs: dict[str, tuple[np.ndarray, np.ndarray]] = {}
         energies: list[float] = []

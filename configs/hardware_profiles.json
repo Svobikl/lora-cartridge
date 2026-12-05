@@ -2,7 +2,7 @@
   "schema_version": "5.0.0",
   "llama_cpp_pin": {
     "repo_url": "https://github.com/ggml-org/llama.cpp.git",
-    "commit": "5917b39ff7b58a808eced9d5c3d63b06f57d6972"
+    "commit": "72a780e6a6b5e64aee96379f67765760003d7948"
   },
   "upstream_models": {
     "qwen3.8-27b": {
@@ -48,6 +48,22 @@
       "max_loras": 16,
       "max_lora_rank": 48,
       "enable_prompt_embeds": true
+    },
+    "qwen4-35b-a3b": {
+      "repo_id": "unsloth/Qwen4-35B-A3B-GGUF",
+      "filename": "UD-IQ3_S/Qwen4-35B-A3B-UD-IQ3_S-00001-of-00002.gguf",
+      "shard_filenames": [
+        "UD-IQ3_S/Qwen4-35B-A3B-UD-IQ3_S-00001-of-00002.gguf",
+        "UD-IQ3_S/Qwen4-35B-A3B-UD-IQ3_S-00002-of-00002.gguf"
+      ],
+      "target_subdir": "models/qwen4-35b-a3b",
+      "vllm_repo_id": "Qwen/Qwen4-35B-A3B",
+      "vllm_quantization": "awq_marlin",
+      "max_num_seqs": 4,
+      "max_cpu_loras": 128,
+      "max_loras": 16,
+      "max_lora_rank": 48,
+      "enable_prompt_embeds": true
     }
   },
   "hf_dataset_repo": {
@@ -57,6 +73,9 @@
       "swarm_index.json",
       "inkling_cured.jinja"
     ],
+    "qwen4_files": [
+      "swarm_index_qwen4.json"
+    ],
     "archives_commercial": [
       "super_mini_adapters.tar.gz",
       "hotpool_loras.tar.gz",
@@ -64,7 +83,16 @@
       "loras_qwen35_124.tar.gz",
       "loras_inkling2_124.tar.gz"
     ],
+    "archives_qwen4_commercial": [
+      "super_mini_qwen4.tar.gz",
+      "loras_qwen4_124.tar.gz",
+      "cartridges_commercial_245.tar.gz"
+    ],
     "archives_scientific_expansion": [
+      "science_ultraterminals_expansion.tar.gz"
+    ],
+    "archives_qwen4_scientific_expansion": [
+      "loras_qwen4_science_expansion.tar.gz",
       "science_ultraterminals_expansion.tar.gz"
     ],
     "archives_homelab_nc": [
@@ -174,12 +202,13 @@
       "external_only": true,
       "opt_in": false,
       "repo_url": "https://github.com/ggml-org/llama.cpp.git",
-      "commit": "5917b39ff7b58a808eced9d5c3d63b06f57d6972",
+      "commit": "72a780e6a6b5e64aee96379f67765760003d7948",
       "features": [
         "zero_copy_lora_scaled_0",
         "dynamic_post_lora_adapters",
         "chat_template_file_inkling_cure",
-        "first_user_idx_apc_prefix"
+        "first_user_idx_apc_prefix",
+        "qwen4exp"
       ]
     },
     "vllm": {

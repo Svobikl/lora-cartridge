@@ -696,3 +696,550 @@ def test_publish_release_bundle_builder_enforces_nc_split_and_path_sanitization(
         tf.addfile(info, io.BytesIO(payload))
     with pytest.raises(ValueError, match="personal_homelab_cartridge_only|NC"):
         pub.validate_commercial_archive_no_nc(bad_comm_tar, raw_index["cartridges"])
+
+
+def _write_qwen4_mini_swarm(swarm_dir: Path, *, num_extra_loras: int = 0) -> Path:
+    """Create a minimal Qwen4-35B-A3B swarm directory with 2-shard GGUF placeholders and KVTC cartridges."""
+    loras_q4_dir = swarm_dir / "loras_qwen4_35b_a3b"
+    super_dir = swarm_dir / "super_mini_adapters"
+    cart_dir = swarm_dir / "cartridges"
+    models_dir = swarm_dir / "models" / "qwen4-35b-a3b"
+    for d in (loras_q4_dir, super_dir, cart_dir, models_dir):
+        d.mkdir(parents=True, exist_ok=True)
+
+    (models_dir / "Qwen4-35B-A3B-UD-IQ3_S-00001-of-00002.gguf").write_bytes(b"GGUF")
+    (models_dir / "Qwen4-35B-A3B-UD-IQ3_S-00002-of-00002.gguf").write_bytes(b"GGUF")
+    (super_dir / "lora-super-mini-qwen4-35b-a3b.gguf").write_bytes(b"GGUF")
+
+    lora_ids = [
+        ("lora-agent-xml-json-function-calling", 3, "agentic_tool_use", ["tool", "json", "function", "schema"]),
+        ("lora-swe-python-backend", 2, "swe_code_edit", ["python", "fastapi", "backend", "code"]),
+        ("lora-cs-formal-administrative-drafting", 7, "czech_eu_regulatory", ["czech", "law", "statute", "§ 42"]),
+    ]
+    loras_entries: list[dict[str, Any]] = []
+    for lid, fam_id, fam, kws in lora_ids:
+        qp = loras_q4_dir / f"{lid}.gguf"
+        qp.write_bytes(b"GGUF")
+        loras_entries.append(
+            {
+                "id": lid,
+                "family_id": fam_id,
+                "family": fam,
+                "rank": 16,
+                "keywords": kws,
+                "qwen4_35b_a3b_path": f"loras_qwen4_35b_a3b/{qp.name}",
+            }
+        )
+    for idx in range(num_extra_loras):
+        lid = f"lora-sci-extra-{idx:02d}"
+        qp = loras_q4_dir / f"{lid}.gguf"
+        qp.write_bytes(b"GGUF")
+        loras_entries.append(
+            {
+                "id": lid,
+                "family_id": 9,
+                "family": "science_stem",
+                "rank": 16,
+                "keywords": ["scipy", "theorem"],
+                "qwen4_35b_a3b_path": f"loras_qwen4_35b_a3b/{qp.name}",
+            }
+        )
+
+    rng = np.random.default_rng(7)
+    cal_kv = rng.standard_normal((24, 32)).astype(np.float32)
+    eval_kv = rng.standard_normal((4, 32)).astype(np.float32)
+    codec = fit_kvtc_pca(cal_kv, target_bits_per_dim=2.0)
+    kvtc_bytes = compress_kv_state(eval_kv, codec)
+
+    from cartridge_forge.vllm_orchestrator import _embed_text
+
+    cart_specs = [
+        (
+            "cart-czech-eu-statute-42",
+            0,
+            "czech_eu_legislation",
+            "Czech Civil Code § 42 governs legal acts and compliance obligations.",
+            "czech law statute § 42 legal act právní jednání legislation",
+        ),
+        (
+            "cart-unrelated-marine-biology",
+            1,
+            "general_reference",
+            "Deep sea marine biology summary.",
+            "deep sea hydrothermal vent tube worm biochemistry",
+        ),
+    ]
+    cart_entries: list[dict[str, Any]] = []
+    for cid, pid, pillar, anchor, embed_txt in cart_specs:
+        kvtc_p = cart_dir / f"{cid}.kvtc"
+        codec_p = cart_dir / f"{cid}.codec.npz"
+        meta_p = cart_dir / f"{cid}.meta.json"
+        kvtc_p.write_bytes(kvtc_bytes)
+        np.savez(
+            codec_p,
+            mean=codec["mean"],
+            components=codec["components"],
+            singular_values=codec["singular_values"],
+            variances=codec["variances"],
+            bit_allocation=codec["bit_allocation"],
+            pc_bounds=codec["pc_bounds"],
+            meta_ints=np.array([codec["input_dim"], codec["n_retained"]], dtype=np.int32),
+            target_bits_per_dim=np.array([codec["target_bits_per_dim"]], dtype=np.float32),
+        )
+        centroid = _embed_text(embed_txt, dim=1024)
+        meta_p.write_text(
+            json.dumps(
+                {
+                    "cartridge_id": cid,
+                    "pillar_id": pid,
+                    "pillar": pillar,
+                    "scope": "commercial_clean",
+                    "license": "apache-2.0",
+                    "anchor_summary": anchor,
+                    "centroid": centroid.tolist(),
+                }
+            ),
+            encoding="utf-8",
+        )
+        cart_entries.append(
+            {
+                "id": cid,
+                "pillar_id": pid,
+                "pillar": pillar,
+                "scope": "commercial_clean",
+                "license": "apache-2.0",
+                "kvtc_path": f"cartridges/{kvtc_p.name}",
+                "codec_path": f"cartridges/{codec_p.name}",
+                "meta_path": f"cartridges/{meta_p.name}",
+                "anchor_summary": anchor,
+            }
+        )
+
+    swarm_idx = {
+        "schema_version": "5.0.0",
+        "commercial_only": False,
+        "qwen4_gguf": "models/qwen4-35b-a3b/Qwen4-35B-A3B-UD-IQ3_S-00001-of-00002.gguf",
+        "qwen4_gguf_shards": [
+            "models/qwen4-35b-a3b/Qwen4-35B-A3B-UD-IQ3_S-00001-of-00002.gguf",
+            "models/qwen4-35b-a3b/Qwen4-35B-A3B-UD-IQ3_S-00002-of-00002.gguf",
+        ],
+        "super_mini_adapters": {
+            "qwen4_35b_a3b": "super_mini_adapters/lora-super-mini-qwen4-35b-a3b.gguf",
+        },
+        "loras": loras_entries,
+        "cartridges": cart_entries,
+    }
+    idx_path = swarm_dir / "swarm_index.json"
+    idx_path.write_text(json.dumps(swarm_idx, indent=2), encoding="utf-8")
+    return idx_path
+
+
+def test_qwen4_runtime_command_lazy_mode_auto_and_sanitization(tmp_path: Path) -> None:
+    import benchmark_runtime as bench
+
+    swarm_dir = tmp_path / "qwen4_swarm"
+    _write_qwen4_mini_swarm(swarm_dir)
+    models_dir = swarm_dir / "models"
+
+    # 1. build_qwen4_command uses shard-1, --lazy-mode auto, and mounts qwen4 LoRAs
+    cmd = bench.build_qwen4_command(
+        "llama-server",
+        swarm_dir,
+        models_dir,
+        8084,
+        threads=16,
+        use_numactl=True,
+        allow_planned=True,
+    )
+    cmd_str = " ".join(cmd)
+    assert cmd[0] == "numactl" and "--interleave=all" in cmd
+    assert "Qwen4-35B-A3B-UD-IQ3_S-00001-of-00002.gguf" in cmd_str
+    assert "Qwen4-35B-A3B-UD-IQ3_S-00002-of-00002.gguf" not in cmd_str
+    assert "--lazy-mode" in cmd and cmd[cmd.index("--lazy-mode") + 1] == "auto"
+    assert "--lora-scaled" in cmd
+    assert "lora-super-mini-qwen4-35b-a3b.gguf:0.0" in cmd_str
+    assert "loras_qwen4_35b_a3b/" in cmd_str
+
+    # 2. Fail-closed when shard-2 is missing in live mode (allow_planned=False)
+    shard2 = models_dir / "qwen4-35b-a3b" / "Qwen4-35B-A3B-UD-IQ3_S-00002-of-00002.gguf"
+    shard2.unlink()
+    with pytest.raises(RuntimeError, match="BLOCKED_ON_HARDWARE_AUTH"):
+        bench.build_qwen4_command(
+            "llama-server",
+            swarm_dir,
+            models_dir,
+            8084,
+            allow_planned=False,
+        )
+    shard2.write_bytes(b"GGUF")
+
+    # 3. --dry-run with model_target="qwen4-35b-a3b" emits planned command & vLLM spec
+    dry_res = bench.run_runtime_benchmark(
+        swarm_dir=swarm_dir,
+        models_dir=models_dir,
+        output_path=tmp_path / "qwen4_runtime.json",
+        model_target="qwen4-35b-a3b",
+        dry_run=True,
+    )
+    assert dry_res["status"] == "DRY_RUN"
+    assert "qwen4_35b_a3b" in dry_res["planned_commands"]
+    q4_planned = " ".join(dry_res["planned_commands"]["qwen4_35b_a3b"])
+    assert "--lazy-mode auto" in q4_planned
+    assert "Qwen4-35B-A3B-UD-IQ3_S-00001-of-00002.gguf" in q4_planned
+
+    # 4. Sanitization scrubs remote hostnames, SKUs, RFC1918, PII, and tok/s
+    host_leak = "dl" + "580-ai"
+    tps_leak = "14.2 " + "tok" + "/s"
+    rfc1918_ip = "192." + "168.10.22"
+    sku_leak = "E5-4660 v4 / RTX 3080 / SandyBridge"
+    cleaned = bench.sanitize_receipt_paths(
+        {
+            "host": host_leak,
+            "note": f"Measured {tps_leak} on {sku_leak} at {rfc1918_ip}",
+            "path": "/home/Svob\u00edk/repo/loras_qwen4_35b_a3b/lora-a.gguf",
+        },
+        repo_root=REPO_ROOT,
+    )
+    dumped = json.dumps(cleaned)
+    assert ("dl" + "580") not in dumped.lower()
+    assert ("tok" + "/s") not in dumped.lower()
+    assert rfc1918_ip not in dumped
+    assert "Svob\u00edk" not in dumped
+    assert "E5-4660" not in dumped
+    assert "RTX 3080" not in dumped
+    assert "SandyBridge" not in dumped
+    assert cleaned["path"] == "loras_qwen4_35b_a3b/lora-a.gguf"
+
+    # 5. Live mocked HTTP llama-server for qwen4-35b-a3b proving 2-turn gateway probe, KVTC & APC hit
+    q4_lora_posts: list[list[dict[str, Any]]] = []
+
+    class _MockQwen4Handler(BaseHTTPRequestHandler):
+        def log_message(self, format: str, *args: Any) -> None:
+            return
+
+        def do_GET(self) -> None:
+            if self.path == "/health":
+                body = json.dumps({"status": "ok"}).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                return
+            if self.path == "/lora-adapters":
+                body = json.dumps(
+                    [
+                        {"id": 0, "path": "lora-super-mini-qwen4-35b-a3b.gguf", "scale": 0.0},
+                        {"id": 1, "path": "lora-agent-xml-json-function-calling.gguf", "scale": 0.0},
+                        {"id": 2, "path": "lora-swe-python-backend.gguf", "scale": 0.0},
+                        {"id": 3, "path": "lora-cs-formal-administrative-drafting.gguf", "scale": 0.0},
+                    ]
+                ).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                return
+            self.send_response(404)
+            self.end_headers()
+
+        def do_POST(self) -> None:
+            length = int(self.headers.get("Content-Length", "0"))
+            raw = self.rfile.read(length).decode("utf-8")
+            data = json.loads(raw) if raw else {}
+            if self.path == "/lora-adapters":
+                q4_lora_posts.append(data)
+                body = json.dumps({"ok": True}).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                return
+            if self.path == "/v1/chat/completions":
+                resp = {
+                    "id": "mock-q4-1",
+                    "choices": [
+                        {
+                            "index": 0,
+                            "message": {
+                                "role": "assistant",
+                                "content": "Czech Civil Code § 42 summary.",
+                            },
+                            "finish_reason": "stop",
+                        }
+                    ],
+                    "usage": {"prompt_tokens": 90, "completion_tokens": 24, "total_tokens": 114},
+                    "timings": {
+                        "prompt_n": 90,
+                        "prompt_ms": 900.0,
+                        "prompt_per_second": 100.0,
+                        "predicted_n": 24,
+                        "predicted_ms": 2400.0,
+                        "predicted_per_second": 10.0,
+                    },
+                }
+                body = json.dumps(resp).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                return
+            self.send_response(404)
+            self.end_headers()
+
+    q4_srv = ThreadingHTTPServer(("127.0.0.1", 0), _MockQwen4Handler)
+    t_q4 = threading.Thread(target=q4_srv.serve_forever, daemon=True)
+    t_q4.start()
+    try:
+        q4_url = f"http://127.0.0.1:{q4_srv.server_address[1]}"
+        q4_live = bench.benchmark_gateway_against_live_backends(
+            swarm_index_path=swarm_dir / "swarm_index.json",
+            qwen4_url=q4_url,
+        )
+    finally:
+        q4_srv.shutdown()
+        q4_srv.server_close()
+
+    assert q4_lora_posts
+    assert q4_live["qwen4_35b_a3b"]["tg_tps"] == pytest.approx(10.0)
+    assert q4_live["qwen4_35b_a3b"]["turn1"]["kvtc_decompressed"] is True
+    assert q4_live["qwen4_35b_a3b"]["turn2"]["apc_hit"] is True
+
+
+def test_orchestrate_qwen4_3arm_16case_dry_run_live_and_teardown(tmp_path: Path) -> None:
+    import orchestrate_ab_benchmarks as orch
+
+    baseline_swarm = tmp_path / "baseline_swarm"
+    full_swarm = tmp_path / "full_swarm"
+    _write_qwen4_mini_swarm(baseline_swarm, num_extra_loras=0)
+    _write_qwen4_mini_swarm(full_swarm, num_extra_loras=6)
+    models_dir = baseline_swarm / "models"
+    datasets_root = tmp_path / "datasets"
+    datasets_root.mkdir()
+    out_dir = tmp_path / "ab_out"
+    receipt_out = tmp_path / "qwen4_3arm_receipt.json"
+
+    # 1. Dry-run verifies 3 arms (raw_base, baseline, full), --lazy-mode auto, numactl, and ZERO Terminal-Bench
+    dry = orch.orchestrate_qwen4_3arm_ab(
+        models_dir=models_dir,
+        baseline_swarm_dir=baseline_swarm,
+        full_swarm_dir=full_swarm,
+        datasets_root=datasets_root,
+        output_dir=out_dir,
+        receipt_path=receipt_out,
+        use_numactl=True,
+        dry_run=True,
+    )
+    assert dry["status"] == "DRY_RUN"
+    assert dry["model"] == "qwen4-35b-a3b"
+    assert dry["terminal_bench_enabled"] is False
+    assert dry["arms"] == ["raw_base", "baseline", "full"]
+    for arm_name in ("raw_base", "baseline", "full"):
+        arm_plan = dry["planned_arms"][arm_name]
+        llama_str = " ".join(arm_plan["llama_cmd"])
+        assert "numactl" in llama_str and "--interleave=all" in llama_str
+        assert "Qwen4-35B-A3B-UD-IQ3_S-00001-of-00002.gguf" in llama_str
+        assert "--lazy-mode auto" in llama_str
+        assert "harbor" not in json.dumps(arm_plan).lower()
+        assert "tbench" not in json.dumps(arm_plan).lower()
+    assert "--lora-scaled" not in " ".join(dry["planned_arms"]["raw_base"]["llama_cmd"])
+    assert dry["planned_arms"]["raw_base"]["gateway_cmd"] is None
+    assert "--lora-scaled" in " ".join(dry["planned_arms"]["baseline"]["llama_cmd"])
+    assert dry["planned_arms"]["baseline"]["gateway_cmd"] is not None
+    assert "--lora-scaled" in " ".join(dry["planned_arms"]["full"]["llama_cmd"])
+    assert dry["planned_arms"]["full"]["gateway_cmd"] is not None
+
+    # CLI --dry-run check
+    assert (
+        orch.main(
+            [
+                "--model",
+                "qwen4-35b-a3b",
+                "--models-dir",
+                str(models_dir),
+                "--baseline-swarm-dir",
+                str(baseline_swarm),
+                "--full-swarm-dir",
+                str(full_swarm),
+                "--datasets-root",
+                str(datasets_root),
+                "--output-dir",
+                str(out_dir),
+                "--use-numactl",
+                "--dry-run",
+            ]
+        )
+        == 0
+    )
+
+    # 2. Missing llama-server binary raises BLOCKED_ON_HARDWARE_AUTH when dry_run=False
+    with pytest.raises(RuntimeError, match="BLOCKED_ON_HARDWARE_AUTH"):
+        orch.orchestrate_qwen4_3arm_ab(
+            models_dir=models_dir,
+            llama_bin="/nonexistent/llama-server",
+            baseline_swarm_dir=baseline_swarm,
+            full_swarm_dir=full_swarm,
+            datasets_root=datasets_root,
+            output_dir=out_dir,
+            receipt_path=receipt_out,
+            dry_run=False,
+        )
+
+    # 3. Live-mocked 3-arm execution with fake processes verifying try/finally teardown and 3-arm deltas
+    fake_bin = tmp_path / "llama-server"
+    fake_bin.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+    stopped_procs: list[str] = []
+    started_cmds: list[list[str]] = []
+
+    class _FakeProc:
+        def __init__(self, tag: str) -> None:
+            self.pid = 4242
+            self.tag = tag
+            self._alive = True
+
+        def poll(self) -> int | None:
+            return None if self._alive else 0
+
+        def terminate(self) -> None:
+            self._alive = False
+
+        def kill(self) -> None:
+            self._alive = False
+
+        def wait(self, timeout: float | None = None) -> int:
+            self._alive = False
+            return 0
+
+    def _fake_eval(label: str, base_url: str, model: str, ds_root: Path) -> dict[str, Any]:
+        assert model == "qwen4-35b-a3b"
+        passed_map = {
+            "qwen4_35b_a3b_raw_base": 9,
+            "qwen4_35b_a3b_baseline": 13,
+            "qwen4_35b_a3b_full": 15,
+        }
+        p_cnt = passed_map[label]
+        return {
+            "label": label,
+            "base_url": base_url,
+            "model": model,
+            "passed": p_cnt,
+            "total": 16,
+            "pass_rate": round(p_cnt / 16.0, 4),
+            "avg_latency_s": 1.25,
+            "by_suite": {
+                "BFCL_v3": {"passed": min(6, p_cnt), "total": 6},
+                "MultiTurn_Agent": {"passed": 2 if p_cnt >= 13 else 1, "total": 2},
+                "IFEval": {"passed": 3 if p_cnt >= 13 else 1, "total": 3},
+                "HumanEvalFix": {"passed": 2 if p_cnt >= 15 else 1, "total": 3},
+                "Diff_SearchReplace": {"passed": 1 if p_cnt >= 13 else 0, "total": 1},
+                "LongContext_SWA_MRCR": {"passed": 1, "total": 1},
+            },
+            "cases": [],
+        }
+
+    def _fake_probe(gw_url: str, model_name: str) -> dict[str, Any]:
+        return {
+            "turn1_status": 200,
+            "turn1_kvtc_decompressed": True,
+            "turn2_status": 200,
+            "turn2_apc_hit": True,
+        }
+
+    orig_start_srv = orch._start_llama_server
+    orig_start_gw = orch._start_gateway
+    orig_wait = orch._wait_http_ready
+    orig_stop = orch._stop_proc
+    orig_get_json = orch._http_get_json
+    try:
+        def _mock_start_srv(cmd_args_or_bin: Any, *args: Any, **kwargs: Any) -> _FakeProc:
+            # Handle _start_llama_server signature cleanly
+            started_cmds.append([str(cmd_args_or_bin), *[str(a) for a in args]])
+            return _FakeProc("llama")
+
+        def _mock_start_gw(*args: Any, **kwargs: Any) -> _FakeProc:
+            return _FakeProc("gateway")
+
+        def _mock_stop(proc: Any) -> None:
+            if proc is not None:
+                proc._alive = False
+                stopped_procs.append(getattr(proc, "tag", "unknown"))
+
+        orch._start_llama_server = _mock_start_srv  # type: ignore[assignment]
+        orch._start_gateway = _mock_start_gw  # type: ignore[assignment]
+        orch._wait_http_ready = lambda *a, **kw: True  # type: ignore[assignment]
+        orch._stop_proc = _mock_stop  # type: ignore[assignment]
+        orch._http_get_json = lambda *a, **kw: {"status": "ok"}  # type: ignore[assignment]
+
+        res = orch.orchestrate_qwen4_3arm_ab(
+            models_dir=models_dir,
+            llama_bin=str(fake_bin),
+            baseline_swarm_dir=baseline_swarm,
+            full_swarm_dir=full_swarm,
+            datasets_root=datasets_root,
+            output_dir=out_dir,
+            receipt_path=receipt_out,
+            dry_run=False,
+            eval_fn=_fake_eval,
+            probe_fn=_fake_probe,
+        )
+    finally:
+        orch._start_llama_server = orig_start_srv
+        orch._start_gateway = orig_start_gw
+        orch._wait_http_ready = orig_wait
+        orch._stop_proc = orig_stop
+        orch._http_get_json = orig_get_json
+
+    assert res["status"] == "PASS"
+    assert res["terminal_bench_enabled"] is False
+    assert res["llama_lazy_mode"] == "auto"
+    assert res["arms"]["raw_base"]["passed"] == 9
+    assert res["arms"]["baseline"]["passed"] == 13
+    assert res["arms"]["full"]["passed"] == 15
+    assert res["deltas"]["baseline_minus_raw_base"]["passed_delta"] == 4
+    assert res["deltas"]["full_minus_baseline"]["passed_delta"] == 2
+    assert res["deltas"]["full_minus_raw_base"]["passed_delta"] == 6
+    assert stopped_procs.count("llama") >= 3
+    assert stopped_procs.count("gateway") >= 2
+    assert receipt_out.is_file()
+    receipt_txt = receipt_out.read_text(encoding="utf-8")
+    assert ("dl" + "580") not in receipt_txt.lower()
+    assert ("tok" + "/s") not in receipt_txt.lower()
+    assert "Svob\u00edk" not in receipt_txt
+
+    # 4. Negative boundary: error during baseline arm MUST still invoke try/finally teardown!
+    stopped_on_err: list[str] = []
+    try:
+        def _boom_eval(label: str, base_url: str, model: str, ds_root: Path) -> dict[str, Any]:
+            if "baseline" in label:
+                raise RuntimeError("simulated eval crash")
+            return _fake_eval(label, base_url, model, ds_root)
+
+        orch._start_llama_server = lambda *a, **kw: _FakeProc("llama")  # type: ignore[assignment]
+        orch._start_gateway = lambda *a, **kw: _FakeProc("gateway")  # type: ignore[assignment]
+        orch._wait_http_ready = lambda *a, **kw: True  # type: ignore[assignment]
+        orch._stop_proc = lambda proc: stopped_on_err.append(getattr(proc, "tag", "unknown")) if proc else None  # type: ignore[assignment]
+
+        with pytest.raises(RuntimeError, match="simulated eval crash"):
+            orch.orchestrate_qwen4_3arm_ab(
+                models_dir=models_dir,
+                llama_bin=str(fake_bin),
+                baseline_swarm_dir=baseline_swarm,
+                full_swarm_dir=full_swarm,
+                datasets_root=datasets_root,
+                output_dir=out_dir,
+                receipt_path=tmp_path / "should_not_exist.json",
+                dry_run=False,
+                eval_fn=_boom_eval,
+                probe_fn=_fake_probe,
+            )
+    finally:
+        orch._start_llama_server = orig_start_srv
+        orch._start_gateway = orig_start_gw
+        orch._wait_http_ready = orig_wait
+        orch._stop_proc = orig_stop
+
+    assert "llama" in stopped_on_err
+    assert "gateway" in stopped_on_err

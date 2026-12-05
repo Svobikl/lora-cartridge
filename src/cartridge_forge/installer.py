@@ -17,10 +17,16 @@ from cartridge_forge.gguf_lora_trainer import GGUFLoRATrainerError, GGUFReader
 from cartridge_forge.inkling_tool_cure import InklingCureError, build_inkling_jinja_patch
 
 LLAMA_CPP_REPO_URL = "https://github.com/ggml-org/llama.cpp.git"
-LLAMA_CPP_COMMIT = "5917b39ff7b58a808eced9d5c3d63b06f57d6972"
+LLAMA_CPP_COMMIT = "72a780e6a6b5e64aee96379f67765760003d7948"
 
 QWEN_GGUF_REPO = "UkisAI/Swift-1.5-Qwen3.8-27B-GSQ-RCO-GGUF"
 QWEN_GGUF_FILE = "Swift-1.5-Qwen3.8-27B-GSQ-RCO-IQ3_XXS-mtp.gguf"
+
+QWEN4_GGUF_REPO = "unsloth/Qwen4-35B-A3B-GGUF"
+QWEN4_GGUF_SHARDS: tuple[str, str] = (
+    "Qwen4-35B-A3B-UD-IQ3_S-00001-of-00002.gguf",
+    "Qwen4-35B-A3B-UD-IQ3_S-00002-of-00002.gguf",
+)
 
 INKLING_GGUF_REPO = "ISTA-DASLab/Inkling-2-Mini-GSQ-RCO-GGUF"
 INKLING_GGUF_FILE = "Inkling-2-Mini-GSQ-RCO-IQ3_S.gguf"
@@ -80,9 +86,12 @@ _WINDOWS_DRIVE_RE = re.compile(r"^[A-Za-z]:[/\\]")
 _KNOWN_SWARM_ANCHORS = (
     "models/",
     "loras_qwen35/",
+    "loras_qwen4_35b_a3b/",
+    "loras_qwen4/",
     "loras_inkling2/",
     "loras/",
     "cartridges/",
+    "super_mini_adapters/",
     "super_mini/",
     "hotpool_loras/",
 )
@@ -638,6 +647,17 @@ def rewrite_swarm_index_paths(index_path: str | Path, install_dir: str | Path) -
         data["qwen_gguf"] = _rewrite_portable_path(
             data["qwen_gguf"], rel_set, by_name, fallback_prefix="models/qwen3.8-27b"
         )
+    if isinstance(data.get("qwen4_gguf"), str) and data["qwen4_gguf"]:
+        data["qwen4_gguf"] = _rewrite_portable_path(
+            data["qwen4_gguf"], rel_set, by_name, fallback_prefix="models/qwen4-35b-a3b"
+        )
+    if isinstance(data.get("qwen4_gguf_shards"), list):
+        data["qwen4_gguf_shards"] = [
+            _rewrite_portable_path(s, rel_set, by_name, fallback_prefix="models/qwen4-35b-a3b")
+            if isinstance(s, str) and s
+            else s
+            for s in data["qwen4_gguf_shards"]
+        ]
     if isinstance(data.get("inkling_gguf"), str) and data["inkling_gguf"]:
         data["inkling_gguf"] = _rewrite_portable_path(
             data["inkling_gguf"], rel_set, by_name, fallback_prefix="models/inkling-2-mini"
@@ -657,6 +677,14 @@ def rewrite_swarm_index_paths(index_path: str | Path, install_dir: str | Path) -
         if isinstance(entry.get("qwen35"), dict) and isinstance(entry["qwen35"].get("output_path"), str):
             entry["qwen35"]["output_path"] = _rewrite_portable_path(
                 entry["qwen35"]["output_path"], rel_set, by_name, fallback_prefix="loras_qwen35"
+            )
+        if isinstance(entry.get("qwen4_35b_a3b_path"), str) and entry["qwen4_35b_a3b_path"]:
+            entry["qwen4_35b_a3b_path"] = _rewrite_portable_path(
+                entry["qwen4_35b_a3b_path"], rel_set, by_name, fallback_prefix="loras_qwen4_35b_a3b"
+            )
+        if isinstance(entry.get("qwen4_35b_a3b"), dict) and isinstance(entry["qwen4_35b_a3b"].get("output_path"), str):
+            entry["qwen4_35b_a3b"]["output_path"] = _rewrite_portable_path(
+                entry["qwen4_35b_a3b"]["output_path"], rel_set, by_name, fallback_prefix="loras_qwen4_35b_a3b"
             )
         if isinstance(entry.get("inkling2_path"), str) and entry["inkling2_path"]:
             entry["inkling2_path"] = _rewrite_portable_path(
@@ -755,7 +783,15 @@ def _default_hf_download(repo_id: str, repo_type: str, filename: str, dest_path:
 
 
 INSTALL_PROFILES = ("basic", "scientific_full")
-INSTALL_MODELS = ("both", "inkling", "qwen")
+INSTALL_MODELS = ("both", "all", "inkling", "qwen", "qwen4")
+_MODEL_ALIASES: dict[str, str] = {"qwen4-35b-a3b": "qwen4"}
+
+
+def _normalize_model_selection(model_selection: str) -> str:
+    canonical = _MODEL_ALIASES.get(model_selection, model_selection)
+    if canonical not in INSTALL_MODELS:
+        raise ValueError(f"Unsupported model selection '{model_selection}'. Choose from {INSTALL_MODELS}.")
+    return canonical
 
 
 def _build_download_plan(
@@ -766,91 +802,116 @@ def _build_download_plan(
 ) -> list[dict[str, str]]:
     if install_profile not in INSTALL_PROFILES:
         raise ValueError(f"Unsupported install profile '{install_profile}'. Choose from {INSTALL_PROFILES}.")
-    if model_selection not in INSTALL_MODELS:
-        raise ValueError(f"Unsupported model selection '{model_selection}'. Choose from {INSTALL_MODELS}.")
+    canonical_model = _normalize_model_selection(model_selection)
     upstream = cfg["upstream_models"]
     qwen = upstream["qwen3.8-27b"]
     inkling = upstream["inkling-2-mini"]
     ds_repo = cfg["hf_dataset_repo"]
 
-    want_qwen = model_selection in {"both", "qwen"}
-    want_inkling = model_selection in {"both", "inkling"}
+    want_qwen = canonical_model in {"both", "all", "qwen"}
+    want_inkling = canonical_model in {"both", "all", "inkling"}
+    want_qwen4 = canonical_model in {"all", "qwen4"}
+    qwen4_only = canonical_model == "qwen4"
 
     plan: list[dict[str, str]] = []
+    seen_downloads: set[tuple[str, str]] = set()
+
+    def _append_item(repo_id: str, repo_type: str, filename: str, dest_rel: str) -> None:
+        key = (repo_id, filename)
+        if key in seen_downloads:
+            return
+        seen_downloads.add(key)
+        plan.append(
+            {
+                "repo_id": repo_id,
+                "repo_type": repo_type,
+                "filename": filename,
+                "dest_rel": dest_rel,
+            }
+        )
+
     if want_qwen:
-        plan.append(
-            {
-                "repo_id": qwen["repo_id"],
-                "repo_type": "model",
-                "filename": qwen["filename"],
-                "dest_rel": f"{qwen['target_subdir']}/{qwen['filename']}",
-            }
+        _append_item(
+            qwen["repo_id"],
+            "model",
+            qwen["filename"],
+            f"{qwen['target_subdir']}/{PurePosixPath(qwen['filename']).name}",
         )
-    if want_inkling:
-        plan.append(
-            {
-                "repo_id": inkling["repo_id"],
-                "repo_type": "model",
-                "filename": inkling["filename"],
-                "dest_rel": f"{inkling['target_subdir']}/{inkling['filename']}",
-            }
-        )
-        plan.append(
-            {
-                "repo_id": inkling["repo_id"],
-                "repo_type": "model",
-                "filename": inkling["draft_filename"],
-                "dest_rel": f"{inkling['target_subdir']}/{inkling['draft_filename']}",
-            }
-        )
-
-    for fname in ds_repo.get("files", []):
-        if fname == "inkling_cured.jinja" and not want_inkling:
-            continue
-        plan.append(
-            {
-                "repo_id": ds_repo["repo_id"],
-                "repo_type": ds_repo.get("repo_type", "dataset"),
-                "filename": fname,
-                "dest_rel": fname,
-            }
-        )
-
-    for arch in ds_repo.get("archives_commercial", []):
-        if arch.startswith("loras_qwen35_") and not want_qwen:
-            continue
-        if arch.startswith("loras_inkling2_") and not want_inkling:
-            continue
-        plan.append(
-            {
-                "repo_id": ds_repo["repo_id"],
-                "repo_type": ds_repo.get("repo_type", "dataset"),
-                "filename": arch,
-                "dest_rel": f"downloads/{arch}",
-            }
-        )
-
-    if install_profile == "scientific_full":
-        for arch in ds_repo.get("archives_scientific_expansion", []):
-            plan.append(
-                {
-                    "repo_id": ds_repo["repo_id"],
-                    "repo_type": ds_repo.get("repo_type", "dataset"),
-                    "filename": arch,
-                    "dest_rel": f"downloads/{arch}",
-                }
+    if want_qwen4:
+        qwen4 = upstream.get("qwen4-35b-a3b")
+        if not isinstance(qwen4, dict):
+            raise InstallerError("Missing 'qwen4-35b-a3b' entry in hardware_profiles.json upstream_models.")
+        shard_files = qwen4.get("shard_filenames") or [qwen4["filename"]]
+        for shard_fname in shard_files:
+            _append_item(
+                qwen4["repo_id"],
+                "model",
+                shard_fname,
+                f"{qwen4['target_subdir']}/{PurePosixPath(shard_fname).name}",
             )
+    if want_inkling:
+        _append_item(
+            inkling["repo_id"],
+            "model",
+            inkling["filename"],
+            f"{inkling['target_subdir']}/{PurePosixPath(inkling['filename']).name}",
+        )
+        _append_item(
+            inkling["repo_id"],
+            "model",
+            inkling["draft_filename"],
+            f"{inkling['target_subdir']}/{PurePosixPath(inkling['draft_filename']).name}",
+        )
+
+    ds_repo_id = ds_repo["repo_id"]
+    ds_repo_type = ds_repo.get("repo_type", "dataset")
+
+    if qwen4_only:
+        for fname in ds_repo.get("qwen4_files", ["swarm_index_qwen4.json"]):
+            dest_rel = "swarm_index.json" if fname == "swarm_index_qwen4.json" else fname
+            _append_item(ds_repo_id, ds_repo_type, fname, dest_rel)
+
+        for arch in ds_repo.get(
+            "archives_qwen4_commercial",
+            ["super_mini_qwen4.tar.gz", "loras_qwen4_124.tar.gz", "cartridges_commercial_245.tar.gz"],
+        ):
+            _append_item(ds_repo_id, ds_repo_type, arch, f"downloads/{arch}")
+
+        if install_profile == "scientific_full":
+            for arch in ds_repo.get(
+                "archives_qwen4_scientific_expansion",
+                ["loras_qwen4_science_expansion.tar.gz", "science_ultraterminals_expansion.tar.gz"],
+            ):
+                _append_item(ds_repo_id, ds_repo_type, arch, f"downloads/{arch}")
+    else:
+        for fname in ds_repo.get("files", []):
+            if fname == "inkling_cured.jinja" and not want_inkling:
+                continue
+            _append_item(ds_repo_id, ds_repo_type, fname, fname)
+
+        for arch in ds_repo.get("archives_commercial", []):
+            if arch.startswith("loras_qwen35_") and not want_qwen:
+                continue
+            if arch.startswith("loras_qwen4_") and not want_qwen4:
+                continue
+            if arch.startswith("loras_inkling2_") and not want_inkling:
+                continue
+            _append_item(ds_repo_id, ds_repo_type, arch, f"downloads/{arch}")
+
+        if canonical_model == "all":
+            for arch in ds_repo.get("archives_qwen4_commercial", []):
+                _append_item(ds_repo_id, ds_repo_type, arch, f"downloads/{arch}")
+
+        if install_profile == "scientific_full":
+            for arch in ds_repo.get("archives_scientific_expansion", []):
+                _append_item(ds_repo_id, ds_repo_type, arch, f"downloads/{arch}")
+            if canonical_model == "all":
+                for arch in ds_repo.get("archives_qwen4_scientific_expansion", []):
+                    _append_item(ds_repo_id, ds_repo_type, arch, f"downloads/{arch}")
 
     if include_homelab:
         for arch in ds_repo.get("archives_homelab_nc", []):
-            plan.append(
-                {
-                    "repo_id": ds_repo["repo_id"],
-                    "repo_type": ds_repo.get("repo_type", "dataset"),
-                    "filename": arch,
-                    "dest_rel": f"downloads/{arch}",
-                }
-            )
+            _append_item(ds_repo_id, ds_repo_type, arch, f"downloads/{arch}")
 
     return plan
 
@@ -1019,13 +1080,17 @@ def run_install(
     """Execute or dry-run the universal cross-platform installer (AD-9 / M1..M2)."""
     if profile not in INSTALL_PROFILES:
         raise ValueError(f"Unsupported install profile '{profile}'. Choose from {INSTALL_PROFILES}.")
-    if model not in INSTALL_MODELS:
-        raise ValueError(f"Unsupported model selection '{model}'. Choose from {INSTALL_MODELS}.")
+    canonical_model = _normalize_model_selection(model)
     cfg_path = Path(configs_dir) / "hardware_profiles.json" if configs_dir else _DEFAULT_HW_PROFILES_PATH
     cfg = load_hardware_profiles_config(cfg_path)
     hw_detected = hw_profile if hw_profile is not None else detect_hardware_profile()
     cmake_flags = resolve_llama_cmake_flags(hw_detected)
-    vllm_target = "inkling-2-mini" if model == "inkling" else "qwen3.8-27b"
+    if canonical_model == "inkling":
+        vllm_target = "inkling-2-mini"
+    elif canonical_model == "qwen4":
+        vllm_target = "qwen4-35b-a3b"
+    else:
+        vllm_target = "qwen3.8-27b"
     vllm_spec = resolve_vllm_launch_spec(hw_detected, vllm_target) if hw_detected.get("vllm_ready") else None
 
     llama_pin = cfg["llama_cpp_pin"]
@@ -1033,7 +1098,7 @@ def run_install(
         cfg,
         include_homelab=bool(include_homelab),
         install_profile=profile,
-        model_selection=model,
+        model_selection=canonical_model,
     )
 
     install_path_arg = Path(install_dir)
@@ -1043,7 +1108,7 @@ def run_install(
             "status": "DRY_RUN",
             "install_dir": install_path_arg.as_posix(),
             "profile": profile,
-            "model": model,
+            "model": canonical_model,
             "include_homelab": bool(include_homelab),
             "mlx_enabled": bool(with_mlx),
             "mlx_plugin": mlx_plan,
@@ -1091,7 +1156,7 @@ def run_install(
     swarm_index_path = rewrite_swarm_index_paths(dest_root / "swarm_index.json", dest_root)
 
     output_tpl_rel: str | None = None
-    if model in {"both", "inkling"}:
+    if canonical_model in {"both", "all", "inkling"}:
         inkling_rel = f"{cfg['upstream_models']['inkling-2-mini']['target_subdir']}/{cfg['upstream_models']['inkling-2-mini']['filename']}"
         inkling_gguf_path = dest_root / inkling_rel
         bundled_tpl_path = dest_root / "inkling_cured.jinja"
@@ -1122,7 +1187,7 @@ def run_install(
         "status": "INSTALLED",
         "install_dir": install_path_arg.as_posix(),
         "profile": profile,
-        "model": model,
+        "model": canonical_model,
         "include_homelab": bool(include_homelab),
         "mlx_enabled": bool(with_mlx),
         "mlx_plugin": mlx_result,
@@ -1153,6 +1218,8 @@ __all__ = [
     "MLX_REPO_URL",
     "QWEN_GGUF_FILE",
     "QWEN_GGUF_REPO",
+    "QWEN4_GGUF_REPO",
+    "QWEN4_GGUF_SHARDS",
     "detect_hardware_profile",
     "extract_tar_safely",
     "load_hardware_profiles_config",

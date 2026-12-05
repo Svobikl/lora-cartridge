@@ -49,6 +49,8 @@ DEFAULT_INKLING_SPECIALIST_IDS: tuple[str, ...] = (
 
 QWEN_SUPER_MINI_MIN_ENERGY = 0.85
 INKLING_SUPER_MINI_MIN_ENERGY = 0.80
+QWEN4_SUPER_MINI_MIN_ENERGY = 0.80
+QWEN4_SUPER_MINI_FILENAME = "lora-super-mini-qwen4-35b-a3b.gguf"
 
 COMMERCIAL_CLEAN_SOURCE_LICENSES: frozenset[str] = frozenset(
     {
@@ -424,10 +426,13 @@ def train_ultraterminals_lora_and_redistill(
     dataset_dir: str | Path,
     swarm_dir: str | Path,
     *,
-    qwen_base_gguf: str | Path,
-    inkling_base_gguf: str | Path,
-    qwen_super_adapter_gguf: str | Path,
+    qwen_base_gguf: str | Path | None = None,
+    inkling_base_gguf: str | Path | None = None,
+    qwen_super_adapter_gguf: str | Path | None = None,
     inkling_specialist_paths: Sequence[str | Path] | None = None,
+    qwen4_base_gguf: str | Path | None = None,
+    qwen4_super_adapter_gguf: str | Path | None = None,
+    qwen4_specialist_paths: Sequence[str | Path] | None = None,
     replay_samples: Sequence[Any] | None = None,
     datasets_root: str | Path | None = None,
     datasets_registry: str | Path = "configs/commercial_datasets_v5.json",
@@ -440,12 +445,14 @@ def train_ultraterminals_lora_and_redistill(
     max_samples: int = 64,
     qwen_merge_weights: Sequence[float] = (0.75, 0.25),
     inkling_merge_weights: Sequence[float] | None = None,
+    qwen4_merge_weights: Sequence[float] | None = None,
     apply_inkling_loop_scaling: bool = False,
     qwen_min_energy: float = QWEN_SUPER_MINI_MIN_ENERGY,
     inkling_min_energy: float = INKLING_SUPER_MINI_MIN_ENERGY,
+    qwen4_min_energy: float = QWEN4_SUPER_MINI_MIN_ENERGY,
     resume_if_valid: bool = False,
 ) -> dict[str, Any]:
-    """Train lora-terminal-ultraterminals-agent (r=16, alpha=32), re-distill both r=24 Super-Mini-Adapters, and update swarm_index.json."""
+    """Train lora-terminal-ultraterminals-agent (r=16, alpha=32), re-distill r=24 Super-Mini-Adapters, and update swarm_index.json."""
     swarm_root = Path(swarm_dir)
     idx_path = Path(swarm_index_path) if swarm_index_path is not None else swarm_root / "swarm_index.json"
     if not idx_path.is_file():
@@ -455,22 +462,61 @@ def train_ultraterminals_lora_and_redistill(
     if not isinstance(idx_data, dict) or not isinstance(idx_data.get("loras"), list):
         raise ValueError(f"Invalid swarm_index.json structure at {idx_path.as_posix()}")
 
-    qwen_super_src = Path(qwen_super_adapter_gguf)
-    if not qwen_super_src.is_file():
-        raise GGUFLoRATrainerError(f"Qwen super-adapter GGUF not found: {qwen_super_src.as_posix()}")
+    run_qwen_inkling = any(
+        x is not None for x in (qwen_base_gguf, inkling_base_gguf, qwen_super_adapter_gguf)
+    )
+    run_qwen4 = qwen4_base_gguf is not None
+    if not run_qwen_inkling and not run_qwen4:
+        raise GGUFLoRATrainerError(
+            "Provide either qwen4_base_gguf or (qwen_base_gguf, inkling_base_gguf, qwen_super_adapter_gguf)."
+        )
 
-    if inkling_specialist_paths is not None:
-        spec_paths = [Path(p) for p in inkling_specialist_paths]
-    else:
-        spec_paths = [
-            swarm_root / "loras_inkling2" / f"{lid}.gguf"
-            for lid in DEFAULT_INKLING_SPECIALIST_IDS
-        ]
-    if not spec_paths:
-        raise GGUFLoRATrainerError("inkling_specialist_paths must be non-empty.")
-    for sp in spec_paths:
-        if not sp.is_file():
-            raise GGUFLoRATrainerError(f"Missing Inkling specialist LoRA GGUF: {sp.as_posix()}")
+    qwen_super_src: Path | None = None
+    spec_paths: list[Path] = []
+    if run_qwen_inkling:
+        if qwen_base_gguf is None or inkling_base_gguf is None or qwen_super_adapter_gguf is None:
+            raise GGUFLoRATrainerError(
+                "qwen_base_gguf, inkling_base_gguf, and qwen_super_adapter_gguf must all be provided for Qwen3.5+Inkling2."
+            )
+        qwen_super_src = Path(qwen_super_adapter_gguf)
+        if not qwen_super_src.is_file():
+            raise GGUFLoRATrainerError(f"Qwen super-adapter GGUF not found: {qwen_super_src.as_posix()}")
+
+        if inkling_specialist_paths is not None:
+            spec_paths = [Path(p) for p in inkling_specialist_paths]
+        else:
+            spec_paths = [
+                swarm_root / "loras_inkling2" / f"{lid}.gguf"
+                for lid in DEFAULT_INKLING_SPECIALIST_IDS
+            ]
+        if not spec_paths:
+            raise GGUFLoRATrainerError("inkling_specialist_paths must be non-empty.")
+        for sp in spec_paths:
+            if not sp.is_file():
+                raise GGUFLoRATrainerError(f"Missing Inkling specialist LoRA GGUF: {sp.as_posix()}")
+
+    qwen4_super_src: Path | None = None
+    qwen4_spec_paths: list[Path] = []
+    if run_qwen4:
+        if qwen4_super_adapter_gguf is not None:
+            qwen4_super_src = Path(qwen4_super_adapter_gguf)
+            if not qwen4_super_src.is_file():
+                raise GGUFLoRATrainerError(f"Qwen4 super-adapter GGUF not found: {qwen4_super_src.as_posix()}")
+        elif qwen4_specialist_paths is not None:
+            qwen4_spec_paths = [Path(p) for p in qwen4_specialist_paths]
+            for sp in qwen4_spec_paths:
+                if not sp.is_file():
+                    raise GGUFLoRATrainerError(f"Missing Qwen4 specialist LoRA GGUF: {sp.as_posix()}")
+        else:
+            default_q4_sm = swarm_root / "super_mini_adapters" / QWEN4_SUPER_MINI_FILENAME
+            if default_q4_sm.is_file():
+                qwen4_super_src = default_q4_sm
+            else:
+                qwen4_spec_paths = sorted(
+                    p
+                    for p in (swarm_root / "loras_qwen4_35b_a3b").glob("*.gguf")
+                    if p.stem != ULTRATERMINALS_LORA_ID
+                )
 
     corpus = extract_ultraterminals_training_corpus(dataset_dir, max_samples=max_samples)
     train_texts: list[str] = list(corpus["train_texts"])
@@ -492,90 +538,157 @@ def train_ultraterminals_lora_and_redistill(
             f"Replay mix ({len(replay_list)}/{len(train_texts)}) violates >= 15% anti-derailment floor."
         )
 
-    qwen_summary = extract_model_summary_from_gguf(qwen_base_gguf)
-    ink_summary = extract_model_summary_from_gguf(inkling_base_gguf)
-
-    qwen_lora_out = swarm_root / "loras_qwen35" / f"{ULTRATERMINALS_LORA_ID}.gguf"
-    ink_lora_out = swarm_root / "loras_inkling2" / f"{ULTRATERMINALS_LORA_ID}.gguf"
-    qwen_lora_out.parent.mkdir(parents=True, exist_ok=True)
-    ink_lora_out.parent.mkdir(parents=True, exist_ok=True)
-
-    qwen_train_res = train_lora_from_base_gguf(
-        qwen_summary,
-        train_samples=train_texts,
-        replay_samples=replay_list,
-        rank=rank,
-        alpha=alpha,
-        steps=steps,
-        lr=lr,
-        output_path=qwen_lora_out,
-        lora_id=ULTRATERMINALS_LORA_ID,
-        seed=seed,
-        resume_if_valid=resume_if_valid,
-    )
-    ink_train_res = train_lora_from_base_gguf(
-        ink_summary,
-        train_samples=train_texts,
-        replay_samples=replay_list,
-        rank=rank,
-        alpha=alpha,
-        steps=steps,
-        lr=lr,
-        output_path=ink_lora_out,
-        lora_id=ULTRATERMINALS_LORA_ID,
-        seed=seed + 1000,
-        resume_if_valid=resume_if_valid,
-    )
-
-    if ink_summary.get("architecture") in ("inkling2", "inkling2_loop") and int(ink_summary.get("num_loops", 1)) > 1:
-        if not ink_train_res.get("scaled_loop_tensors"):
-            raise GGUFLoRATrainerError(
-                "Inkling2 UltraTerminals LoRA training failed to apply alpha/num_loops scaling to looped blocks."
-            )
-
     super_mini_dir = swarm_root / "super_mini_adapters"
-    qwen_super_out = super_mini_dir / "lora-super-mini-qwen35.gguf"
-    ink_super_out = super_mini_dir / "lora-super-mini-inkling2.gguf"
-
-    qwen_svd_res = _distill_atomic_with_energy_gate(
-        source_lora_paths=[qwen_super_src, qwen_lora_out],
-        output_path=qwen_super_out,
-        target_rank=24,
-        target_alpha=48.0,
-        merge_weights=list(qwen_merge_weights),
-        base_gguf=qwen_summary,
-        architecture=str(qwen_summary["architecture"]),
-        apply_loop_scaling=False,
-        min_energy=qwen_min_energy,
-        label="Qwen3.8-27B Super-Mini",
+    existing_sm_map = (
+        dict(idx_data.get("super_mini_adapters"))
+        if isinstance(idx_data.get("super_mini_adapters"), dict)
+        else {}
     )
 
-    ink_sources = [*spec_paths, ink_lora_out]
-    ink_weights = (
-        list(inkling_merge_weights)
-        if inkling_merge_weights is not None
-        else [1.0 / float(len(ink_sources))] * len(ink_sources)
-    )
-    ink_svd_res = _distill_atomic_with_energy_gate(
-        source_lora_paths=ink_sources,
-        output_path=ink_super_out,
-        target_rank=24,
-        target_alpha=48.0,
-        merge_weights=ink_weights,
-        base_gguf=ink_summary,
-        architecture=str(ink_summary["architecture"]),
-        # train_lora_from_base_gguf already scales blk.6..17 by 1/num_loops; avoid double-scaling unless requested
-        apply_loop_scaling=apply_inkling_loop_scaling,
-        min_energy=inkling_min_energy,
-        label="Inkling-2-Mini Super-Mini",
-    )
+    qwen_train_res: dict[str, Any] | None = None
+    ink_train_res: dict[str, Any] | None = None
+    qwen_svd_res: dict[str, Any] | None = None
+    ink_svd_res: dict[str, Any] | None = None
+    qwen_lora_out: Path | None = None
+    ink_lora_out: Path | None = None
 
-    qwen_entry_meta = dict(qwen_train_res)
-    qwen_entry_meta["output_path"] = _relative_or_posix(qwen_lora_out, idx_path.parent)
-    ink_entry_meta = dict(ink_train_res)
-    ink_entry_meta["output_path"] = _relative_or_posix(ink_lora_out, idx_path.parent)
+    if run_qwen_inkling:
+        assert qwen_base_gguf is not None and inkling_base_gguf is not None and qwen_super_src is not None
+        qwen_summary = extract_model_summary_from_gguf(qwen_base_gguf)
+        ink_summary = extract_model_summary_from_gguf(inkling_base_gguf)
 
+        qwen_lora_out = swarm_root / "loras_qwen35" / f"{ULTRATERMINALS_LORA_ID}.gguf"
+        ink_lora_out = swarm_root / "loras_inkling2" / f"{ULTRATERMINALS_LORA_ID}.gguf"
+        qwen_lora_out.parent.mkdir(parents=True, exist_ok=True)
+        ink_lora_out.parent.mkdir(parents=True, exist_ok=True)
+
+        qwen_train_res = train_lora_from_base_gguf(
+            qwen_summary,
+            train_samples=train_texts,
+            replay_samples=replay_list,
+            rank=rank,
+            alpha=alpha,
+            steps=steps,
+            lr=lr,
+            output_path=qwen_lora_out,
+            lora_id=ULTRATERMINALS_LORA_ID,
+            seed=seed,
+            resume_if_valid=resume_if_valid,
+        )
+        ink_train_res = train_lora_from_base_gguf(
+            ink_summary,
+            train_samples=train_texts,
+            replay_samples=replay_list,
+            rank=rank,
+            alpha=alpha,
+            steps=steps,
+            lr=lr,
+            output_path=ink_lora_out,
+            lora_id=ULTRATERMINALS_LORA_ID,
+            seed=seed + 1000,
+            resume_if_valid=resume_if_valid,
+        )
+
+        if ink_summary.get("architecture") in ("inkling2", "inkling2_loop") and int(ink_summary.get("num_loops", 1)) > 1:
+            if not ink_train_res.get("scaled_loop_tensors"):
+                raise GGUFLoRATrainerError(
+                    "Inkling2 UltraTerminals LoRA training failed to apply alpha/num_loops scaling to looped blocks."
+                )
+
+        qwen_super_out = super_mini_dir / "lora-super-mini-qwen35.gguf"
+        ink_super_out = super_mini_dir / "lora-super-mini-inkling2.gguf"
+
+        qwen_svd_res = _distill_atomic_with_energy_gate(
+            source_lora_paths=[qwen_super_src, qwen_lora_out],
+            output_path=qwen_super_out,
+            target_rank=24,
+            target_alpha=48.0,
+            merge_weights=list(qwen_merge_weights),
+            base_gguf=qwen_summary,
+            architecture=str(qwen_summary["architecture"]),
+            apply_loop_scaling=False,
+            min_energy=qwen_min_energy,
+            label="Qwen3.8-27B Super-Mini",
+        )
+
+        ink_sources = [*spec_paths, ink_lora_out]
+        ink_weights = (
+            list(inkling_merge_weights)
+            if inkling_merge_weights is not None
+            else [1.0 / float(len(ink_sources))] * len(ink_sources)
+        )
+        ink_svd_res = _distill_atomic_with_energy_gate(
+            source_lora_paths=ink_sources,
+            output_path=ink_super_out,
+            target_rank=24,
+            target_alpha=48.0,
+            merge_weights=ink_weights,
+            base_gguf=ink_summary,
+            architecture=str(ink_summary["architecture"]),
+            # train_lora_from_base_gguf already scales blk.6..17 by 1/num_loops; avoid double-scaling unless requested
+            apply_loop_scaling=apply_inkling_loop_scaling,
+            min_energy=inkling_min_energy,
+            label="Inkling-2-Mini Super-Mini",
+        )
+        existing_sm_map["qwen35"] = _relative_or_posix(qwen_super_out, idx_path.parent)
+        existing_sm_map["inkling2"] = _relative_or_posix(ink_super_out, idx_path.parent)
+
+    qwen4_train_res: dict[str, Any] | None = None
+    qwen4_svd_res: dict[str, Any] | None = None
+    qwen4_lora_out: Path | None = None
+    if run_qwen4:
+        assert qwen4_base_gguf is not None
+        qwen4_summary = extract_model_summary_from_gguf(qwen4_base_gguf)
+        qwen4_lora_out = swarm_root / "loras_qwen4_35b_a3b" / f"{ULTRATERMINALS_LORA_ID}.gguf"
+        qwen4_lora_out.parent.mkdir(parents=True, exist_ok=True)
+        qwen4_train_res = train_lora_from_base_gguf(
+            qwen4_summary,
+            train_samples=train_texts,
+            replay_samples=replay_list,
+            rank=rank,
+            alpha=alpha,
+            steps=steps,
+            lr=lr,
+            output_path=qwen4_lora_out,
+            lora_id=ULTRATERMINALS_LORA_ID,
+            seed=seed + 2000,
+            resume_if_valid=resume_if_valid,
+        )
+        qwen4_super_out = super_mini_dir / QWEN4_SUPER_MINI_FILENAME
+        if qwen4_super_src is not None:
+            q4_sources = [qwen4_super_src, qwen4_lora_out]
+            q4_weights = list(qwen4_merge_weights) if qwen4_merge_weights is not None else [0.75, 0.25]
+        elif qwen4_spec_paths:
+            q4_sources = [*qwen4_spec_paths, qwen4_lora_out]
+            q4_weights = (
+                list(qwen4_merge_weights)
+                if qwen4_merge_weights is not None
+                else [1.0 / float(len(q4_sources))] * len(q4_sources)
+            )
+        else:
+            q4_sources = [qwen4_lora_out]
+            q4_weights = [1.0]
+
+        qwen4_svd_res = _distill_atomic_with_energy_gate(
+            source_lora_paths=q4_sources,
+            output_path=qwen4_super_out,
+            target_rank=24,
+            target_alpha=48.0,
+            merge_weights=q4_weights,
+            base_gguf=qwen4_summary,
+            architecture=str(qwen4_summary["architecture"]),
+            apply_loop_scaling=False,
+            min_energy=qwen4_min_energy,
+            label="Qwen4-35B-A3B Super-Mini",
+        )
+        existing_sm_map["qwen4_35b_a3b"] = _relative_or_posix(qwen4_super_out, idx_path.parent)
+
+    existing_ut = next(
+        (dict(rec) for rec in idx_data["loras"] if isinstance(rec, dict) and rec.get("id") == ULTRATERMINALS_LORA_ID),
+        {},
+    )
     ut_entry: dict[str, Any] = {
+        **existing_ut,
         "id": ULTRATERMINALS_LORA_ID,
         "family_id": ULTRATERMINALS_FAMILY_ID,
         "family": ULTRATERMINALS_FAMILY,
@@ -589,28 +702,38 @@ def train_ultraterminals_lora_and_redistill(
                 dim=1024,
             ).tolist()
         ],
-        "qwen35": qwen_entry_meta,
-        "qwen35_path": qwen_entry_meta["output_path"],
-        "inkling2": ink_entry_meta,
-        "inkling2_path": ink_entry_meta["output_path"],
     }
+    if qwen_train_res is not None and ink_train_res is not None and qwen_lora_out is not None and ink_lora_out is not None:
+        qwen_entry_meta = dict(qwen_train_res)
+        qwen_entry_meta["output_path"] = _relative_or_posix(qwen_lora_out, idx_path.parent)
+        ink_entry_meta = dict(ink_train_res)
+        ink_entry_meta["output_path"] = _relative_or_posix(ink_lora_out, idx_path.parent)
+        ut_entry["qwen35"] = qwen_entry_meta
+        ut_entry["qwen35_path"] = qwen_entry_meta["output_path"]
+        ut_entry["inkling2"] = ink_entry_meta
+        ut_entry["inkling2_path"] = ink_entry_meta["output_path"]
+    if qwen4_train_res is not None and qwen4_lora_out is not None:
+        qwen4_entry_meta = dict(qwen4_train_res)
+        qwen4_entry_meta["output_path"] = _relative_or_posix(qwen4_lora_out, idx_path.parent)
+        ut_entry["qwen4_35b_a3b"] = qwen4_entry_meta
+        ut_entry["qwen4_35b_a3b_path"] = qwen4_entry_meta["output_path"]
 
     updated_loras = [rec for rec in idx_data["loras"] if rec.get("id") != ULTRATERMINALS_LORA_ID]
     updated_loras.append(ut_entry)
     idx_data["loras"] = updated_loras
-    idx_data["super_mini_adapters"] = {
-        "qwen35": _relative_or_posix(qwen_super_out, idx_path.parent),
-        "inkling2": _relative_or_posix(ink_super_out, idx_path.parent),
-    }
+    idx_data["super_mini_adapters"] = existing_sm_map
+    if qwen4_base_gguf is not None:
+        idx_data["qwen4_gguf"] = Path(qwen4_base_gguf).as_posix()
     summary = dict(idx_data.get("summary") or {})
     summary["qwen35_loras_trained"] = sum(1 for rec in updated_loras if "qwen35" in rec)
     summary["inkling2_loras_trained"] = sum(1 for rec in updated_loras if "inkling2" in rec)
+    summary["qwen4_35b_a3b_loras_trained"] = sum(1 for rec in updated_loras if "qwen4_35b_a3b" in rec)
     summary["cc_by_nc_in_loras"] = 0
     idx_data["summary"] = summary
 
     _atomic_write_json(idx_path, idx_data)
 
-    return {
+    out_receipt: dict[str, Any] = {
         "status": "PASS",
         "lora_id": ULTRATERMINALS_LORA_ID,
         "family": ULTRATERMINALS_FAMILY,
@@ -623,13 +746,22 @@ def train_ultraterminals_lora_and_redistill(
             "nc_count": 0,
         },
         "replay_samples_count": len(replay_list),
-        "qwen35_train": qwen_train_res,
-        "inkling2_train": ink_train_res,
-        "qwen35_super_mini": qwen_svd_res,
-        "inkling2_super_mini": ink_svd_res,
         "swarm_index_path": idx_path.as_posix(),
         "total_indexed_loras": len(updated_loras),
     }
+    if qwen_train_res is not None:
+        out_receipt["qwen35_train"] = qwen_train_res
+    if ink_train_res is not None:
+        out_receipt["inkling2_train"] = ink_train_res
+    if qwen_svd_res is not None:
+        out_receipt["qwen35_super_mini"] = qwen_svd_res
+    if ink_svd_res is not None:
+        out_receipt["inkling2_super_mini"] = ink_svd_res
+    if qwen4_train_res is not None:
+        out_receipt["qwen4_35b_a3b_train"] = qwen4_train_res
+    if qwen4_svd_res is not None:
+        out_receipt["qwen4_35b_a3b_super_mini"] = qwen4_svd_res
+    return out_receipt
 
 
 def _build_arg_parser() -> argparse.ArgumentParser:
@@ -646,14 +778,17 @@ def _build_arg_parser() -> argparse.ArgumentParser:
 
     p_tr = sub.add_parser(
         "train-and-redistill",
-        help="Train lora-terminal-ultraterminals-agent (r=16) and re-distill both r=24 Super-Mini-Adapters.",
+        help="Train lora-terminal-ultraterminals-agent (r=16) and re-distill r=24 Super-Mini-Adapters.",
     )
     p_tr.add_argument("--dataset-dir", required=True, help="Path to harness-hub/UltraTerminals directory")
     p_tr.add_argument("--swarm-dir", required=True, help="Path to swarm directory containing swarm_index.json")
-    p_tr.add_argument("--qwen-base-gguf", required=True, help="Path to Qwen3.8-27B base GGUF")
-    p_tr.add_argument("--inkling-base-gguf", required=True, help="Path to Inkling-2-Mini base GGUF")
-    p_tr.add_argument("--qwen-super-adapter-gguf", required=True, help="Path to Qwen3.8-27B-super-adapter-lora-F16.gguf")
+    p_tr.add_argument("--qwen-base-gguf", default=None, help="Path to Qwen3.8-27B base GGUF")
+    p_tr.add_argument("--inkling-base-gguf", default=None, help="Path to Inkling-2-Mini base GGUF")
+    p_tr.add_argument("--qwen-super-adapter-gguf", default=None, help="Path to Qwen3.8-27B-super-adapter-lora-F16.gguf")
     p_tr.add_argument("--inkling-specialists", nargs="*", default=None, help="Optional 4 Inkling specialist LoRA GGUFs")
+    p_tr.add_argument("--qwen4-base-gguf", default=None, help="Path to Qwen4-35B-A3B base GGUF (shard-1 or single)")
+    p_tr.add_argument("--qwen4-super-adapter-gguf", default=None, help="Optional Qwen4 baseline Super-Mini GGUF")
+    p_tr.add_argument("--qwen4-specialists", nargs="*", default=None, help="Optional Qwen4 specialist LoRA GGUFs")
     p_tr.add_argument("--datasets-root", default=None, help="Datasets root for >=15%% general replay mix")
     p_tr.add_argument("--replay-json", default=None, help="Optional JSON file containing general replay strings")
     p_tr.add_argument("--datasets-registry", default="configs/commercial_datasets_v5.json", help="Datasets registry JSON")
@@ -666,6 +801,7 @@ def _build_arg_parser() -> argparse.ArgumentParser:
     p_tr.add_argument("--max-samples", type=int, default=64)
     p_tr.add_argument("--qwen-min-energy", type=float, default=QWEN_SUPER_MINI_MIN_ENERGY)
     p_tr.add_argument("--inkling-min-energy", type=float, default=INKLING_SUPER_MINI_MIN_ENERGY)
+    p_tr.add_argument("--qwen4-min-energy", type=float, default=QWEN4_SUPER_MINI_MIN_ENERGY)
     p_tr.add_argument("--apply-inkling-loop-scaling", action="store_true")
     p_tr.add_argument("--resume-if-valid", action="store_true")
     p_tr.add_argument("--output-json", default=None, help="Optional file path to write JSON receipt")
@@ -704,6 +840,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             inkling_base_gguf=args.inkling_base_gguf,
             qwen_super_adapter_gguf=args.qwen_super_adapter_gguf,
             inkling_specialist_paths=args.inkling_specialists,
+            qwen4_base_gguf=args.qwen4_base_gguf,
+            qwen4_super_adapter_gguf=args.qwen4_super_adapter_gguf,
+            qwen4_specialist_paths=args.qwen4_specialists,
             replay_samples=replay_override,
             datasets_root=args.datasets_root,
             datasets_registry=args.datasets_registry,
@@ -717,6 +856,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             apply_inkling_loop_scaling=bool(args.apply_inkling_loop_scaling),
             qwen_min_energy=float(args.qwen_min_energy),
             inkling_min_energy=float(args.inkling_min_energy),
+            qwen4_min_energy=float(args.qwen4_min_energy),
             resume_if_valid=bool(args.resume_if_valid),
         )
     else:

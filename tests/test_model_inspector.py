@@ -357,3 +357,65 @@ def test_audit_lora_safetensors_clean_file_passes_and_releases_handle(tmp_path: 
 def test_audit_lora_safetensors_missing_file_raises(tmp_path: Path) -> None:
     with pytest.raises(ModelInspectionError):
         audit_lora_safetensors(tmp_path / "does_not_exist.safetensors")
+
+
+def test_inspect_qwen4_35b_a3b_profile_qsa_and_forbidden_targets(supported_models: dict) -> None:
+    assert "qwen4-35b-a3b" in supported_models["model_profiles"]
+    profile = supported_models["model_profiles"]["qwen4-35b-a3b"]
+    res = inspect_model_config(
+        profile,
+        gpu_arch="SM86",
+        vram_gb=20.0,
+        quant_scheme="awq_marlin",
+        seq_len=4096,
+    )
+    assert res["profile_name"] == "qwen4-35b-a3b"
+    assert res["qsa_enabled"] is True
+    assert res["indexer_compress_ratio"] == 4
+    assert res["max_num_seqs"] >= 4
+    assert res["kv_cache_bytes_per_seq"] == 41_943_040
+    assert res["deltanet_state_bytes_per_seq"] == 94_371_840
+
+    # Allowed shared-expert + attention targets must pass
+    ok_targets = inspect_model_config(
+        {"model_type": "qwen4exp"},
+        gpu_arch="SM86",
+        vram_gb=20.0,
+        quant_scheme="awq_marlin",
+        target_modules=[
+            "attn_q",
+            "attn_k",
+            "attn_v",
+            "attn_output",
+            "ffn_gate_shexp",
+            "ffn_up_shexp",
+            "ffn_down_shexp",
+        ],
+    )
+    assert ok_targets["profile_name"] == "qwen4-35b-a3b"
+
+    # Forbidden qwen4exp targets must fail closed
+    for bad_mod in (
+        "indexer",
+        "blk.3.attn_k_indexer.weight",
+        "hc_0.weight",
+        "ple_proj",
+        "per_layer_token_embd",
+        "nextn",
+        "blk.40.attn_q",
+        "blk.0.ffn_gate_exps",
+        "router",
+        "ffn_gate_inp",
+    ):
+        with pytest.raises(ModelInspectionError):
+            inspect_model_config(
+                profile,
+                gpu_arch="SM86",
+                vram_gb=20.0,
+                quant_scheme="awq_marlin",
+                target_modules=["attn_q", bad_mod],
+            )
+
+    with pytest.raises(ModelInspectionError):
+        inspect_model_config({"model_type": "qwen4_35b_a3b"}, gpu_arch="SM86", quant_scheme="fp8")
+

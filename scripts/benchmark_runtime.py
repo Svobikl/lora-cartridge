@@ -33,6 +33,7 @@ from cartridge_forge.swarm_trainer import load_swarm_gateway_from_index  # noqa:
 from cartridge_forge.installer import (  # noqa: E402
     INKLING_DSPARK_FILE,
     INKLING_GGUF_FILE,
+    QWEN4_GGUF_SHARDS,
     QWEN_GGUF_FILE,
     detect_hardware_profile,
     resolve_llama_cmake_flags,
@@ -46,9 +47,10 @@ _RFC1918_RE = re.compile(
 )
 _LINUX_ABS_RE = re.compile(r"/(?:home|opt|mnt|Users)/[^\s\"'`,;]+")
 _HW_SKU_RE = re.compile(
-    r"\b(?:i[3579]-\d{4,5}[A-Za-z]*|E\d-\d{4}(?:\s+v\d)?|RTX\s*\d{4}(?:\s*\d+GB)?|DL\d{3}(?:\s*Gen\d)?)\b",
+    r"\b(?:i[3579]-\d{4,5}[A-Za-z]*|E\d-\d{4}[A-Za-z]*(?:\s+v\d)?|RTX\s*\d{4}(?:\s*\d+GB)?|DL\d{3}(?:-[A-Za-z0-9]+|\s*Gen\d)?|(?:Sandy|Ivy)\s*Bridge|Haswell|Broadwell|\d{4}[Xx]|Xeon(?:\s+[A-Za-z0-9-]+){0,3})\b",
     re.IGNORECASE,
 )
+_TOK_PER_SEC_RE = re.compile(r"\btok\s*/\s*s\b", re.IGNORECASE)
 
 
 def _resolve_default_swarm_dir(swarm_dir: str | Path | None = None) -> Path:
@@ -95,6 +97,7 @@ def _sanitize_string_value(val: str, repo_root: Path) -> str:
         for anchor in (
             "models/",
             "loras_qwen35/",
+            "loras_qwen4_35b_a3b/",
             "loras_inkling2/",
             "super_mini_adapters/",
             "super_mini/",
@@ -110,6 +113,7 @@ def _sanitize_string_value(val: str, repo_root: Path) -> str:
     out = _ANY_WIN_ABS_RE.sub(_strip_abs, out)
     out = _LINUX_ABS_RE.sub(_strip_abs, out)
     out = _HW_SKU_RE.sub("<hw-sku>", out)
+    out = _TOK_PER_SEC_RE.sub("tps", out)
     out = re.sub(r"(?<=/)[A-Za-z0-9_-]+_swarm(?=/|$)", "swarm", out)
     out = re.sub(r"\b[A-Za-z0-9_-]+_swarm\b", "swarm", out)
 
@@ -173,6 +177,7 @@ def resolve_gpu_cuda_readiness() -> dict[str, Any]:
         "llama_cli_flags": ["-ngl", str(gpu_hw["llama_ngl"])],
         "cmake_flags": resolve_llama_cmake_flags(gpu_hw),
         "vllm_qwen3_8": resolve_vllm_launch_spec(gpu_hw, "qwen3.8-27b"),
+        "vllm_qwen4_35b_a3b": resolve_vllm_launch_spec(gpu_hw, "qwen4-35b-a3b"),
         "vllm_inkling_2_mini": resolve_vllm_launch_spec(gpu_hw, "inkling-2-mini"),
     }
 
@@ -236,14 +241,16 @@ def extract_llama_timings(
 def _collect_lora_mount_paths(
     swarm_dir: Path,
     model_subdir: str,
-    super_mini_name: str,
+    super_mini_name: str | tuple[str, ...],
     *,
     allow_planned: bool,
 ) -> list[str]:
     mounted: list[str] = []
+    sm_names = (super_mini_name,) if isinstance(super_mini_name, str) else tuple(super_mini_name)
     super_candidates = [
-        swarm_dir / "super_mini_adapters" / super_mini_name,
-        swarm_dir / "super_mini" / super_mini_name,
+        p
+        for name in sm_names
+        for p in (swarm_dir / "super_mini_adapters" / name, swarm_dir / "super_mini" / name)
     ]
     super_found = next((p for p in super_candidates if p.is_file()), None)
     if super_found is not None:
@@ -252,7 +259,7 @@ def _collect_lora_mount_paths(
         mounted.append(f"{super_candidates[0].as_posix()}:0.0")
     else:
         raise RuntimeError(
-            f"BLOCKED_ON_HARDWARE_AUTH: Missing Super-Mini-Adapter {super_mini_name} under {swarm_dir.as_posix()}"
+            f"BLOCKED_ON_HARDWARE_AUTH: Missing Super-Mini-Adapter {sm_names[0]} under {swarm_dir.as_posix()}"
         )
 
     lora_dir = swarm_dir / model_subdir
@@ -356,6 +363,102 @@ def build_qwen_command(
         "--lora-scaled",
         lora_arg,
     ]
+    return cmd
+
+
+def build_qwen4_command(
+    llama_bin: str,
+    swarm_dir: Path,
+    models_dir: Path,
+    port: int,
+    *,
+    threads: int | None = None,
+    threads_batch: int | None = None,
+    ctx_size: int = 16384,
+    lazy_mode: str = "auto",
+    mount_loras: bool = True,
+    use_numactl: bool = False,
+    use_wsl_paths: bool = False,
+    allow_planned: bool = False,
+) -> list[str]:
+    """Build llama-server launch command for split Qwen4-35B-A3B (shard-1 + --lazy-mode auto)."""
+    eff_threads = int(threads) if threads is not None else 16
+    eff_tb = (
+        int(threads_batch)
+        if threads_batch is not None
+        else min(max(eff_threads * 2 - 2, eff_threads), 64)
+    )
+    shard1_path = _resolve_model_file(
+        swarm_dir,
+        models_dir,
+        ("qwen4-35b-a3b", QWEN4_GGUF_SHARDS[0]),
+        allow_planned=allow_planned,
+    )
+    if not allow_planned:
+        shard2_candidates = [
+            shard1_path.parent / QWEN4_GGUF_SHARDS[1],
+            models_dir / "qwen4-35b-a3b" / QWEN4_GGUF_SHARDS[1],
+            models_dir / QWEN4_GGUF_SHARDS[1],
+        ]
+        if not any(p.is_file() for p in shard2_candidates):
+            raise RuntimeError(
+                f"BLOCKED_ON_HARDWARE_AUTH: Missing Qwen4 shard-2 GGUF '{QWEN4_GGUF_SHARDS[1]}'."
+            )
+
+    fmt = to_wsl_path if use_wsl_paths else (lambda x: str(Path(x).as_posix()))
+    cmd: list[str] = []
+    if use_numactl:
+        numactl_bin = shutil.which("numactl")
+        if numactl_bin or allow_planned:
+            cmd.extend([numactl_bin or "numactl", "--interleave=all"])
+
+    cmd.extend(
+        [
+            llama_bin,
+            "-m",
+            fmt(shard1_path),
+            "--host",
+            "0.0.0.0" if use_wsl_paths else "127.0.0.1",
+            "--port",
+            str(port),
+            "--lazy-mode",
+            str(lazy_mode),
+            "-t",
+            str(eff_threads),
+            "-tb",
+            str(eff_tb),
+            "-c",
+            str(int(ctx_size)),
+            "-b",
+            "4096",
+            "-ub",
+            "1024",
+            "-ctk",
+            "q8_0",
+            "-ctv",
+            "q8_0",
+            "-np",
+            "1",
+            "-fa",
+            "on",
+            "--jinja",
+        ]
+    )
+    if mount_loras:
+        loras = _collect_lora_mount_paths(
+            swarm_dir,
+            "loras_qwen4_35b_a3b",
+            (
+                "lora-super-mini-qwen4-35b-a3b.gguf",
+                "lora-super-mini-qwen4_35b_a3b.gguf",
+                "lora-super-mini-qwen4.gguf",
+            ),
+            allow_planned=allow_planned,
+        )
+        lora_arg = ",".join(
+            f"{fmt(item.rsplit(':', 1)[0])}:{item.rsplit(':', 1)[1]}" for item in loras
+        )
+        cmd.extend(["--lora-scaled", lora_arg])
     return cmd
 
 
@@ -834,6 +937,7 @@ def benchmark_gateway_against_live_backends(
     swarm_index_path: Path,
     qwen_url: str | None = None,
     inkling_url: str | None = None,
+    qwen4_url: str | None = None,
 ) -> dict[str, Any]:
     """Run 2-turn routed benchmarks through SwarmGateway against live URLs."""
     prompt = _pick_domain_prompt(swarm_index_path)
@@ -845,10 +949,17 @@ def benchmark_gateway_against_live_backends(
             inkling_url=inkling_url or qwen_url,
         )
         out["qwen3_8_27b"] = _run_two_turn_gateway_probe(gw_q, "qwen3.8-27b", prompt)
+    if qwen4_url:
+        gw_q4 = _load_gateway_resolving_relative_paths(
+            swarm_index_path,
+            qwen_url=qwen4_url,
+            inkling_url=inkling_url or qwen4_url,
+        )
+        out["qwen4_35b_a3b"] = _run_two_turn_gateway_probe(gw_q4, "qwen4-35b-a3b", prompt)
     if inkling_url:
         gw_i = _load_gateway_resolving_relative_paths(
             swarm_index_path,
-            qwen_url=qwen_url or inkling_url,
+            qwen_url=qwen_url or qwen4_url or inkling_url,
             inkling_url=inkling_url,
         )
         out["inkling_2_mini_dspark"] = _run_two_turn_gateway_probe(gw_i, "inkling-2-mini", prompt)
@@ -865,9 +976,17 @@ def run_runtime_benchmark(
     wsl_distro: str = "Ubuntu",
     qwen_port: int = 8082,
     inkling_port: int = 8083,
+    qwen4_port: int = 8084,
+    model_target: str = "legacy",
+    use_numactl: bool = False,
     dry_run: bool = False,
 ) -> dict[str, Any]:
     """Execute or dry-run the hardware-agnostic CPU + CUDA readiness benchmark."""
+    if model_target not in {"legacy", "qwen4-35b-a3b", "all"}:
+        raise ValueError(f"Unsupported model_target: {model_target!r}")
+    include_legacy = model_target in {"legacy", "all"}
+    include_qwen4 = model_target in {"qwen4-35b-a3b", "all"}
+
     s_dir = _resolve_default_swarm_dir(swarm_dir).resolve()
     m_dir = Path(models_dir).resolve() if models_dir else (s_dir / "models")
     out_path = Path(output_path)
@@ -884,26 +1003,41 @@ def run_runtime_benchmark(
         planned_bin = str(llama_bin) if llama_bin else (
             "~/llama.cpp/build-avx1/bin/llama-server" if planned_wsl else "llama-server"
         )
-        qwen_cmd = build_qwen_command(
-            planned_bin,
-            s_dir,
-            m_dir,
-            qwen_port,
-            threads=rec_threads,
-            threads_batch=rec_tb,
-            use_wsl_paths=planned_wsl,
-            allow_planned=True,
-        )
-        ink_cmd = build_inkling_command(
-            planned_bin,
-            s_dir,
-            m_dir,
-            inkling_port,
-            threads=rec_threads,
-            threads_batch=rec_tb,
-            use_wsl_paths=planned_wsl,
-            allow_planned=True,
-        )
+        planned_cmds: dict[str, list[str]] = {}
+        if include_legacy:
+            planned_cmds["qwen3_8_27b"] = build_qwen_command(
+                planned_bin,
+                s_dir,
+                m_dir,
+                qwen_port,
+                threads=rec_threads,
+                threads_batch=rec_tb,
+                use_wsl_paths=planned_wsl,
+                allow_planned=True,
+            )
+            planned_cmds["inkling_2_mini_dspark"] = build_inkling_command(
+                planned_bin,
+                s_dir,
+                m_dir,
+                inkling_port,
+                threads=rec_threads,
+                threads_batch=rec_tb,
+                use_wsl_paths=planned_wsl,
+                allow_planned=True,
+            )
+        if include_qwen4:
+            planned_cmds["qwen4_35b_a3b"] = build_qwen4_command(
+                planned_bin,
+                s_dir,
+                m_dir,
+                qwen4_port,
+                threads=rec_threads,
+                threads_batch=rec_tb,
+                lazy_mode="auto",
+                use_numactl=use_numactl,
+                use_wsl_paths=planned_wsl,
+                allow_planned=True,
+            )
         receipt = sanitize_receipt_paths(
             {
                 "schema_version": "5.2.0",
@@ -912,10 +1046,7 @@ def run_runtime_benchmark(
                 "cpu_profile": cpu_summary,
                 "cmake_flags": cmake_flags,
                 "execution_transport": "wsl2" if planned_wsl else "native",
-                "planned_commands": {
-                    "qwen3_8_27b": qwen_cmd,
-                    "inkling_2_mini_dspark": ink_cmd,
-                },
+                "planned_commands": planned_cmds,
                 "gpu_cuda_readiness": gpu_readiness,
             },
             repo_root=REPO_ROOT,
@@ -930,26 +1061,59 @@ def run_runtime_benchmark(
             f"BLOCKED_ON_HARDWARE_AUTH: swarm_index.json missing at {swarm_index_path.as_posix()}"
         )
 
-    qwen_cmd = build_qwen_command(
-        resolved_bin,
-        s_dir,
-        m_dir,
-        qwen_port,
-        threads=rec_threads,
-        threads_batch=rec_tb,
-        use_wsl_paths=use_wsl_paths,
-        allow_planned=False,
-    )
-    ink_cmd = build_inkling_command(
-        resolved_bin,
-        s_dir,
-        m_dir,
-        inkling_port,
-        threads=rec_threads,
-        threads_batch=rec_tb,
-        use_wsl_paths=use_wsl_paths,
-        allow_planned=False,
-    )
+    launch_specs: list[tuple[str, int, list[str]]] = []
+    if include_legacy:
+        launch_specs.append(
+            (
+                "qwen3_8_27b",
+                qwen_port,
+                build_qwen_command(
+                    resolved_bin,
+                    s_dir,
+                    m_dir,
+                    qwen_port,
+                    threads=rec_threads,
+                    threads_batch=rec_tb,
+                    use_wsl_paths=use_wsl_paths,
+                    allow_planned=False,
+                ),
+            )
+        )
+        launch_specs.append(
+            (
+                "inkling_2_mini_dspark",
+                inkling_port,
+                build_inkling_command(
+                    resolved_bin,
+                    s_dir,
+                    m_dir,
+                    inkling_port,
+                    threads=rec_threads,
+                    threads_batch=rec_tb,
+                    use_wsl_paths=use_wsl_paths,
+                    allow_planned=False,
+                ),
+            )
+        )
+    if include_qwen4:
+        launch_specs.append(
+            (
+                "qwen4_35b_a3b",
+                qwen4_port,
+                build_qwen4_command(
+                    resolved_bin,
+                    s_dir,
+                    m_dir,
+                    qwen4_port,
+                    threads=rec_threads,
+                    threads_batch=rec_tb,
+                    lazy_mode="auto",
+                    use_numactl=use_numactl,
+                    use_wsl_paths=use_wsl_paths,
+                    allow_planned=False,
+                ),
+            )
+        )
 
     log_dir = REPO_ROOT / "artifacts" / "local_bench_logs"
     models_results: dict[str, Any] = {}
@@ -967,10 +1131,7 @@ def run_runtime_benchmark(
         except Exception:
             wsl_ip = ""
 
-    for model_key, port, cmd in (
-        ("qwen3_8_27b", qwen_port, qwen_cmd),
-        ("inkling_2_mini_dspark", inkling_port, ink_cmd),
-    ):
+    for model_key, port, cmd in launch_specs:
         proc: subprocess.Popen[Any] | None = None
         cand_urls = [f"http://127.0.0.1:{port}"]
         if wsl_ip and wsl_ip != "127.0.0.1":
@@ -982,6 +1143,10 @@ def run_runtime_benchmark(
                 models_results.update(
                     benchmark_gateway_against_live_backends(swarm_index_path, qwen_url=active_url)
                 )
+            elif model_key == "qwen4_35b_a3b":
+                models_results.update(
+                    benchmark_gateway_against_live_backends(swarm_index_path, qwen4_url=active_url)
+                )
             else:
                 models_results.update(
                     benchmark_gateway_against_live_backends(swarm_index_path, inkling_url=active_url)
@@ -989,42 +1154,47 @@ def run_runtime_benchmark(
         finally:
             _stop_llama_server(proc, mode, port, wsl_distro)
 
-    qwen_tps = float(models_results["qwen3_8_27b"]["tg_tps"])
-    ink_tps = float(models_results["inkling_2_mini_dspark"]["tg_tps"])
-    ink_v2_path = REPO_ROOT / "artifacts" / "ab_benchmarks" / "ab_inkling_iq3s_v2_after.json"
     ab_section: dict[str, Any] = {}
-    if ink_v2_path.is_file():
-        v2_data = json.loads(ink_v2_path.read_text(encoding="utf-8"))
-        ab_section["inkling_2_mini_gsq_rco_iq3_s_plus_dspark"] = {
-            "after_pass": f"{v2_data['passed']}/{v2_data['total']}",
-            "after_pass_rate": float(v2_data["pass_rate"]),
-            "after_by_suite": v2_data.get("by_suite", {}),
-        }
+    if include_legacy:
+        ink_v2_path = REPO_ROOT / "artifacts" / "ab_benchmarks" / "ab_inkling_iq3s_v2_after.json"
+        if ink_v2_path.is_file():
+            v2_data = json.loads(ink_v2_path.read_text(encoding="utf-8"))
+            ab_section["inkling_2_mini_gsq_rco_iq3_s_plus_dspark"] = {
+                "after_pass": f"{v2_data['passed']}/{v2_data['total']}",
+                "after_pass_rate": float(v2_data["pass_rate"]),
+                "after_by_suite": v2_data.get("by_suite", {}),
+            }
 
-    receipt = sanitize_receipt_paths(
-        {
-            "schema_version": "5.2.0",
-            "status": "PASS",
-            "hardware_profile": hw_profile,
-            "cpu_profile": cpu_summary,
-            "cmake_flags": cmake_flags,
-            "execution_transport": mode,
-            "qwen_tg_rate": round(qwen_tps, 4),
-            "inkling_tg_rate": round(ink_tps, 4),
-            "generation_rate": round(ink_tps, 4),
-            "models": models_results,
-            "standardized_ab_benchmarks": ab_section,
-            "gpu_cuda_readiness": gpu_readiness,
-        },
-        repo_root=REPO_ROOT,
-    )
+    payload: dict[str, Any] = {
+        "schema_version": "5.2.0",
+        "status": "PASS",
+        "hardware_profile": hw_profile,
+        "cpu_profile": cpu_summary,
+        "cmake_flags": cmake_flags,
+        "execution_transport": mode,
+        "models": models_results,
+        "standardized_ab_benchmarks": ab_section,
+        "gpu_cuda_readiness": gpu_readiness,
+    }
+    if "qwen3_8_27b" in models_results:
+        payload["qwen_tg_rate"] = round(float(models_results["qwen3_8_27b"]["tg_tps"]), 4)
+    if "inkling_2_mini_dspark" in models_results:
+        ink_tps = round(float(models_results["inkling_2_mini_dspark"]["tg_tps"]), 4)
+        payload["inkling_tg_rate"] = ink_tps
+        payload["generation_rate"] = ink_tps
+    if "qwen4_35b_a3b" in models_results:
+        q4_tps = round(float(models_results["qwen4_35b_a3b"]["tg_tps"]), 4)
+        payload["qwen4_tg_rate"] = q4_tps
+        payload.setdefault("generation_rate", q4_tps)
+
+    receipt = sanitize_receipt_paths(payload, repo_root=REPO_ROOT)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(json.dumps(receipt, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     return receipt
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Benchmark Qwen3.8-27B & Inkling-2-Mini via SwarmGateway.")
+    parser = argparse.ArgumentParser(description="Benchmark Qwen3.8-27B, Inkling-2-Mini & Qwen4-35B-A3B via SwarmGateway.")
     parser.add_argument("--swarm-dir", default="artifacts/swarm")
     parser.add_argument("--models-dir", default=None)
     parser.add_argument("--output", default="artifacts/local_bench_logs/internal_runtime_metrics.json")
@@ -1033,6 +1203,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--no-wsl", action="store_true")
     parser.add_argument("--qwen-port", type=int, default=8082)
     parser.add_argument("--inkling-port", type=int, default=8083)
+    parser.add_argument("--qwen4-port", type=int, default=8084)
+    parser.add_argument(
+        "--model-target",
+        default="legacy",
+        choices=("legacy", "qwen4-35b-a3b", "all"),
+    )
+    parser.add_argument("--use-numactl", action="store_true")
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args(argv)
 
@@ -1046,6 +1223,9 @@ def main(argv: list[str] | None = None) -> int:
         wsl_distro=args.wsl_distro,
         qwen_port=args.qwen_port,
         inkling_port=args.inkling_port,
+        qwen4_port=args.qwen4_port,
+        model_target=args.model_target,
+        use_numactl=args.use_numactl,
         dry_run=args.dry_run,
     )
     print(json.dumps(receipt, indent=2, ensure_ascii=False))

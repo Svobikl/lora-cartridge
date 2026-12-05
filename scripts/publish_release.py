@@ -17,11 +17,14 @@ import tarfile
 from pathlib import Path, PurePosixPath
 from typing import Any
 
+import numpy as np
+
 REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT / "src") not in sys.path:
     sys.path.insert(0, str(REPO_ROOT / "src"))
 
-from cartridge_forge.swarm_gateway import HOTPOOL_LORA_IDS  # noqa: E402
+from cartridge_forge.kvtc_codec import decompress_kv_state
+from cartridge_forge.swarm_gateway import HOTPOOL_LORA_IDS, SwarmGateway
 
 _NC_INDICATORS = (
     "cc-by-nc",
@@ -100,9 +103,11 @@ def _assert_clean_public_index(clean_obj: dict[str, Any], serialized: str, label
             for k, v in node.items():
                 if k in {
                     "qwen_gguf",
+                    "qwen4_gguf",
                     "inkling_gguf",
                     "dspark_gguf",
                     "qwen35_path",
+                    "qwen4_35b_a3b_path",
                     "inkling2_path",
                     "output_path",
                     "kvtc_path",
@@ -111,6 +116,10 @@ def _assert_clean_public_index(clean_obj: dict[str, Any], serialized: str, label
                 } and isinstance(v, str):
                     if _ABS_DRIVE_OR_UNIX_RE.search(v) or v.startswith("/"):
                         raise ValueError(f"Absolute path leaked in key '{k}' of {label}: {v!r}")
+                elif k == "qwen4_gguf_shards" and isinstance(v, list):
+                    for sv in v:
+                        if isinstance(sv, str) and (_ABS_DRIVE_OR_UNIX_RE.search(sv) or sv.startswith("/")):
+                            raise ValueError(f"Absolute path leaked in qwen4_gguf_shards: {sv!r}")
                 elif k == "super_mini_adapters" and isinstance(v, dict):
                     for sk, sv in v.items():
                         if isinstance(sv, str) and (_ABS_DRIVE_OR_UNIX_RE.search(sv) or sv.startswith("/")):
@@ -147,6 +156,13 @@ def sanitize_swarm_index(raw_index: dict[str, Any]) -> dict[str, Any]:
 
     if isinstance(clean.get("qwen_gguf"), str) and clean["qwen_gguf"]:
         clean["qwen_gguf"] = _rewrite_rel_posix(clean["qwen_gguf"], "models/qwen3.8-27b")
+    if isinstance(clean.get("qwen4_gguf"), str) and clean["qwen4_gguf"]:
+        clean["qwen4_gguf"] = _rewrite_rel_posix(clean["qwen4_gguf"], "models/qwen4-35b-a3b")
+    if isinstance(clean.get("qwen4_gguf_shards"), list):
+        clean["qwen4_gguf_shards"] = [
+            _rewrite_rel_posix(s, "models/qwen4-35b-a3b") if isinstance(s, str) and s else s
+            for s in clean["qwen4_gguf_shards"]
+        ]
     if isinstance(clean.get("inkling_gguf"), str) and clean["inkling_gguf"]:
         clean["inkling_gguf"] = _rewrite_rel_posix(clean["inkling_gguf"], "models/inkling-2-mini")
     if isinstance(clean.get("dspark_gguf"), str) and clean["dspark_gguf"]:
@@ -171,6 +187,14 @@ def sanitize_swarm_index(raw_index: dict[str, Any]) -> dict[str, Any]:
         if isinstance(entry.get("qwen35"), dict) and isinstance(entry["qwen35"].get("output_path"), str):
             entry["qwen35"]["output_path"] = _rewrite_rel_posix(
                 entry["qwen35"]["output_path"], "loras_qwen35"
+            )
+        if isinstance(entry.get("qwen4_35b_a3b_path"), str) and entry["qwen4_35b_a3b_path"]:
+            entry["qwen4_35b_a3b_path"] = _rewrite_rel_posix(
+                entry["qwen4_35b_a3b_path"], "loras_qwen4_35b_a3b"
+            )
+        if isinstance(entry.get("qwen4_35b_a3b"), dict) and isinstance(entry["qwen4_35b_a3b"].get("output_path"), str):
+            entry["qwen4_35b_a3b"]["output_path"] = _rewrite_rel_posix(
+                entry["qwen4_35b_a3b"]["output_path"], "loras_qwen4_35b_a3b"
             )
         if isinstance(entry.get("inkling2_path"), str) and entry["inkling2_path"]:
             entry["inkling2_path"] = _rewrite_rel_posix(entry["inkling2_path"], "loras_inkling2")
@@ -309,14 +333,46 @@ def _validate_homelab_archive_only_nc(
                         )
 
 
-def _find_super_mini_files(swarm_dir: Path) -> list[tuple[Path, str]]:
-    expected = ("lora-super-mini-qwen35.gguf", "lora-super-mini-inkling2.gguf")
+DELTA_LORA_IDS = (
+    "lora-terminal-ultraterminals-agent",
+    "lora-sci-terminal-agent",
+    "lora-sci-algo-vectorize",
+    "lora-sci-stem-reasoning",
+    "lora-sci-lean4-formal",
+    "lora-sci-bio-chem",
+)
+
+_SUPER_MINI_BY_ARCH: dict[str, str] = {
+    "qwen35": "lora-super-mini-qwen35.gguf",
+    "inkling2": "lora-super-mini-inkling2.gguf",
+    "qwen4_35b_a3b": "lora-super-mini-qwen4-35b-a3b.gguf",
+}
+
+
+def _find_super_mini_files(
+    swarm_dir: Path,
+    *,
+    variant: str | None = None,
+    active_arches: list[str] | None = None,
+) -> list[tuple[Path, str]]:
+    if active_arches is None:
+        expected = ["lora-super-mini-qwen35.gguf", "lora-super-mini-inkling2.gguf"]
+    else:
+        expected = [_SUPER_MINI_BY_ARCH[a] for a in active_arches if a in _SUPER_MINI_BY_ARCH]
+    if not expected:
+        raise FileNotFoundError("No Super-Mini-Adapter architectures found to package.")
     files: list[tuple[Path, str]] = []
     for fname in expected:
-        candidates = [
-            swarm_dir / "super_mini_adapters" / fname,
-            swarm_dir / "super_mini" / fname,
-        ]
+        candidates: list[Path] = []
+        if variant is not None:
+            candidates.append(swarm_dir / "super_mini_adapters" / variant / fname)
+            candidates.append(swarm_dir / "super_mini" / variant / fname)
+        candidates.extend(
+            [
+                swarm_dir / "super_mini_adapters" / fname,
+                swarm_dir / "super_mini" / fname,
+            ]
+        )
         found = next((c for c in candidates if c.is_file()), None)
         if found is None:
             raise FileNotFoundError(
@@ -326,16 +382,58 @@ def _find_super_mini_files(swarm_dir: Path) -> list[tuple[Path, str]]:
     return files
 
 
-def _find_jinja_template(swarm_dir: Path) -> Path:
+def _find_jinja_template(swarm_dir: Path, *, required: bool = True) -> Path | None:
     candidates = [
         swarm_dir / "inkling_cured.jinja",
         swarm_dir / "models" / "inkling-2-mini" / "inkling_cured.jinja",
         REPO_ROOT / "artifacts" / "ab_benchmarks" / "inkling_cured.jinja",
     ]
     found = next((c for c in candidates if c.is_file()), None)
-    if found is None:
+    if found is None and required:
         raise FileNotFoundError("Missing inkling_cured.jinja in swarm_dir or artifacts/ab_benchmarks/.")
     return found
+
+
+def _verify_cartridge_kvtc_for_release(
+    c_entry: dict[str, Any],
+    meta_obj: dict[str, Any],
+    kvtc_path: Path,
+    codec_path: Path,
+    *,
+    strict_kvtc: bool,
+) -> None:
+    cid = str(c_entry.get("id") or meta_obj.get("cartridge_id") or kvtc_path.stem)
+    raw_ratio = meta_obj.get("compression_ratio", c_entry.get("compression_ratio"))
+    raw_cos = meta_obj.get("cosine_similarity", c_entry.get("cosine_similarity"))
+
+    if raw_ratio is not None:
+        ratio_val = float(raw_ratio)
+        if ratio_val < 16.0:
+            raise ValueError(
+                f"Cartridge '{cid}' KVTC compression_ratio={ratio_val:.2f}x violates >= 16.0x gate."
+            )
+    if raw_cos is not None:
+        cos_val = float(raw_cos)
+        if cos_val < 0.995:
+            raise ValueError(
+                f"Cartridge '{cid}' KVTC cosine_similarity={cos_val:.5f} violates >= 0.995 gate."
+            )
+
+    if strict_kvtc:
+        if raw_ratio is None or raw_cos is None:
+            raise ValueError(
+                f"Cartridge '{cid}' missing compression_ratio/cosine_similarity metadata for release verification."
+            )
+        kvtc_bytes = kvtc_path.read_bytes()
+        codec_obj = SwarmGateway._load_codec_npz(codec_path)
+        recon = decompress_kv_state(kvtc_bytes, codec_obj)
+        if not np.all(np.isfinite(recon)):
+            raise ValueError(f"Cartridge '{cid}' KVTC decompression produced non-finite values.")
+        actual_ratio = float(recon.nbytes) / float(len(kvtc_bytes)) if kvtc_bytes else 0.0
+        if actual_ratio < 16.0:
+            raise ValueError(
+                f"Cartridge '{cid}' actual KVTC ratio={actual_ratio:.2f}x violates >= 16.0x gate."
+            )
 
 
 def _sanitize_receipt(obj: Any, repo_root: Path) -> Any:
@@ -381,10 +479,17 @@ def run_publish_release(
     push_hf: bool = False,
     push_github: bool = False,
     strict_counts: bool = True,
+    variant: str | None = None,
 ) -> dict[str, Any]:
     """Validate NC split, sanitize swarm_index.json, build deterministic HF tarballs, and optionally push."""
+    if variant is not None and variant not in ("baseline", "full"):
+        raise ValueError(f"Unsupported --variant {variant!r}; expected 'baseline' or 'full'.")
+
     s_dir = _resolve_default_swarm_dir(swarm_dir)
     st_dir = Path(stage_dir).resolve()
+    eff_stage_dir = (
+        st_dir if (variant is None or st_dir.name == variant) else (st_dir / variant)
+    )
     r_out = Path(receipt_out)
 
     index_path = s_dir / "swarm_index.json"
@@ -395,6 +500,16 @@ def run_publish_release(
     lora_entries = list(raw_index.get("loras") or [])
     cart_entries = list(raw_index.get("cartridges") or [])
 
+    if variant == "baseline":
+        delta_set = set(DELTA_LORA_IDS)
+        lora_entries = [e for e in lora_entries if str(e.get("id", "")) not in delta_set]
+        cart_entries = [
+            c
+            for c in cart_entries
+            if int(c.get("pillar_id", 0)) != 9
+            and not str(c.get("id", "")).startswith("cart-p9-sci-")
+        ]
+
     # 1. Verify ZERO NC contamination in any LoRA entry
     for entry in lora_entries:
         if is_nc_entry(entry):
@@ -402,6 +517,9 @@ def run_publish_release(
                 f"NC license/scope prohibited in LoRA entry '{entry.get('id', '<unknown>')}': "
                 f"license={entry.get('license')!r}, scope={entry.get('scope')!r}"
             )
+        lid_low = str(entry.get("id", "")).lower()
+        if any(tok in lid_low for tok in ("homelab-nc", "homelab_nc", "cc-by-nc")):
+            raise ValueError(f"NC token prohibited in LoRA id '{entry.get('id')}'.")
 
     # 2. Partition cartridges into commercial vs personal_homelab_cartridge_only (NC)
     commercial_carts: list[dict[str, Any]] = []
@@ -428,6 +546,14 @@ def run_publish_release(
         if changed_meta:
             meta_path.write_text(json.dumps(meta_obj, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
+        _verify_cartridge_kvtc_for_release(
+            c_entry,
+            meta_obj,
+            kvtc_path,
+            codec_path,
+            strict_kvtc=(variant is not None),
+        )
+
         is_nc = is_nc_entry(c_entry, meta_obj)
         bundle_triple = [
             (kvtc_path, f"cartridges/{kvtc_path.name}"),
@@ -441,9 +567,10 @@ def run_publish_release(
             commercial_carts.append(c_entry)
             comm_files.extend(bundle_triple)
 
-    # 3. Collect Qwen3.5 & Inkling2 LoRAs, Hot-Pool LoRAs, and Super-Mini-Adapters
+    # 3. Collect Qwen3.5, Inkling2, & Qwen4-35B-A3B LoRAs, Hot-Pool LoRAs, and Super-Mini-Adapters
     qwen_lora_files: list[tuple[Path, str]] = []
     inkling_lora_files: list[tuple[Path, str]] = []
+    qwen4_lora_files: list[tuple[Path, str]] = []
     hotpool_files: list[tuple[Path, str]] = []
     hotpool_set = set(HOTPOOL_LORA_IDS)
 
@@ -459,23 +586,64 @@ def run_publish_release(
             inkling_lora_files.append((ip, f"loras_inkling2/{ip.name}"))
             if lid in hotpool_set:
                 hotpool_files.append((ip, f"loras_inkling2/{ip.name}"))
+        q4_raw = entry.get("qwen4_35b_a3b_path") or (
+            entry.get("qwen4_35b_a3b", {}).get("output_path")
+            if isinstance(entry.get("qwen4_35b_a3b"), dict)
+            else None
+        )
+        if q4_raw:
+            q4p = _resolve_file_in_swarm(s_dir, str(q4_raw), ("loras_qwen4_35b_a3b",))
+            qwen4_lora_files.append((q4p, f"loras_qwen4_35b_a3b/{q4p.name}"))
+            if lid in hotpool_set:
+                hotpool_files.append((q4p, f"loras_qwen4_35b_a3b/{q4p.name}"))
 
     if not hotpool_files:
         hotpool_files.extend(qwen_lora_files[: len(HOTPOOL_LORA_IDS)])
         hotpool_files.extend(inkling_lora_files[: len(HOTPOOL_LORA_IDS)])
+        hotpool_files.extend(qwen4_lora_files[: len(HOTPOOL_LORA_IDS)])
 
     # Ensure UltraTerminals & Science hotpool LoRAs are included in hotpool_loras.tar.gz whenever present on disk
     hotpool_arc_seen = {arc for _, arc in hotpool_files}
-    for lid in HOTPOOL_LORA_IDS:
-        for subdir in ("loras_qwen35", "loras_inkling2"):
+    allowed_hotpool_ids = (
+        [lid for lid in HOTPOOL_LORA_IDS if lid not in set(DELTA_LORA_IDS)]
+        if variant == "baseline"
+        else list(HOTPOOL_LORA_IDS)
+    )
+    active_subdirs: list[str] = []
+    if qwen_lora_files or variant is None:
+        active_subdirs.append("loras_qwen35")
+    if inkling_lora_files or variant is None:
+        active_subdirs.append("loras_inkling2")
+    if qwen4_lora_files:
+        active_subdirs.append("loras_qwen4_35b_a3b")
+
+    for lid in allowed_hotpool_ids:
+        for subdir in active_subdirs:
             hp_disk = s_dir / subdir / f"{lid}.gguf"
             hp_arc = f"{subdir}/{hp_disk.name}"
             if hp_disk.is_file() and hp_arc not in hotpool_arc_seen:
                 hotpool_files.append((hp_disk, hp_arc))
                 hotpool_arc_seen.add(hp_arc)
 
-    super_mini_files = _find_super_mini_files(s_dir)
-    jinja_src = _find_jinja_template(s_dir)
+    if variant is not None:
+        active_arches: list[str] | None = []
+        if qwen_lora_files:
+            active_arches.append("qwen35")
+        if inkling_lora_files:
+            active_arches.append("inkling2")
+        if qwen4_lora_files:
+            active_arches.append("qwen4_35b_a3b")
+    else:
+        active_arches = None
+        if qwen4_lora_files and not qwen_lora_files and not inkling_lora_files:
+            active_arches = ["qwen4_35b_a3b"]
+
+    super_mini_files = _find_super_mini_files(
+        s_dir, variant=variant, active_arches=active_arches
+    )
+    jinja_src = _find_jinja_template(
+        s_dir, required=(variant is None or len(inkling_lora_files) > 0)
+    )
     card_src = REPO_ROOT / "hf_dataset_card" / "README.md"
     if not card_src.is_file():
         raise FileNotFoundError(f"HF dataset card missing at {card_src.as_posix()}")
@@ -492,67 +660,121 @@ def run_publish_release(
         "homelab_nc_cartridges": len(homelab_nc_carts),
         "qwen35_loras": len(qwen_lora_files),
         "inkling2_loras": len(inkling_lora_files),
+        "qwen4_35b_a3b_loras": len(qwen4_lora_files),
         "super_mini_adapters": len(super_mini_files),
         "cc_by_nc_in_loras": 0,
         "cc_by_nc_in_commercial_cartridges": 0,
     }
 
     if strict_counts:
-        if counts["commercial_cartridges"] < 245:
-            raise ValueError(f"Expected >= 245 commercial cartridges, got {counts['commercial_cartridges']}.")
-        if counts["homelab_nc_cartridges"] != 15:
-            raise ValueError(f"Expected 15 homelab NC cartridges, got {counts['homelab_nc_cartridges']}.")
-        if counts["qwen35_loras"] < 124:
-            raise ValueError(f"Expected >= 124 qwen35 LoRAs, got {counts['qwen35_loras']}.")
-        if counts["inkling2_loras"] < 124:
-            raise ValueError(f"Expected >= 124 inkling2 LoRAs, got {counts['inkling2_loras']}.")
-        if counts["super_mini_adapters"] != 2:
-            raise ValueError(f"Expected 2 super_mini_adapters, got {counts['super_mini_adapters']}.")
         if counts["cc_by_nc_in_loras"] != 0:
             raise ValueError("NC license/scope prohibited in LoRA entries.")
+        if variant == "baseline":
+            if counts["commercial_cartridges"] != 245:
+                raise ValueError(f"baseline requires 245 commercial cartridges, got {counts['commercial_cartridges']}.")
+            if counts["homelab_nc_cartridges"] != 15:
+                raise ValueError(f"baseline requires 15 homelab NC cartridges, got {counts['homelab_nc_cartridges']}.")
+            present_arch_counts = [
+                c for c in (counts["qwen35_loras"], counts["inkling2_loras"], counts["qwen4_35b_a3b_loras"]) if c > 0
+            ]
+            if not present_arch_counts:
+                raise ValueError("baseline requires at least one trained LoRA architecture with 124 LoRAs.")
+            for c_val in present_arch_counts:
+                if c_val != 124:
+                    raise ValueError(f"baseline requires 124 LoRAs per active architecture, got {c_val}.")
+            if counts["super_mini_adapters"] != len(present_arch_counts):
+                raise ValueError(
+                    f"baseline requires {len(present_arch_counts)} super_mini_adapters, got {counts['super_mini_adapters']}."
+                )
+        elif variant == "full":
+            if counts["commercial_cartridges"] < 257:
+                raise ValueError(f"full requires >= 257 commercial cartridges, got {counts['commercial_cartridges']}.")
+            if counts["homelab_nc_cartridges"] != 15:
+                raise ValueError(f"full requires 15 homelab NC cartridges, got {counts['homelab_nc_cartridges']}.")
+            present_arch_counts = [
+                c for c in (counts["qwen35_loras"], counts["inkling2_loras"], counts["qwen4_35b_a3b_loras"]) if c > 0
+            ]
+            if not present_arch_counts:
+                raise ValueError("full requires at least one trained LoRA architecture with >= 130 LoRAs.")
+            for c_val in present_arch_counts:
+                if c_val < 130:
+                    raise ValueError(f"full requires >= 130 LoRAs per active architecture, got {c_val}.")
+            if counts["super_mini_adapters"] != len(present_arch_counts):
+                raise ValueError(
+                    f"full requires {len(present_arch_counts)} super_mini_adapters, got {counts['super_mini_adapters']}."
+                )
+        else:
+            if counts["commercial_cartridges"] < 245:
+                raise ValueError(f"Expected >= 245 commercial cartridges, got {counts['commercial_cartridges']}.")
+            if counts["homelab_nc_cartridges"] != 15:
+                raise ValueError(f"Expected 15 homelab NC cartridges, got {counts['homelab_nc_cartridges']}.")
+            if counts["qwen35_loras"] < 124:
+                raise ValueError(f"Expected >= 124 qwen35 LoRAs, got {counts['qwen35_loras']}.")
+            if counts["inkling2_loras"] < 124:
+                raise ValueError(f"Expected >= 124 inkling2 LoRAs, got {counts['inkling2_loras']}.")
+            if counts["super_mini_adapters"] != 2:
+                raise ValueError(f"Expected 2 super_mini_adapters, got {counts['super_mini_adapters']}.")
 
-    clean_index = sanitize_swarm_index(raw_index)
+    index_for_stage = copy.deepcopy(raw_index)
+    if variant is not None:
+        index_for_stage["loras"] = lora_entries
+        index_for_stage["cartridges"] = cart_entries
+    clean_index = sanitize_swarm_index(index_for_stage)
+
+    comm_arch_name = (
+        f"cartridges_commercial_{len(commercial_carts)}.tar.gz"
+        if variant is not None
+        else "cartridges_commercial_245.tar.gz"
+    )
+    nc_arch_name = (
+        f"cartridges_homelab_nc_{len(homelab_nc_carts)}.tar.gz"
+        if variant is not None
+        else "cartridges_homelab_nc_15.tar.gz"
+    )
+    archive_specs: dict[str, list[tuple[Path, str]]] = {
+        "super_mini_adapters.tar.gz": super_mini_files,
+        "hotpool_loras.tar.gz": hotpool_files,
+        comm_arch_name: comm_files,
+        nc_arch_name: nc_files,
+    }
+    if variant is not None:
+        if qwen_lora_files:
+            archive_specs[f"loras_qwen35_{len(qwen_lora_files)}.tar.gz"] = qwen_lora_files
+        if inkling_lora_files:
+            archive_specs[f"loras_inkling2_{len(inkling_lora_files)}.tar.gz"] = inkling_lora_files
+        if qwen4_lora_files:
+            archive_specs[f"loras_qwen4_35b_a3b_{len(qwen4_lora_files)}.tar.gz"] = qwen4_lora_files
+    else:
+        archive_specs["loras_qwen35_124.tar.gz"] = qwen_lora_files
+        archive_specs["loras_inkling2_124.tar.gz"] = inkling_lora_files
+        if qwen4_lora_files:
+            archive_specs[f"loras_qwen4_35b_a3b_{len(qwen4_lora_files)}.tar.gz"] = qwen4_lora_files
+
+    planned_extra_files = ["swarm_index.json"]
+    if jinja_src is not None:
+        planned_extra_files.append("inkling_cured.jinja")
+    planned_extra_files.extend(["README.md", "how-lora-cartridge-works.svg", "benchmark-results.svg"])
 
     if dry_run:
         receipt = _sanitize_receipt(
             {
                 "schema_version": "5.2.0",
                 "status": "DRY_RUN",
+                "variant": variant,
+                "stage_dir": eff_stage_dir,
                 "hf_repo_id": hf_repo_id,
                 "counts": counts,
-                "planned_archives": [
-                    "super_mini_adapters.tar.gz",
-                    "hotpool_loras.tar.gz",
-                    "cartridges_commercial_245.tar.gz",
-                    "cartridges_homelab_nc_15.tar.gz",
-                    "loras_qwen35_124.tar.gz",
-                    "loras_inkling2_124.tar.gz",
-                ],
-                "planned_files": [
-                    "swarm_index.json",
-                    "inkling_cured.jinja",
-                    "README.md",
-                    "how-lora-cartridge-works.svg",
-                    "benchmark-results.svg",
-                ],
+                "planned_archives": list(archive_specs.keys()),
+                "planned_files": planned_extra_files,
             },
             REPO_ROOT,
         )
         return receipt
 
-    st_dir.mkdir(parents=True, exist_ok=True)
-    archive_specs: dict[str, list[tuple[Path, str]]] = {
-        "super_mini_adapters.tar.gz": super_mini_files,
-        "hotpool_loras.tar.gz": hotpool_files,
-        "cartridges_commercial_245.tar.gz": comm_files,
-        "cartridges_homelab_nc_15.tar.gz": nc_files,
-        "loras_qwen35_124.tar.gz": qwen_lora_files,
-        "loras_inkling2_124.tar.gz": inkling_lora_files,
-    }
-
+    eff_stage_dir.mkdir(parents=True, exist_ok=True)
     staged_files: dict[str, dict[str, Any]] = {}
     for arch_name, file_pairs in archive_specs.items():
-        arch_path = _write_deterministic_tar_gz(st_dir / arch_name, file_pairs)
+        arch_path = _write_deterministic_tar_gz(eff_stage_dir / arch_name, file_pairs)
         staged_files[arch_name] = {
             "bytes": arch_path.stat().st_size,
             "sha256": _sha256_file(arch_path),
@@ -560,25 +782,26 @@ def run_publish_release(
         }
 
     # Double-check commercial vs homelab NC isolation on the built archives
-    validate_commercial_archive_no_nc(st_dir / "cartridges_commercial_245.tar.gz", cart_entries)
-    _validate_homelab_archive_only_nc(st_dir / "cartridges_homelab_nc_15.tar.gz", cart_entries)
+    validate_commercial_archive_no_nc(eff_stage_dir / comm_arch_name, cart_entries)
+    _validate_homelab_archive_only_nc(eff_stage_dir / nc_arch_name, cart_entries)
 
-    staged_idx_path = st_dir / "swarm_index.json"
+    staged_idx_path = eff_stage_dir / "swarm_index.json"
     staged_idx_path.write_text(
         json.dumps(clean_index, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
     )
-    staged_jinja_path = st_dir / "inkling_cured.jinja"
-    shutil.copy2(jinja_src, staged_jinja_path)
-    staged_readme_path = st_dir / "README.md"
-    shutil.copy2(card_src, staged_readme_path)
-
     extra_paths: list[tuple[str, Path]] = [
         ("swarm_index.json", staged_idx_path),
-        ("inkling_cured.jinja", staged_jinja_path),
-        ("README.md", staged_readme_path),
     ]
+    if jinja_src is not None:
+        staged_jinja_path = eff_stage_dir / "inkling_cured.jinja"
+        shutil.copy2(jinja_src, staged_jinja_path)
+        extra_paths.append(("inkling_cured.jinja", staged_jinja_path))
+
+    staged_readme_path = eff_stage_dir / "README.md"
+    shutil.copy2(card_src, staged_readme_path)
+    extra_paths.append(("README.md", staged_readme_path))
     for svg_name, svg_src in svg_sources:
-        staged_svg_path = st_dir / svg_name
+        staged_svg_path = eff_stage_dir / svg_name
         shutil.copy2(svg_src, staged_svg_path)
         extra_paths.append((svg_name, staged_svg_path))
 
@@ -597,7 +820,7 @@ def run_publish_release(
         api = HfApi()
         api.create_repo(repo_id=hf_repo_id, repo_type="dataset", exist_ok=True)
         api.upload_folder(
-            folder_path=str(st_dir),
+            folder_path=str(eff_stage_dir),
             repo_id=hf_repo_id,
             repo_type="dataset",
             commit_message="Release Svobikl/lora-cartridge (248 LoRAs + 2 Super-Mini + 245/15 KVTC split)",
@@ -612,6 +835,8 @@ def run_publish_release(
         {
             "schema_version": "5.2.0",
             "status": "PUBLISHED" if (push_hf or push_github) else "STAGED",
+            "variant": variant,
+            "stage_dir": eff_stage_dir,
             "hf_repo_id": hf_repo_id,
             "counts": counts,
             "staged_files": staged_files,
@@ -622,16 +847,6 @@ def run_publish_release(
     r_out.parent.mkdir(parents=True, exist_ok=True)
     r_out.write_text(json.dumps(receipt, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     return receipt
-
-
-DELTA_LORA_IDS = (
-    "lora-terminal-ultraterminals-agent",
-    "lora-sci-terminal-agent",
-    "lora-sci-algo-vectorize",
-    "lora-sci-stem-reasoning",
-    "lora-sci-lean4-formal",
-    "lora-sci-bio-chem",
-)
 
 
 def run_delta_expansion_stage(
@@ -782,6 +997,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--receipt-out", default="artifacts/receipts/hf_github_release_receipt.json")
     parser.add_argument("--hf-repo-id", default="Svobikl/lora-cartridge")
     parser.add_argument("--delta-only", action="store_true", help="Package ONLY the new UltraTerminals + Science LoRAs & Pillar-9 cartridges delta bundle")
+    parser.add_argument("--variant", choices=("baseline", "full"), default=None, help="Stage separate baseline/ (124+260) or full/ (130+272) release bundle")
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--push-hf", action="store_true")
     parser.add_argument("--push-github", action="store_true")
@@ -806,6 +1022,7 @@ def main(argv: list[str] | None = None) -> int:
             push_hf=args.push_hf,
             push_github=args.push_github,
             strict_counts=not args.allow_partial_counts,
+            variant=args.variant,
         )
     print(json.dumps(receipt, indent=2, ensure_ascii=False))
     return 0

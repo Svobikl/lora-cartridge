@@ -1332,3 +1332,199 @@ class TestScienceHotpoolRoutingAndPillar9M4:
             }
         )
         assert "cart-p9-sci-test-001" in routed["orchestrator_meta"]["selected_cartridges"]
+
+
+class TestQwen4GatewayM3:
+    @pytest.mark.parametrize("effort", ["xhigh", "high", "low", "off"])
+    def test_qwen4_backend_selection_str_arguments_to_dict_and_effort_lock(self, effort: str) -> None:
+        captured: list[dict[str, Any]] = []
+
+        def qwen4_handler(request: httpx.Request) -> httpx.Response:
+            if request.url.path == "/lora-adapters":
+                return httpx.Response(200, json=[])
+            body = json.loads(request.content.decode("utf-8"))
+            captured.append(body)
+            return httpx.Response(
+                200,
+                json={
+                    "id": "chatcmpl-qwen4",
+                    "choices": [
+                        {
+                            "index": 0,
+                            "finish_reason": "stop",
+                            "message": {"role": "assistant", "content": "OK"},
+                        }
+                    ],
+                },
+            )
+
+        gw = SwarmGateway(transport=httpx.MockTransport(qwen4_handler))
+        assert gw._select_backend("qwen4-35b-a3b")[0] == "qwen4"
+        assert gw._select_backend("qwen4")[0] == "qwen4"
+        assert gw._select_backend("qwen4exp")[0] == "qwen4"
+
+        payload = {
+            "model": "qwen4-35b-a3b",
+            "reasoning_effort": effort,
+            "tools": SAMPLE_TOOLS,
+            "messages": [
+                {"role": "user", "content": "Read config"},
+                {
+                    "role": "assistant",
+                    "content": "",
+                    "tool_calls": [
+                        {
+                            "id": "call_q4",
+                            "type": "function",
+                            "function": {
+                                "name": "read_file",
+                                "arguments": '{"path": "src/app.py", "max_lines": 10}',
+                            },
+                        }
+                    ],
+                },
+                {"role": "tool", "tool_call_id": "call_q4", "content": "ok"},
+                {"role": "user", "content": "Continue"},
+            ],
+        }
+        status, _, raw = _run_asgi(
+            gw, "POST", "/v1/chat/completions", json.dumps(payload).encode("utf-8")
+        )
+        assert status == 200
+        resp = json.loads(raw.decode("utf-8"))
+        assert resp["_swarm_meta"]["backend"] == "qwen4"
+
+        fwd = captured[-1]
+        tc_args = fwd["messages"][1]["tool_calls"][0]["function"]["arguments"]
+        assert isinstance(tc_args, dict)
+        assert tc_args == {"path": "src/app.py", "max_lines": 10}
+        assert fwd["reasoning_effort"] == effort
+        assert fwd["chat_template_kwargs"]["reasoning_effort"] == effort
+        assert fwd["chat_template_kwargs"]["enable_thinking"] is (effort != "off")
+
+    def test_qwen4_enable_thinking_false_maps_to_off_and_models_listed(self) -> None:
+        captured: list[dict[str, Any]] = []
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            if request.url.path == "/lora-adapters":
+                return httpx.Response(200, json=[])
+            body = json.loads(request.content.decode("utf-8"))
+            captured.append(body)
+            return httpx.Response(
+                200,
+                json={
+                    "id": "chatcmpl-q4-off",
+                    "choices": [
+                        {
+                            "index": 0,
+                            "finish_reason": "stop",
+                            "message": {"role": "assistant", "content": "Done."},
+                        }
+                    ],
+                },
+            )
+
+        gw = SwarmGateway(transport=httpx.MockTransport(handler))
+        for req_payload in (
+            {
+                "model": "qwen4-35b-a3b",
+                "chat_template_kwargs": {"enable_thinking": False},
+                "messages": [{"role": "user", "content": "Hello"}],
+            },
+            {
+                "model": "qwen4-35b-a3b",
+                "enable_thinking": False,
+                "reasoning_effort": "high",
+                "messages": [{"role": "user", "content": "Hello"}],
+            },
+        ):
+            st, _, raw = _run_asgi(
+                gw, "POST", "/v1/chat/completions", json.dumps(req_payload).encode("utf-8")
+            )
+            assert st == 200
+            resp = json.loads(raw.decode("utf-8"))
+            assert resp["_swarm_meta"]["backend"] == "qwen4"
+            assert captured[-1]["reasoning_effort"] == "off"
+            assert captured[-1]["chat_template_kwargs"]["reasoning_effort"] == "off"
+            assert captured[-1]["chat_template_kwargs"]["enable_thinking"] is False
+
+        st_models, _, raw_models = _run_asgi(gw, "GET", "/v1/models")
+        assert st_models == 200
+        model_ids = {m["id"] for m in json.loads(raw_models)["data"]}
+        assert "qwen4-35b-a3b" in model_ids
+
+    def test_qwen4_recovery_and_fail_closed_400_and_502(self) -> None:
+        rec = SwarmGateway._build_recovery_request(
+            routed={
+                "model": "qwen4-35b-a3b",
+                "messages": [{"role": "user", "content": "hi"}],
+                "chat_template_kwargs": {"enable_thinking": True, "reasoning_effort": "high"},
+            },
+            resp_json={
+                "choices": [
+                    {
+                        "finish_reason": "length",
+                        "message": {"role": "assistant", "content": "", "reasoning_content": "thinking..."},
+                    }
+                ]
+            },
+            declared_tools=SAMPLE_TOOLS,
+            target_backend="qwen4",
+        )
+        assert rec is not None
+        assert rec["reasoning_effort"] == "off"
+        assert rec["chat_template_kwargs"]["reasoning_effort"] == "off"
+        assert rec["chat_template_kwargs"]["enable_thinking"] is False
+
+        def upstream_500(request: httpx.Request) -> httpx.Response:
+            if request.url.path == "/lora-adapters":
+                return httpx.Response(200, json=[])
+            return httpx.Response(500, json={"error": "Jinja render crash"})
+
+        gw = SwarmGateway(transport=httpx.MockTransport(upstream_500))
+
+        # Invalid reasoning_effort -> 400
+        for bad_effort in ("medium", "none", "minimal", "turbo", 123, True):
+            st_bad, err_bad = gw.handle_chat_completions(
+                {
+                    "model": "qwen4-35b-a3b",
+                    "reasoning_effort": bad_effort,
+                    "messages": [{"role": "user", "content": "hi"}],
+                }
+            )
+            assert st_bad == 400, f"Expected 400 for effort={bad_effort!r}, got {st_bad}"
+            assert err_bad["error"]["code"] == 400
+
+        # Invalid/non-dict tool_calls arguments -> 400
+        for bad_args in ("{broken", '["a"]', ""):
+            st_args, _ = gw.handle_chat_completions(
+                {
+                    "model": "qwen4-35b-a3b",
+                    "messages": [
+                        {"role": "user", "content": "hi"},
+                        {
+                            "role": "assistant",
+                            "tool_calls": [
+                                {
+                                    "id": "c1",
+                                    "type": "function",
+                                    "function": {"name": "read_file", "arguments": bad_args},
+                                }
+                            ],
+                        },
+                    ],
+                }
+            )
+            assert st_args == 400
+
+        # Upstream >= 500 -> 502 fail-closed
+        st_502, err_502 = gw.handle_chat_completions(
+            {
+                "model": "qwen4-35b-a3b",
+                "reasoning_effort": "low",
+                "messages": [{"role": "user", "content": "hi"}],
+            }
+        )
+        assert st_502 == 502
+        assert err_502["error"]["code"] == 502
+

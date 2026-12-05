@@ -955,3 +955,418 @@ class TestScienceExpansionM3M4:
                 output_dir=tmp_path / "bad_out",
                 rank=0,
             )
+
+
+def _seed_reusable_kvtc_pool(
+    cartridges_dir: Path,
+    reg_path: Path,
+    *,
+    include_science: bool = True,
+) -> dict[str, list[dict[str, Any]]]:
+    """Seed real KVTC-compressed .kvtc/.codec.npz/.meta.json packs for 260 base + 12 Pillar-9 cartridges."""
+    from cartridge_forge.kvtc_codec import compress_kv_state, evaluate_kvtc_roundtrip, fit_kvtc_pca
+    from cartridge_forge.swarm_partitioner import build_245_cartridge_taxonomy, build_science_cartridge_specs
+    from cartridge_forge.vllm_orchestrator import _embed_text
+
+    cartridges_dir.mkdir(parents=True, exist_ok=True)
+    rng = np.random.default_rng(202612)
+    rank = 16
+    dim = 256
+    basis = np.linalg.qr(rng.standard_normal((dim, rank)))[0].T
+    decay = np.geomspace(5.0, 0.30, rank)
+    cal_kv = (rng.standard_normal((64, rank)) @ (decay[:, None] * basis) + 0.01 * rng.standard_normal((64, dim))).astype(np.float32)
+    eval_kv = (rng.standard_normal((16, rank)) @ (decay[:, None] * basis) + 0.01 * rng.standard_normal((16, dim))).astype(np.float32)
+    codec = fit_kvtc_pca(
+        cal_kv,
+        calibration_ids={f"cal_{i}" for i in range(64)},
+        eval_ids={f"eval_{i}" for i in range(16)},
+        target_bits_per_dim=1.0,
+    )
+    kvtc_bytes = compress_kv_state(eval_kv, codec)
+    metrics = evaluate_kvtc_roundtrip(eval_kv, codec)
+    assert metrics["compression_ratio"] >= 16.0
+    assert metrics["cosine_similarity"] >= 0.995
+
+    shared_codec_npz = cartridges_dir / "_shared_template.codec.npz"
+    np.savez_compressed(
+        shared_codec_npz,
+        mean=codec["mean"],
+        components=codec["components"],
+        singular_values=codec["singular_values"],
+        variances=codec["variances"],
+        bit_allocation=codec["bit_allocation"],
+        pc_bounds=codec["pc_bounds"],
+        meta_ints=np.asarray([codec["input_dim"], codec["n_retained"]], dtype=np.int64),
+        target_bits_per_dim=np.asarray([codec["target_bits_per_dim"]], dtype=np.float64),
+    )
+    codec_raw = shared_codec_npz.read_bytes()
+    shared_codec_npz.unlink()
+
+    base_specs = build_245_cartridge_taxonomy(reg_path, commercial_only=False)
+    sci_specs = build_science_cartridge_specs(reg_path) if include_science else []
+    all_specs = base_specs + sci_specs
+
+    for cspec in all_specs:
+        cid = str(cspec["id"])
+        kvtc_p = cartridges_dir / f"{cid}.kvtc"
+        codec_p = cartridges_dir / f"{cid}.codec.npz"
+        meta_p = cartridges_dir / f"{cid}.meta.json"
+        kvtc_p.write_bytes(kvtc_bytes)
+        codec_p.write_bytes(codec_raw)
+
+        raw_licenses = cspec.get("licenses") or ["apache-2.0"]
+        lic_str = ", ".join(str(x) for x in raw_licenses)
+        centroid = _embed_text(f"{cid} {cspec.get('pillar', '')} {' '.join(cspec.get('keywords', []))}", dim=1024)
+        meta_payload = {
+            "cartridge_id": cid,
+            "pillar_id": int(cspec.get("pillar_id", 0)),
+            "pillar": str(cspec.get("pillar", "general")),
+            "scope": str(cspec.get("scope", "commercial_clean")),
+            "license": lic_str,
+            "licenses": list(raw_licenses),
+            "keywords": list(cspec.get("keywords") or []),
+            "dtype": "bfloat16",
+            "k_tokens": 16,
+            "d_model": dim,
+            "replay_ratio": 0.15,
+            "anchor_summary": f"[{cspec.get('pillar', 'general')}] Anchors: {cid}.",
+            "centroid": [round(float(x), 7) for x in centroid.tolist()],
+            "kvtc_path": f"cartridges/{kvtc_p.name}",
+            "codec_path": f"cartridges/{codec_p.name}",
+            "compression_ratio": float(metrics["compression_ratio"]),
+            "cosine_similarity": float(metrics["cosine_similarity"]),
+            "raw_bytes": int(metrics["raw_bytes"]),
+            "compressed_bytes": int(metrics["compressed_bytes"]),
+            "mse": float(metrics["mse"]),
+        }
+        meta_p.write_text(json.dumps(meta_payload), encoding="utf-8")
+
+    return {"base": base_specs, "science": sci_specs}
+
+
+class TestQwen4SwarmTrainingAndCartridgeReuseM4:
+    def test_qwen4_124_to_130_loras_260_to_272_reuse_and_baseline_full_publish(
+        self, tmp_path: Path
+    ) -> None:
+        import shutil
+        import sys
+        import tarfile
+        from tests.test_gguf_lora_trainer import _build_two_shard_qwen4exp_gguf
+        from tests.test_ultraterminals_adapter import _make_ultraterminals_dataset
+        from cartridge_forge.ultraterminals_adapter import train_ultraterminals_lora_and_redistill
+        from cartridge_forge.swarm_trainer import train_science_expansion
+
+        scripts_dir = REPO_ROOT / "scripts"
+        if str(scripts_dir) not in sys.path:
+            sys.path.insert(0, str(scripts_dir))
+        import publish_release as pub
+
+        reg_path, ds_root = _write_mini_science_registry_and_tree(tmp_path / "reg_tree")
+        # Ensure all 124 base LoRA dataset keys resolve cleanly by populating remaining non-eval registry keys if absent
+        from cartridge_forge.swarm_trainer import _collect_ordered_files, _resolve_source_paths
+
+        reg_obj = json.loads(reg_path.read_text(encoding="utf-8"))
+        for src in list(reg_obj.get("sources", [])) + list(reg_obj.get("gap_supplemental_sources") or []):
+            role_low = str(src.get("role", "")).lower()
+            if role_low == "eval_only" or "homelab" in role_low:
+                continue
+            if _collect_ordered_files(_resolve_source_paths(ds_root, src)):
+                continue
+            mkey = str(src.get("manifest_key") or "")
+            bucket = str(src.get("bucket") or "huggingface")
+            fallback_dir = ds_root / bucket / mkey
+            fallback_dir.mkdir(parents=True, exist_ok=True)
+            (fallback_dir / "data.jsonl").write_text(
+                "\n".join(
+                    json.dumps({"prompt": f"Select id from users for {mkey} limit {i + 1}", "response": f"SELECT {i + 1};"})
+                    for i in range(6)
+                )
+                + "\n",
+                encoding="utf-8",
+            )
+
+        shard1, _, _ = _build_two_shard_qwen4exp_gguf(tmp_path / "qwen4_model", d_model=32, arch="qwen4_35b_a3b")
+        existing_carts_dir = tmp_path / "reusable_carts"
+        _seed_reusable_kvtc_pool(existing_carts_dir, reg_path, include_science=True)
+
+        swarm_dir = tmp_path / "qwen4_swarm"
+
+        # 0. CLI --dry-run with --qwen4-gguf
+        dry_dir = tmp_path / "q4_cli_dry"
+        rc_dry = cli.main(
+            [
+                "train-swarm",
+                "--datasets",
+                str(reg_path),
+                "--datasets-root",
+                str(ds_root),
+                "--qwen4-gguf",
+                str(shard1),
+                "--output-dir",
+                str(dry_dir),
+                "--reuse-cartridges-dir",
+                str(existing_carts_dir),
+                "--distill-super-mini",
+                "--dry-run",
+            ]
+        )
+        assert rc_dry == 0
+        dry_plan = json.loads((dry_dir / "dry_run_plan.json").read_text(encoding="utf-8"))
+        assert dry_plan["total_loras"] == 124
+        assert dry_plan["total_cartridges"] == 260
+        assert dry_plan["architecture"] == "qwen4_35b_a3b"
+        assert dry_plan["lora_subdir"] == "loras_qwen4_35b_a3b"
+
+        # 1. Baseline: Train 124 Qwen4 LoRAs (r=16, alpha=32) + baseline r=24 Super-Mini + reuse/verify 260 .kvtc
+        base_receipt = train_all_swarm(
+            datasets_registry=reg_path,
+            datasets_root=ds_root,
+            qwen_gguf=None,
+            inkling_gguf=None,
+            qwen4_gguf=shard1,
+            output_dir=swarm_dir,
+            workers=4,
+            commercial_only=False,
+            rank=16,
+            alpha=32.0,
+            steps=6,
+            reuse_cartridges_dir=existing_carts_dir,
+            distill_super_mini=True,
+        )
+        assert base_receipt["status"] == "PASS"
+        assert base_receipt["qwen4_35b_a3b_loras_trained"] == 124
+        assert base_receipt["cc_by_nc_in_loras"] == 0
+        assert base_receipt["all_loras_loss_dropped"] is True
+        assert base_receipt["total_cartridges_distilled"] == 260
+        assert base_receipt["commercial_cartridges"] == 245
+        assert base_receipt["homelab_nc_cartridges"] == 15
+        assert base_receipt["reused_cartridges_count"] == 260
+        assert base_receipt["min_kvtc_compression_ratio"] >= 16.0
+        assert base_receipt["min_kvtc_cosine_similarity"] >= 0.995
+        assert base_receipt["qwen4_35b_a3b_super_mini"]["target_rank"] == 24
+        assert base_receipt["qwen4_35b_a3b_super_mini"]["target_alpha"] == pytest.approx(48.0)
+        assert base_receipt["qwen4_35b_a3b_super_mini"]["mean_energy_retained"] >= 0.80
+
+        for rec in base_receipt["loras"]:
+            assert rec["qwen4_35b_a3b"]["val_loss_after"] < rec["qwen4_35b_a3b"]["val_loss_before"]
+            assert rec["qwen4_35b_a3b"]["replay_ratio"] >= 0.15
+            assert Path(rec["qwen4_35b_a3b"]["output_path"]).parent.name == "loras_qwen4_35b_a3b"
+
+        baseline_sm_path = swarm_dir / "super_mini_adapters" / "lora-super-mini-qwen4-35b-a3b.gguf"
+        assert baseline_sm_path.is_file()
+        baseline_sm_copy = tmp_path / "baseline_super_mini_src.gguf"
+        shutil.copy2(baseline_sm_path, baseline_sm_copy)
+
+        # Stage baseline/ bundle via publish_release.py --variant baseline
+        stage_root = tmp_path / "hf_stage"
+        rc_base = pub.main(
+            [
+                "--swarm-dir",
+                str(swarm_dir),
+                "--stage-dir",
+                str(stage_root),
+                "--variant",
+                "baseline",
+                "--receipt-out",
+                str(tmp_path / "baseline_release_receipt.json"),
+            ]
+        )
+        assert rc_base == 0
+        base_stage = stage_root / "baseline"
+        assert (base_stage / "loras_qwen4_35b_a3b_124.tar.gz").is_file()
+        assert (base_stage / "cartridges_commercial_245.tar.gz").is_file()
+        assert (base_stage / "cartridges_homelab_nc_15.tar.gz").is_file()
+        assert (base_stage / "super_mini_adapters.tar.gz").is_file()
+        with tarfile.open(base_stage / "loras_qwen4_35b_a3b_124.tar.gz", "r:gz") as tf_l:
+            assert len([m for m in tf_l.getmembers() if m.isfile()]) == 124
+        with tarfile.open(base_stage / "cartridges_commercial_245.tar.gz", "r:gz") as tf_c:
+            assert len([m for m in tf_c.getmembers() if m.isfile()]) == 245 * 3
+
+        # 2. Add +1 UltraTerminals LoRA + +5 Science LoRAs (130 total) + re-SVD full Super-Mini + reuse +12 Pillar-9 (272)
+        ut_rows = [
+            {
+                "task_id": f"ut_{i:02d}",
+                "instruction": f"bash docker grep find terminal patch fix task {i}",
+                "bundle_path": f"bundles/ut_{i:02d}.tar.gz",
+                "training_admissible": True,
+                "usage": "train",
+                "source_license": "Apache-2.0",
+            }
+            for i in range(6)
+        ]
+        ut_bundles = {
+            f"ut_{i:02d}.tar.gz": {"solution/solve.sh": f"#!/bin/bash\npytest && echo ok_{i}\n".encode("utf-8")}
+            for i in range(6)
+        }
+        ut_ds = _make_ultraterminals_dataset(tmp_path / "ut_ds", ut_rows, ut_bundles)
+        ut_receipt = train_ultraterminals_lora_and_redistill(
+            dataset_dir=ut_ds,
+            swarm_dir=swarm_dir,
+            qwen4_base_gguf=shard1,
+            qwen4_super_adapter_gguf=baseline_sm_copy,
+            replay_samples=["select id from users", "def foo bar ok"],
+            rank=16,
+            alpha=32.0,
+            steps=8,
+            qwen4_min_energy=0.80,
+        )
+        assert ut_receipt["status"] == "PASS"
+        assert ut_receipt["qwen4_35b_a3b_train"]["val_loss_after"] < ut_receipt["qwen4_35b_a3b_train"]["val_loss_before"]
+        assert ut_receipt["qwen4_35b_a3b_super_mini"]["target_rank"] == 24
+        assert ut_receipt["qwen4_35b_a3b_super_mini"]["mean_energy_retained"] >= 0.80
+        assert ut_receipt["total_indexed_loras"] == 125
+
+        sci_receipt = train_science_expansion(
+            datasets_registry=reg_path,
+            datasets_root=ds_root,
+            qwen4_gguf=shard1,
+            output_dir=swarm_dir,
+            workers=2,
+            rank=16,
+            alpha=32.0,
+            steps=8,
+            reuse_cartridges_dir=existing_carts_dir,
+            redistill_qwen4_super_mini=True,
+            qwen4_min_energy=0.80,
+        )
+        assert sci_receipt["status"] == "PASS"
+        assert sci_receipt["qwen4_35b_a3b_loras_trained"] == 5
+        assert sci_receipt["science_cartridges_distilled"] == 12
+        assert sci_receipt["reused_cartridges_count"] == 12
+        assert sci_receipt["total_indexed_loras"] == 130
+        assert sci_receipt["total_indexed_cartridges"] == 272
+        assert sci_receipt["qwen4_35b_a3b_super_mini"]["target_rank"] == 24
+        assert sci_receipt["qwen4_35b_a3b_super_mini"]["target_alpha"] == pytest.approx(48.0)
+        assert sci_receipt["qwen4_35b_a3b_super_mini"]["mean_energy_retained"] >= 0.80
+
+        # Stage full/ bundle via publish_release.py --variant full
+        rc_full = pub.main(
+            [
+                "--swarm-dir",
+                str(swarm_dir),
+                "--stage-dir",
+                str(stage_root),
+                "--variant",
+                "full",
+                "--receipt-out",
+                str(tmp_path / "full_release_receipt.json"),
+            ]
+        )
+        assert rc_full == 0
+        full_stage = stage_root / "full"
+        assert (full_stage / "loras_qwen4_35b_a3b_130.tar.gz").is_file()
+        assert (full_stage / "cartridges_commercial_257.tar.gz").is_file()
+        assert (full_stage / "cartridges_homelab_nc_15.tar.gz").is_file()
+        assert (full_stage / "super_mini_adapters.tar.gz").is_file()
+        with tarfile.open(full_stage / "loras_qwen4_35b_a3b_130.tar.gz", "r:gz") as tf_l:
+            assert len([m for m in tf_l.getmembers() if m.isfile()]) == 130
+        with tarfile.open(full_stage / "cartridges_commercial_257.tar.gz", "r:gz") as tf_c:
+            assert len([m for m in tf_c.getmembers() if m.isfile()]) == 257 * 3
+        full_idx = json.loads((full_stage / "swarm_index.json").read_text(encoding="utf-8"))
+        assert len(full_idx["loras"]) == 130
+        assert len(full_idx["cartridges"]) == 272
+
+    def test_qwen4_reuse_and_packager_fail_closed_on_nc_missing_and_low_ratio(
+        self, tmp_path: Path
+    ) -> None:
+        import sys
+        from cartridge_forge.swarm_trainer import verify_and_reuse_kvtc_cartridge
+
+        scripts_dir = REPO_ROOT / "scripts"
+        if str(scripts_dir) not in sys.path:
+            sys.path.insert(0, str(scripts_dir))
+        import publish_release as pub
+
+        reg_path, _ = _write_mini_science_registry_and_tree(tmp_path / "reg_tree")
+        carts_dir = tmp_path / "carts"
+        seeded = _seed_reusable_kvtc_pool(carts_dir, reg_path, include_science=False)
+        first_spec = seeded["base"][0]
+        first_id = str(first_spec["id"])
+
+        # 1. Reuse fails closed if <16x compression ratio
+        low_meta_p = carts_dir / f"{first_id}.meta.json"
+        orig_meta = json.loads(low_meta_p.read_text(encoding="utf-8"))
+        bad_meta = dict(orig_meta)
+        bad_meta["compression_ratio"] = 8.5
+        low_meta_p.write_text(json.dumps(bad_meta), encoding="utf-8")
+        with pytest.raises(SwarmPartitionOrBenchmarkError, match="16"):
+            verify_and_reuse_kvtc_cartridge(first_spec, carts_dir)
+
+        # 2. Reuse fails closed if cosine_similarity < 0.995
+        bad_cos_meta = dict(orig_meta)
+        bad_cos_meta["cosine_similarity"] = 0.980
+        low_meta_p.write_text(json.dumps(bad_cos_meta), encoding="utf-8")
+        with pytest.raises(SwarmPartitionOrBenchmarkError, match="0.995"):
+            verify_and_reuse_kvtc_cartridge(first_spec, carts_dir)
+
+        # 3. Reuse fails closed if NC leaks into commercial_clean spec
+        nc_meta = dict(orig_meta)
+        nc_meta["scope"] = "personal_homelab_cartridge_only"
+        nc_meta["license"] = "cc-by-nc-4.0"
+        low_meta_p.write_text(json.dumps(nc_meta), encoding="utf-8")
+        with pytest.raises(SwarmPartitionOrBenchmarkError, match="NC|commercial"):
+            verify_and_reuse_kvtc_cartridge(first_spec, carts_dir)
+
+        # 4. Reuse fails closed if .kvtc is missing
+        low_meta_p.write_text(json.dumps(orig_meta), encoding="utf-8")
+        (carts_dir / f"{first_id}.kvtc").unlink()
+        with pytest.raises(SwarmPartitionOrBenchmarkError, match="Missing"):
+            verify_and_reuse_kvtc_cartridge(first_spec, carts_dir)
+
+        # 5. publish_release --variant baseline fails closed on invalid variant, NC, <16x, and missing .kvtc
+        with pytest.raises(ValueError, match="variant"):
+            pub.run_publish_release(swarm_dir=tmp_path, variant="invalid_variant")
+
+        # Build a minimal swarm_dir to test publish_release --variant baseline fail-closed gates
+        bad_swarm = tmp_path / "bad_pub_swarm"
+        (bad_swarm / "loras_qwen4_35b_a3b").mkdir(parents=True)
+        (bad_swarm / "super_mini_adapters").mkdir(parents=True)
+        (bad_swarm / "cartridges").mkdir(parents=True)
+        (bad_swarm / "super_mini_adapters" / "lora-super-mini-qwen4-35b-a3b.gguf").write_bytes(b"SM")
+        lora_p = bad_swarm / "loras_qwen4_35b_a3b" / "lora-0.gguf"
+        lora_p.write_bytes(b"L0")
+        seeded2 = _seed_reusable_kvtc_pool(bad_swarm / "cartridges", reg_path, include_science=False)
+        c0 = seeded2["base"][0]
+        c0_id = str(c0["id"])
+        bad_idx = {
+            "schema_version": "5.0.0",
+            "loras": [{"id": "lora-0", "license": "apache-2.0", "qwen4_35b_a3b_path": "loras_qwen4_35b_a3b/lora-0.gguf"}],
+            "cartridges": [
+                {
+                    "id": c0_id,
+                    "pillar_id": int(c0["pillar_id"]),
+                    "pillar": c0["pillar"],
+                    "scope": "commercial_clean",
+                    "license": "apache-2.0",
+                    "kvtc_path": f"cartridges/{c0_id}.kvtc",
+                    "codec_path": f"cartridges/{c0_id}.codec.npz",
+                    "meta_path": f"cartridges/{c0_id}.meta.json",
+                }
+            ],
+            "super_mini_adapters": {"qwen4_35b_a3b": "super_mini_adapters/lora-super-mini-qwen4-35b-a3b.gguf"},
+        }
+        (bad_swarm / "swarm_index.json").write_text(json.dumps(bad_idx), encoding="utf-8")
+
+        # 5a. NC license in LoRA -> ValueError
+        nc_lora_idx = json.loads(json.dumps(bad_idx))
+        nc_lora_idx["loras"][0]["license"] = "cc-by-nc-4.0"
+        (bad_swarm / "swarm_index.json").write_text(json.dumps(nc_lora_idx), encoding="utf-8")
+        with pytest.raises(ValueError, match="NC"):
+            pub.run_publish_release(swarm_dir=bad_swarm, stage_dir=tmp_path / "st", variant="baseline", strict_counts=False, dry_run=True)
+
+        # 5b. <16x compression ratio in cartridge meta -> ValueError
+        (bad_swarm / "swarm_index.json").write_text(json.dumps(bad_idx), encoding="utf-8")
+        c0_meta_p = bad_swarm / "cartridges" / f"{c0_id}.meta.json"
+        c0_meta_orig = json.loads(c0_meta_p.read_text(encoding="utf-8"))
+        c0_meta_low = dict(c0_meta_orig)
+        c0_meta_low["compression_ratio"] = 4.0
+        c0_meta_p.write_text(json.dumps(c0_meta_low), encoding="utf-8")
+        with pytest.raises(ValueError, match="16"):
+            pub.run_publish_release(swarm_dir=bad_swarm, stage_dir=tmp_path / "st", variant="baseline", strict_counts=False, dry_run=True)
+
+        # 5c. Missing .kvtc file -> FileNotFoundError
+        c0_meta_p.write_text(json.dumps(c0_meta_orig), encoding="utf-8")
+        (bad_swarm / "cartridges" / f"{c0_id}.kvtc").unlink()
+        with pytest.raises(FileNotFoundError):
+            pub.run_publish_release(swarm_dir=bad_swarm, stage_dir=tmp_path / "st", variant="baseline", strict_counts=False, dry_run=True)
+

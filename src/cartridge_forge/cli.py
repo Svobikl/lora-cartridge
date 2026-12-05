@@ -331,6 +331,12 @@ def _run_train_swarm(
     rank: int = 16,
     steps: int = 24,
     dry_run: bool = False,
+    *,
+    qwen4_gguf: Path | None = None,
+    reuse_cartridges_dir: Path | None = None,
+    distill_super_mini: bool = False,
+    alpha: float | None = None,
+    lr: float = 0.08,
 ) -> dict[str, Any]:
     if dry_run:
         loras = build_124_lora_taxonomy(datasets_path)
@@ -354,6 +360,16 @@ def _run_train_swarm(
         homelab_nc = sum(
             1 for c in cartridges if c.get("scope") == "personal_homelab_cartridge_only"
         )
+        arch_key = (
+            "qwen4_35b_a3b"
+            if qwen4_gguf is not None
+            else ("qwen35" if qwen_gguf is not None else ("inkling2" if inkling_gguf is not None else None))
+        )
+        lora_subdir = (
+            "loras_qwen4_35b_a3b"
+            if qwen4_gguf is not None
+            else ("loras_qwen35" if qwen_gguf is not None else ("loras_inkling2" if inkling_gguf is not None else None))
+        )
         plan = {
             "status": "DRY_RUN",
             "datasets_path": datasets_path.as_posix(),
@@ -366,8 +382,13 @@ def _run_train_swarm(
             "total_loras": len(loras),
             "total_cartridges": len(cartridges),
             "homelab_nc_cartridges": homelab_nc,
+            "architecture": arch_key,
+            "lora_subdir": lora_subdir,
             "qwen_gguf": qwen_gguf.as_posix() if qwen_gguf is not None else None,
             "inkling_gguf": inkling_gguf.as_posix() if inkling_gguf is not None else None,
+            "qwen4_gguf": qwen4_gguf.as_posix() if qwen4_gguf is not None else None,
+            "reuse_cartridges_dir": reuse_cartridges_dir.as_posix() if reuse_cartridges_dir is not None else None,
+            "distill_super_mini": bool(distill_super_mini),
         }
         output_dir.mkdir(parents=True, exist_ok=True)
         plan_path = output_dir / "dry_run_plan.json"
@@ -387,6 +408,11 @@ def _run_train_swarm(
         max_cartridges=max_cartridges,
         rank=rank,
         steps=steps,
+        qwen4_gguf=qwen4_gguf,
+        alpha=alpha,
+        lr=lr,
+        reuse_cartridges_dir=reuse_cartridges_dir,
+        distill_super_mini=distill_super_mini,
     )
 
 
@@ -446,6 +472,7 @@ def _create_gateway_http_server(
                         "object": "list",
                         "data": [
                             {"id": "qwen3.8-27b", "object": "model", "owned_by": "swarm-gateway"},
+                            {"id": "qwen4-35b-a3b", "object": "model", "owned_by": "swarm-gateway"},
                             {"id": "inkling-2-mini", "object": "model", "owned_by": "swarm-gateway"},
                             {"id": "auto", "object": "model", "owned_by": "swarm-gateway"},
                             {"id": "auto-inkling", "object": "model", "owned_by": "swarm-gateway"},
@@ -521,13 +548,18 @@ def _build_parser() -> argparse.ArgumentParser:
     p_train.add_argument("--datasets-root", required=True, help="Root directory containing dataset buckets")
     p_train.add_argument("--qwen-gguf", default=None, help="Base Qwen3.8 GGUF path")
     p_train.add_argument("--inkling-gguf", default=None, help="Base Inkling-2 GGUF path")
+    p_train.add_argument("--qwen4-gguf", default=None, help="Base Qwen4-35B-A3B GGUF path (shard-1 or single)")
     p_train.add_argument("--output-dir", required=True, help="Output directory for LoRAs, Cartridges, and swarm_index.json")
+    p_train.add_argument("--reuse-cartridges-dir", default=None, help="Verify and reuse existing .kvtc cartridges instead of re-distilling")
+    p_train.add_argument("--distill-super-mini", action="store_true", help="QR-SVD distill r=24, alpha=48 Super-Mini-Adapter for Qwen4-35B-A3B")
     p_train.add_argument("--workers", type=int, default=60, help="Worker processes (default: 60)")
     p_train.add_argument("--commercial-only", action="store_true", help="Exclude NC homelab cartridges")
     p_train.add_argument("--max-loras", type=int, default=None, help="Optional cap on LoRAs to train")
     p_train.add_argument("--max-cartridges", type=int, default=None, help="Optional cap on Cartridges to distill")
     p_train.add_argument("--rank", type=int, default=16, help="LoRA rank (default: 16)")
+    p_train.add_argument("--alpha", type=float, default=None, help="LoRA alpha (default: 2*rank)")
     p_train.add_argument("--steps", type=int, default=24, help="Adam steps per LoRA (default: 24)")
+    p_train.add_argument("--lr", type=float, default=0.08, help="Adam learning rate (default: 0.08)")
     p_train.add_argument("--dry-run", action="store_true", help="Validate taxonomy and disk datasets without training")
 
     p_serve = sub.add_parser(
@@ -589,12 +621,17 @@ def main(argv: list[str] | None = None) -> int:
                 output_dir=Path(args.output_dir),
                 qwen_gguf=Path(args.qwen_gguf) if args.qwen_gguf else None,
                 inkling_gguf=Path(args.inkling_gguf) if args.inkling_gguf else None,
+                qwen4_gguf=Path(args.qwen4_gguf) if args.qwen4_gguf else None,
+                reuse_cartridges_dir=Path(args.reuse_cartridges_dir) if args.reuse_cartridges_dir else None,
+                distill_super_mini=bool(args.distill_super_mini),
                 workers=int(args.workers),
                 commercial_only=bool(args.commercial_only),
                 max_loras=args.max_loras,
                 max_cartridges=args.max_cartridges,
                 rank=int(args.rank),
+                alpha=float(args.alpha) if args.alpha is not None else None,
                 steps=int(args.steps),
+                lr=float(args.lr),
                 dry_run=bool(args.dry_run),
             )
         elif args.command == "serve-gateway":

@@ -10,6 +10,7 @@ import json
 import math
 import os
 import re
+import shutil
 import sys
 import tempfile
 from concurrent.futures import ProcessPoolExecutor, as_completed
@@ -27,11 +28,13 @@ from cartridge_forge.cartridge_spec import (
 from cartridge_forge.swarm_gateway import SwarmGateway
 from cartridge_forge.gguf_lora_trainer import (
     GGUFLoRATrainerError,
+    distill_super_mini_lora_gguf,
     extract_model_summary_from_gguf,
     train_lora_from_base_gguf,
 )
 from cartridge_forge.kvtc_codec import (
     compress_kv_state,
+    decompress_kv_state,
     evaluate_kvtc_roundtrip,
     fit_kvtc_pca,
 )
@@ -1021,6 +1024,10 @@ def _collect_replay_pool(
     return pool[:max_items]
 
 
+QWEN4_SUPER_MINI_FILENAME = "lora-super-mini-qwen4-35b-a3b.gguf"
+QWEN4_SUPER_MINI_MIN_ENERGY = 0.80
+
+
 def _init_worker_state(
     qwen_summary: dict[str, Any] | None,
     inkling_summary: dict[str, Any] | None,
@@ -1034,6 +1041,7 @@ def _init_worker_state(
     lr: float = 0.08,
     resume_if_valid: bool = True,
     seed_offset: int = 100,
+    qwen4_summary: dict[str, Any] | None = None,
 ) -> None:
     _set_single_thread_blas()
     _WORKER_STATE.clear()
@@ -1041,6 +1049,7 @@ def _init_worker_state(
         {
             "qwen_summary": qwen_summary,
             "inkling_summary": inkling_summary,
+            "qwen4_summary": qwen4_summary,
             "registry_map": registry_map,
             "datasets_root": Path(datasets_root_str),
             "replay_pool": replay_pool,
@@ -1153,6 +1162,27 @@ def _train_one_lora_worker(task: tuple[int, dict[str, Any]]) -> dict[str, Any]:
         result["inkling2"] = ink_res
         result["inkling2_path"] = ink_res["output_path"]
 
+    qwen4_summary = state.get("qwen4_summary")
+    if qwen4_summary is not None:
+        qwen4_out = output_dir / "loras_qwen4_35b_a3b" / f"{lora_id}.gguf"
+        qwen4_res = train_lora_from_base_gguf(
+            qwen4_summary,
+            train_samples=train_texts,
+            replay_samples=replay_slice,
+            rank=rank,
+            alpha=alpha,
+            steps=steps,
+            lr=lr,
+            output_path=qwen4_out,
+            lora_id=lora_id,
+            seed=seed + 2000,
+            resume_if_valid=resume_if_valid,
+        )
+        qwen4_res["replay_ratio"] = round(float(len(replay_slice) / float(len(train_texts))), 6)
+        result["qwen4_35b_a3b"] = qwen4_res
+        result["qwen4_35b_a3b_path"] = qwen4_res["output_path"]
+
+    result["replay_ratio"] = round(float(len(replay_slice) / float(len(train_texts))), 6)
     return result
 
 
@@ -1206,6 +1236,177 @@ def _distill_one_cartridge_worker(task: tuple[int, dict[str, Any]]) -> dict[str,
     )
 
 
+def verify_and_reuse_kvtc_cartridge(
+    spec: dict[str, Any],
+    source_cartridges_dir: Path | str,
+    output_dir: Path | str | None = None,
+    *,
+    min_compression_ratio: float = 16.0,
+    min_cosine_similarity: float = 0.995,
+) -> dict[str, Any]:
+    """Verify an existing `.kvtc` + `.codec.npz` + `.meta.json` pack (>=16x, >=0.995) and reuse it without re-distilling."""
+    if not isinstance(spec, dict) or not str(spec.get("id", "")).strip():
+        raise SwarmPartitionOrBenchmarkError("Cartridge spec must include a non-empty 'id'.")
+    pack_id = str(spec["id"]).strip()
+    src_dir = Path(source_cartridges_dir)
+    if (src_dir / "cartridges").is_dir() and not (src_dir / f"{pack_id}.kvtc").is_file():
+        src_dir = src_dir / "cartridges"
+
+    kvtc_src = src_dir / f"{pack_id}.kvtc"
+    codec_src = src_dir / f"{pack_id}.codec.npz"
+    meta_src = src_dir / f"{pack_id}.meta.json"
+    missing = [p.name for p in (kvtc_src, codec_src, meta_src) if not p.is_file()]
+    if missing:
+        raise SwarmPartitionOrBenchmarkError(
+            f"Missing KVTC cartridge artifact(s) for '{pack_id}' in '{src_dir.as_posix()}': {missing}"
+        )
+
+    try:
+        meta_obj = json.loads(meta_src.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise SwarmPartitionOrBenchmarkError(f"Invalid meta JSON for '{pack_id}': {exc}") from exc
+    if not isinstance(meta_obj, dict):
+        raise SwarmPartitionOrBenchmarkError(f"Meta JSON for '{pack_id}' must be an object.")
+
+    expected_scope = str(spec.get("scope") or "commercial_clean")
+    meta_scope = str(meta_obj.get("scope") or "")
+    meta_lic = str(meta_obj.get("license") or "")
+    meta_lics = [str(x) for x in (meta_obj.get("licenses") or [])]
+    meta_is_nc = (
+        meta_scope == "personal_homelab_cartridge_only"
+        or "cc-by-nc" in meta_lic.lower()
+        or "-nc-" in meta_lic.lower()
+        or any("cc-by-nc" in x.lower() or "-nc-" in x.lower() for x in meta_lics)
+    )
+    if expected_scope == "commercial_clean" and meta_is_nc:
+        raise SwarmPartitionOrBenchmarkError(
+            f"NC license/scope leaked into commercial cartridge '{pack_id}'."
+        )
+
+    kvtc_bytes = kvtc_src.read_bytes()
+    try:
+        codec_obj = SwarmGateway._load_codec_npz(codec_src)
+        recon = decompress_kv_state(kvtc_bytes, codec_obj)
+    except Exception as exc:
+        raise SwarmPartitionOrBenchmarkError(
+            f"Corrupt KVTC payload or codec for '{pack_id}': {exc}"
+        ) from exc
+    if not np.all(np.isfinite(recon)):
+        raise SwarmPartitionOrBenchmarkError(f"Non-finite KVTC reconstruction for '{pack_id}'.")
+
+    raw_bytes = int(recon.nbytes)
+    compressed_bytes = int(len(kvtc_bytes))
+    actual_ratio = float(raw_bytes / compressed_bytes) if compressed_bytes > 0 else 0.0
+    try:
+        meta_ratio = float(meta_obj["compression_ratio"])
+        meta_cos = float(meta_obj["cosine_similarity"])
+    except (KeyError, TypeError, ValueError) as exc:
+        raise SwarmPartitionOrBenchmarkError(
+            f"Missing or invalid KVTC metrics in '{meta_src.name}': {exc}"
+        ) from exc
+
+    if actual_ratio < min_compression_ratio or meta_ratio < min_compression_ratio:
+        raise SwarmPartitionOrBenchmarkError(
+            f"KVTC compression gate failed for '{pack_id}': actual={actual_ratio:.2f}x, "
+            f"meta={meta_ratio:.2f}x (required >= {min_compression_ratio:.1f}x)."
+        )
+    if not math.isfinite(meta_cos) or meta_cos < min_cosine_similarity:
+        raise SwarmPartitionOrBenchmarkError(
+            f"KVTC cosine gate failed for '{pack_id}': cos={meta_cos:.5f} "
+            f"(required >= {min_cosine_similarity:.3f})."
+        )
+
+    if output_dir is not None:
+        out_root = Path(output_dir)
+        out_root.mkdir(parents=True, exist_ok=True)
+        dest_kvtc = out_root / kvtc_src.name
+        dest_codec = out_root / codec_src.name
+        dest_meta = out_root / meta_src.name
+        if out_root.resolve() != src_dir.resolve():
+            shutil.copy2(kvtc_src, dest_kvtc)
+            shutil.copy2(codec_src, dest_codec)
+            copied_meta = dict(meta_obj)
+            copied_meta["kvtc_path"] = dest_kvtc.as_posix()
+            copied_meta["codec_path"] = dest_codec.as_posix()
+            _atomic_write_json(dest_meta, copied_meta)
+    else:
+        dest_kvtc = kvtc_src
+        dest_codec = codec_src
+        dest_meta = meta_src
+
+    return {
+        "cartridge_id": pack_id,
+        "pillar_id": int(meta_obj.get("pillar_id", spec.get("pillar_id", 0))),
+        "pillar": str(meta_obj.get("pillar", spec.get("pillar", "general"))),
+        "scope": str(meta_obj.get("scope", expected_scope)),
+        "license": meta_lic or str(spec.get("license") or "apache-2.0"),
+        "keywords": list(meta_obj.get("keywords") or spec.get("keywords") or []),
+        "dtype": str(meta_obj.get("dtype", "bfloat16")),
+        "replay_ratio": float(meta_obj.get("replay_ratio", 0.15)),
+        "entity_span_count": int(meta_obj.get("entity_span_count", 0)),
+        "reflection_qa_count": len(meta_obj.get("reflection_qa_pairs") or []),
+        "anchor_summary": str(meta_obj.get("anchor_summary", "")),
+        "kvtc_path": dest_kvtc.as_posix(),
+        "codec_path": dest_codec.as_posix(),
+        "meta_path": dest_meta.as_posix(),
+        "compression_ratio": float(min(actual_ratio, meta_ratio)),
+        "cosine_similarity": float(meta_cos),
+        "raw_bytes": int(meta_obj.get("raw_bytes", raw_bytes)),
+        "compressed_bytes": compressed_bytes,
+        "mse": float(meta_obj.get("mse", 0.0)),
+        "reused": True,
+    }
+
+
+def distill_qwen4_super_mini(
+    lora_paths: Sequence[str | Path],
+    output_path: str | Path,
+    base_gguf: str | Path | dict[str, Any],
+    *,
+    target_rank: int = 24,
+    target_alpha: float = 48.0,
+    min_energy: float = QWEN4_SUPER_MINI_MIN_ENERGY,
+    merge_weights: Sequence[float] | None = None,
+) -> dict[str, Any]:
+    """QR-SVD distill Qwen4-35B-A3B LoRA adapters into an r=24, alpha=48 Super-Mini-Adapter (>=0.80 energy)."""
+    src_paths = [Path(p) for p in lora_paths]
+    if not src_paths:
+        raise GGUFLoRATrainerError("lora_paths must be non-empty for Qwen4 Super-Mini distillation.")
+    for sp in src_paths:
+        if not sp.is_file():
+            raise GGUFLoRATrainerError(f"Missing Qwen4 source LoRA GGUF: {sp.as_posix()}")
+
+    summary = base_gguf if isinstance(base_gguf, dict) else extract_model_summary_from_gguf(base_gguf)
+    weights = (
+        list(merge_weights)
+        if merge_weights is not None
+        else [1.0 / float(len(src_paths))] * len(src_paths)
+    )
+    out_p = Path(output_path)
+    out_p.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix=".tmp_q4_svd_", dir=out_p.parent) as tmp_dir:
+        staged_out = Path(tmp_dir) / out_p.name
+        receipt = distill_super_mini_lora_gguf(
+            src_paths,
+            staged_out,
+            target_rank=int(target_rank),
+            target_alpha=float(target_alpha),
+            merge_weights=weights,
+            base_gguf=summary,
+            architecture=str(summary["architecture"]),
+            apply_loop_scaling=False,
+        )
+        mean_e = float(receipt["mean_energy_retained"])
+        if not math.isfinite(mean_e) or mean_e < min_energy:
+            raise GGUFLoRATrainerError(
+                f"Qwen4-35B-A3B Super-Mini QR-SVD Frobenius spectral energy {mean_e:.4f} "
+                f"is below required >= {min_energy:.2f}."
+            )
+        os.replace(staged_out, out_p)
+    receipt["output_path"] = out_p.as_posix()
+    return receipt
+
+
 def train_all_swarm(
     datasets_registry: Path | str,
     datasets_root: Path | str,
@@ -1218,11 +1419,20 @@ def train_all_swarm(
     max_cartridges: int | None = None,
     rank: int = 16,
     steps: int = 24,
+    *,
+    qwen4_gguf: Path | str | None = None,
+    alpha: float | None = None,
+    lr: float = 0.08,
+    resume_if_valid: bool = True,
+    reuse_cartridges_dir: Path | str | None = None,
+    distill_super_mini: bool = False,
+    super_mini_min_energy: float = QWEN4_SUPER_MINI_MIN_ENERGY,
 ) -> dict[str, Any]:
-    """Train all 124 Qwen3.8 + 124 Inkling-2 LoRAs and distill 260 (or 245 commercial) KVTC Cartridges."""
+    """Train all 124 Qwen3.8 / Inkling-2 / Qwen4-35B-A3B LoRAs and distill or reuse 260 (or 245 commercial) KVTC Cartridges."""
     if workers < 1:
         raise SwarmPartitionOrBenchmarkError(f"workers must be >= 1, got {workers}.")
 
+    eff_alpha = float(alpha) if alpha is not None else float(int(rank) * 2)
     reg_path = Path(datasets_registry)
     ds_root = Path(datasets_root)
     out_dir = Path(output_dir)
@@ -1262,63 +1472,94 @@ def train_all_swarm(
 
     qwen_summary = extract_model_summary_from_gguf(qwen_gguf) if qwen_gguf is not None else None
     inkling_summary = extract_model_summary_from_gguf(inkling_gguf) if inkling_gguf is not None else None
+    qwen4_summary = extract_model_summary_from_gguf(qwen4_gguf) if qwen4_gguf is not None else None
     replay_pool = _collect_replay_pool(registry_map, ds_root)
 
-    lora_tasks = list(enumerate(lora_specs)) if (qwen_summary is not None or inkling_summary is not None) else []
-    cart_tasks = list(enumerate(cartridge_specs))
+    lora_tasks = (
+        list(enumerate(lora_specs))
+        if (qwen_summary is not None or inkling_summary is not None or qwen4_summary is not None)
+        else []
+    )
+    reused_count = 0
+    cart_results: list[dict[str, Any]] = []
+    if reuse_cartridges_dir is not None:
+        cart_tasks: list[tuple[int, dict[str, Any]]] = []
+        for cspec in cartridge_specs:
+            cart_results.append(
+                verify_and_reuse_kvtc_cartridge(
+                    cspec,
+                    reuse_cartridges_dir,
+                    out_dir / "cartridges",
+                )
+            )
+        reused_count = len(cart_results)
+    else:
+        cart_tasks = list(enumerate(cartridge_specs))
 
     lora_results: list[dict[str, Any]] = []
-    cart_results: list[dict[str, Any]] = []
 
     total_tasks = len(lora_tasks) + len(cart_tasks)
     eff_workers = min(int(workers), max(1, total_tasks))
 
-    if eff_workers <= 1:
-        _init_worker_state(
-            qwen_summary,
-            inkling_summary,
-            registry_map,
-            str(ds_root),
-            replay_pool,
-            rank,
-            steps,
-            str(out_dir),
-        )
-        lora_results = [_train_one_lora_worker(t) for t in lora_tasks]
-        cart_results = [_distill_one_cartridge_worker(t) for t in cart_tasks]
-    else:
-        with ProcessPoolExecutor(
-            max_workers=eff_workers,
-            initializer=_init_worker_state,
-            initargs=(
+    if total_tasks > 0:
+        if eff_workers <= 1:
+            _init_worker_state(
                 qwen_summary,
                 inkling_summary,
                 registry_map,
                 str(ds_root),
                 replay_pool,
-                int(rank),
-                int(steps),
+                rank,
+                steps,
                 str(out_dir),
-            ),
-        ) as pool:
-            lora_futs = {pool.submit(_train_one_lora_worker, t): t[0] for t in lora_tasks}
-            cart_futs = {pool.submit(_distill_one_cartridge_worker, t): t[0] for t in cart_tasks}
+                alpha=eff_alpha,
+                lr=float(lr),
+                resume_if_valid=bool(resume_if_valid),
+                qwen4_summary=qwen4_summary,
+            )
+            lora_results = [_train_one_lora_worker(t) for t in lora_tasks]
+            if cart_tasks:
+                cart_results = [_distill_one_cartridge_worker(t) for t in cart_tasks]
+        else:
+            with ProcessPoolExecutor(
+                max_workers=eff_workers,
+                initializer=_init_worker_state,
+                initargs=(
+                    qwen_summary,
+                    inkling_summary,
+                    registry_map,
+                    str(ds_root),
+                    replay_pool,
+                    int(rank),
+                    int(steps),
+                    str(out_dir),
+                    eff_alpha,
+                    float(lr),
+                    bool(resume_if_valid),
+                    100,
+                    qwen4_summary,
+                ),
+            ) as pool:
+                lora_futs = {pool.submit(_train_one_lora_worker, t): t[0] for t in lora_tasks}
+                cart_futs = {pool.submit(_distill_one_cartridge_worker, t): t[0] for t in cart_tasks}
 
-            lora_by_idx: dict[int, dict[str, Any]] = {}
-            for fut in as_completed(lora_futs):
-                idx = lora_futs[fut]
-                lora_by_idx[idx] = fut.result()
-            lora_results = [lora_by_idx[i] for i in sorted(lora_by_idx)]
+                lora_by_idx: dict[int, dict[str, Any]] = {}
+                for fut in as_completed(lora_futs):
+                    idx = lora_futs[fut]
+                    lora_by_idx[idx] = fut.result()
+                lora_results = [lora_by_idx[i] for i in sorted(lora_by_idx)]
 
-            cart_by_idx: dict[int, dict[str, Any]] = {}
-            for fut in as_completed(cart_futs):
-                idx = cart_futs[fut]
-                cart_by_idx[idx] = fut.result()
-            cart_results = [cart_by_idx[i] for i in sorted(cart_by_idx)]
+                if cart_tasks:
+                    cart_by_idx: dict[int, dict[str, Any]] = {}
+                    for fut in as_completed(cart_futs):
+                        idx = cart_futs[fut]
+                        cart_by_idx[idx] = fut.result()
+                    cart_results = [cart_by_idx[i] for i in sorted(cart_by_idx)]
 
     # Verify loss reduction across 100% of trained LoRAs
     qwen_count = 0
     inkling_count = 0
+    qwen4_count = 0
     for rec in lora_results:
         if "qwen35" in rec:
             qwen_count += 1
@@ -1328,18 +1569,72 @@ def train_all_swarm(
             inkling_count += 1
             if not (rec["inkling2"]["val_loss_after"] < rec["inkling2"]["val_loss_before"]):
                 raise GGUFLoRATrainerError(f"Inkling2 LoRA '{rec['id']}' failed loss drop check.")
+        if "qwen4_35b_a3b" in rec:
+            qwen4_count += 1
+            if not (rec["qwen4_35b_a3b"]["val_loss_after"] < rec["qwen4_35b_a3b"]["val_loss_before"]):
+                raise GGUFLoRATrainerError(f"Qwen4-35B-A3B LoRA '{rec['id']}' failed loss drop check.")
+
+    for c_rec in cart_results:
+        if c_rec["compression_ratio"] < 16.0 or c_rec["cosine_similarity"] < 0.995:
+            raise SwarmPartitionOrBenchmarkError(
+                f"KVTC gate failed for '{c_rec['cartridge_id']}'."
+            )
+
+    qwen4_super_mini_res: dict[str, Any] | None = None
+    if distill_super_mini and qwen4_summary is not None and qwen4_count > 0:
+        qwen4_paths = [Path(rec["qwen4_35b_a3b"]["output_path"]) for rec in lora_results if "qwen4_35b_a3b" in rec]
+        qwen4_sm_out = out_dir / "super_mini_adapters" / QWEN4_SUPER_MINI_FILENAME
+        qwen4_super_mini_res = distill_qwen4_super_mini(
+            qwen4_paths,
+            qwen4_sm_out,
+            qwen4_summary,
+            target_rank=24,
+            target_alpha=48.0,
+            min_energy=float(super_mini_min_energy),
+        )
+
+    swarm_index_path = out_dir / "swarm_index.json"
+    existing_idx: dict[str, Any] = {}
+    if swarm_index_path.is_file():
+        try:
+            loaded_existing = json.loads(swarm_index_path.read_text(encoding="utf-8"))
+            if isinstance(loaded_existing, dict):
+                existing_idx = loaded_existing
+        except Exception:
+            existing_idx = {}
+
+    # Preserve prior architecture fields if running an additive model pass (e.g. --qwen4-gguf only)
+    existing_by_id = {
+        str(item.get("id")): item
+        for item in (existing_idx.get("loras") or [])
+        if isinstance(item, dict) and item.get("id")
+    }
+    merged_loras: list[dict[str, Any]] = []
+    for rec in lora_results:
+        merged = dict(existing_by_id.get(rec["id"], {}))
+        merged.update(rec)
+        merged_loras.append(merged)
+
+    super_mini_map = dict(existing_idx.get("super_mini_adapters") or {}) if isinstance(existing_idx.get("super_mini_adapters"), dict) else {}
+    if qwen4_super_mini_res is not None:
+        super_mini_map["qwen4_35b_a3b"] = f"super_mini_adapters/{QWEN4_SUPER_MINI_FILENAME}"
 
     ratios = [c["compression_ratio"] for c in cart_results]
     cosines = [c["cosine_similarity"] for c in cart_results]
     homelab_count = sum(1 for c in cart_results if c["scope"] == "personal_homelab_cartridge_only")
     comm_count = len(cart_results) - homelab_count
 
-    swarm_index = {
+    eff_qwen_count = sum(1 for rec in merged_loras if "qwen35" in rec)
+    eff_inkling_count = sum(1 for rec in merged_loras if "inkling2" in rec)
+    eff_qwen4_count = sum(1 for rec in merged_loras if "qwen4_35b_a3b" in rec)
+
+    swarm_index: dict[str, Any] = {
         "schema_version": "5.0.0",
         "commercial_only": bool(commercial_only),
-        "qwen_gguf": Path(qwen_gguf).as_posix() if qwen_gguf is not None else None,
-        "inkling_gguf": Path(inkling_gguf).as_posix() if inkling_gguf is not None else None,
-        "loras": lora_results,
+        "qwen_gguf": Path(qwen_gguf).as_posix() if qwen_gguf is not None else existing_idx.get("qwen_gguf"),
+        "inkling_gguf": Path(inkling_gguf).as_posix() if inkling_gguf is not None else existing_idx.get("inkling_gguf"),
+        "qwen4_gguf": Path(qwen4_gguf).as_posix() if qwen4_gguf is not None else existing_idx.get("qwen4_gguf"),
+        "loras": merged_loras,
         "cartridges": [
             {
                 "id": c["cartridge_id"],
@@ -1347,6 +1642,7 @@ def train_all_swarm(
                 "pillar": c["pillar"],
                 "scope": c["scope"],
                 "license": c["license"],
+                "keywords": list(c.get("keywords") or []),
                 "kvtc_path": c["kvtc_path"],
                 "codec_path": c["codec_path"],
                 "meta_path": c["meta_path"],
@@ -1357,20 +1653,22 @@ def train_all_swarm(
             for c in cart_results
         ],
         "summary": {
-            "qwen35_loras_trained": qwen_count,
-            "inkling2_loras_trained": inkling_count,
+            "qwen35_loras_trained": eff_qwen_count,
+            "inkling2_loras_trained": eff_inkling_count,
+            "qwen4_35b_a3b_loras_trained": eff_qwen4_count,
             "total_cartridges_distilled": len(cart_results),
+            "reused_cartridges_count": reused_count,
             "commercial_cartridges": comm_count,
             "homelab_nc_cartridges": homelab_count,
             "cc_by_nc_in_loras": 0,
         },
     }
-    swarm_index_path = out_dir / "swarm_index.json"
-    swarm_index_path.write_text(
-        json.dumps(swarm_index, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
-    )
+    if super_mini_map:
+        swarm_index["super_mini_adapters"] = super_mini_map
 
-    return {
+    _atomic_write_json(swarm_index_path, swarm_index)
+
+    out_receipt: dict[str, Any] = {
         "status": "PASS",
         "swarm_index_path": swarm_index_path.as_posix(),
         "commercial_only": bool(commercial_only),
@@ -1378,18 +1676,23 @@ def train_all_swarm(
         "total_loras_specs": len(lora_specs),
         "qwen35_loras_trained": qwen_count,
         "inkling2_loras_trained": inkling_count,
+        "qwen4_35b_a3b_loras_trained": qwen4_count,
         "all_loras_loss_dropped": True,
         "cc_by_nc_in_loras": 0,
         "total_cartridges_distilled": len(cart_results),
+        "reused_cartridges_count": reused_count,
         "commercial_cartridges": comm_count,
         "homelab_nc_cartridges": homelab_count,
         "min_kvtc_compression_ratio": float(min(ratios)) if ratios else 0.0,
         "mean_kvtc_compression_ratio": float(sum(ratios) / len(ratios)) if ratios else 0.0,
         "min_kvtc_cosine_similarity": float(min(cosines)) if cosines else 0.0,
         "mean_kvtc_cosine_similarity": float(sum(cosines) / len(cosines)) if cosines else 0.0,
-        "loras": lora_results,
+        "loras": merged_loras,
         "cartridges": cart_results,
     }
+    if qwen4_super_mini_res is not None:
+        out_receipt["qwen4_35b_a3b_super_mini"] = qwen4_super_mini_res
+    return out_receipt
 
 
 def load_swarm_gateway_from_index(
@@ -1422,6 +1725,7 @@ def load_swarm_gateway_from_index(
             "keywords": entry.get("keywords", []),
             "qwen35_path": entry.get("qwen35_path"),
             "inkling2_path": entry.get("inkling2_path"),
+            "qwen4_35b_a3b_path": entry.get("qwen4_35b_a3b_path"),
         }
         if "centroid" in entry:
             spec["centroid"] = np.asarray(entry["centroid"], dtype=np.float64)
@@ -1544,6 +1848,7 @@ def train_science_expansion(
     inkling_gguf: Path | str | None = None,
     output_dir: Path | str = "artifacts/swarm",
     *,
+    qwen4_gguf: Path | str | None = None,
     swarm_index_path: Path | str | None = None,
     workers: int = 16,
     max_loras: int | None = None,
@@ -1554,8 +1859,11 @@ def train_science_expansion(
     lr: float = 0.08,
     resume_if_valid: bool = True,
     dry_run: bool = False,
+    reuse_cartridges_dir: Path | str | None = None,
+    redistill_qwen4_super_mini: bool = False,
+    qwen4_min_energy: float = QWEN4_SUPER_MINI_MIN_ENERGY,
 ) -> dict[str, Any]:
-    """Train 5 Science LoRAs (qwen35 + inkling2_loop) and distill 12 Pillar-9 KVTC Cartridges additively."""
+    """Train 5 Science LoRAs (qwen35 + inkling2_loop + qwen4_35b_a3b) and distill or reuse 12 Pillar-9 KVTC Cartridges additively."""
     if workers < 1:
         raise SwarmPartitionOrBenchmarkError(f"workers must be >= 1, got {workers}.")
     if rank < 1:
@@ -1635,6 +1943,8 @@ def train_science_expansion(
             "cc_by_nc_in_loras": 0,
             "qwen_gguf": Path(qwen_gguf).as_posix() if qwen_gguf is not None else None,
             "inkling_gguf": Path(inkling_gguf).as_posix() if inkling_gguf is not None else None,
+            "qwen4_gguf": Path(qwen4_gguf).as_posix() if qwen4_gguf is not None else None,
+            "reuse_cartridges_dir": Path(reuse_cartridges_dir).as_posix() if reuse_cartridges_dir is not None else None,
         }
         plan_path = out_dir / "science_dry_run_plan.json"
         _atomic_write_json(plan_path, plan)
@@ -1643,6 +1953,7 @@ def train_science_expansion(
 
     qwen_summary = extract_model_summary_from_gguf(qwen_gguf) if qwen_gguf is not None else None
     inkling_summary = extract_model_summary_from_gguf(inkling_gguf) if inkling_gguf is not None else None
+    qwen4_summary = extract_model_summary_from_gguf(qwen4_gguf) if qwen4_gguf is not None else None
 
     if inkling_summary is not None and inkling_summary.get("architecture") in ("inkling2", "inkling2_loop"):
         if int(inkling_summary.get("num_loops", 1)) <= 1 or inkling_summary.get("loop_range") is None:
@@ -1650,77 +1961,97 @@ def train_science_expansion(
                 "Inkling2/inkling2_loop base GGUF must define num_loops > 1 and loop_range (blk.6..17) for alpha/3 scaling."
             )
 
-    if lora_specs and qwen_summary is None and inkling_summary is None:
+    if lora_specs and qwen_summary is None and inkling_summary is None and qwen4_summary is None:
         raise ValueError(
-            "train_science_expansion requires at least one of qwen_gguf or inkling_gguf when LoRA training is enabled (use max_loras=0 or --dry-run to skip LoRAs)."
+            "train_science_expansion requires at least one of qwen_gguf, inkling_gguf, or qwen4_gguf when LoRA training is enabled (use max_loras=0 or --dry-run to skip LoRAs)."
         )
 
     replay_pool = _collect_replay_pool(registry_map, ds_root)
     lora_tasks = list(enumerate(lora_specs))
-    cart_tasks = list(enumerate(cartridge_specs))
+
+    reused_count = 0
+    cart_results: list[dict[str, Any]] = []
+    if reuse_cartridges_dir is not None:
+        cart_tasks: list[tuple[int, dict[str, Any]]] = []
+        for cspec in cartridge_specs:
+            cart_results.append(
+                verify_and_reuse_kvtc_cartridge(
+                    cspec,
+                    reuse_cartridges_dir,
+                    out_dir / "cartridges",
+                )
+            )
+        reused_count = len(cart_results)
+    else:
+        cart_tasks = list(enumerate(cartridge_specs))
 
     lora_results: list[dict[str, Any]] = []
-    cart_results: list[dict[str, Any]] = []
 
     total_tasks = len(lora_tasks) + len(cart_tasks)
     eff_workers = min(int(workers), max(1, total_tasks))
 
-    if eff_workers <= 1:
-        _init_worker_state(
-            qwen_summary,
-            inkling_summary,
-            registry_map,
-            str(ds_root),
-            replay_pool,
-            rank,
-            steps,
-            str(out_dir),
-            alpha=float(alpha),
-            lr=float(lr),
-            resume_if_valid=bool(resume_if_valid),
-            seed_offset=500,
-        )
-        lora_results = [_train_one_lora_worker(t) for t in lora_tasks]
-        cart_results = [_distill_one_cartridge_worker(t) for t in cart_tasks]
-    else:
-        with ProcessPoolExecutor(
-            max_workers=eff_workers,
-            initializer=_init_worker_state,
-            initargs=(
+    if total_tasks > 0:
+        if eff_workers <= 1:
+            _init_worker_state(
                 qwen_summary,
                 inkling_summary,
                 registry_map,
                 str(ds_root),
                 replay_pool,
-                int(rank),
-                int(steps),
+                rank,
+                steps,
                 str(out_dir),
-                float(alpha),
-                float(lr),
-                bool(resume_if_valid),
-                500,
-            ),
-        ) as pool:
-            lora_futs = {pool.submit(_train_one_lora_worker, t): t[0] for t in lora_tasks}
-            cart_futs = {pool.submit(_distill_one_cartridge_worker, t): t[0] for t in cart_tasks}
+                alpha=float(alpha),
+                lr=float(lr),
+                resume_if_valid=bool(resume_if_valid),
+                seed_offset=500,
+                qwen4_summary=qwen4_summary,
+            )
+            lora_results = [_train_one_lora_worker(t) for t in lora_tasks]
+            if cart_tasks:
+                cart_results = [_distill_one_cartridge_worker(t) for t in cart_tasks]
+        else:
+            with ProcessPoolExecutor(
+                max_workers=eff_workers,
+                initializer=_init_worker_state,
+                initargs=(
+                    qwen_summary,
+                    inkling_summary,
+                    registry_map,
+                    str(ds_root),
+                    replay_pool,
+                    int(rank),
+                    int(steps),
+                    str(out_dir),
+                    float(alpha),
+                    float(lr),
+                    bool(resume_if_valid),
+                    500,
+                    qwen4_summary,
+                ),
+            ) as pool:
+                lora_futs = {pool.submit(_train_one_lora_worker, t): t[0] for t in lora_tasks}
+                cart_futs = {pool.submit(_distill_one_cartridge_worker, t): t[0] for t in cart_tasks}
 
-            lora_by_idx: dict[int, dict[str, Any]] = {}
-            for fut in as_completed(lora_futs):
-                idx = lora_futs[fut]
-                lora_by_idx[idx] = fut.result()
-            lora_results = [lora_by_idx[i] for i in sorted(lora_by_idx)]
+                lora_by_idx: dict[int, dict[str, Any]] = {}
+                for fut in as_completed(lora_futs):
+                    idx = lora_futs[fut]
+                    lora_by_idx[idx] = fut.result()
+                lora_results = [lora_by_idx[i] for i in sorted(lora_by_idx)]
 
-            cart_by_idx: dict[int, dict[str, Any]] = {}
-            for fut in as_completed(cart_futs):
-                idx = cart_futs[fut]
-                cart_by_idx[idx] = fut.result()
-            cart_results = [cart_by_idx[i] for i in sorted(cart_by_idx)]
+                if cart_tasks:
+                    cart_by_idx: dict[int, dict[str, Any]] = {}
+                    for fut in as_completed(cart_futs):
+                        idx = cart_futs[fut]
+                        cart_by_idx[idx] = fut.result()
+                    cart_results = [cart_by_idx[i] for i in sorted(cart_by_idx)]
 
     if lora_specs and not lora_results:
         raise RuntimeError("train_science_expansion produced 0 trained LoRAs while LoRA training was enabled.")
 
     qwen_count = 0
     inkling_count = 0
+    qwen4_count = 0
     expect_ink_loop = bool(
         inkling_summary is not None
         and inkling_summary.get("architecture") in ("inkling2", "inkling2_loop")
@@ -1739,6 +2070,10 @@ def train_science_expansion(
                 raise GGUFLoRATrainerError(
                     f"Science Inkling2 LoRA '{rec['id']}' missing blk.6..17 alpha/num_loops scaling."
                 )
+        if "qwen4_35b_a3b" in rec:
+            qwen4_count += 1
+            if not (rec["qwen4_35b_a3b"]["val_loss_after"] < rec["qwen4_35b_a3b"]["val_loss_before"]):
+                raise GGUFLoRATrainerError(f"Science Qwen4-35B-A3B LoRA '{rec['id']}' failed loss drop check.")
 
     for c_rec in cart_results:
         if c_rec["compression_ratio"] < 16.0 or c_rec["cosine_similarity"] < 0.995:
@@ -1774,6 +2109,7 @@ def train_science_expansion(
             "commercial_only": True,
             "qwen_gguf": Path(qwen_gguf).as_posix() if qwen_gguf is not None else None,
             "inkling_gguf": Path(inkling_gguf).as_posix() if inkling_gguf is not None else None,
+            "qwen4_gguf": Path(qwen4_gguf).as_posix() if qwen4_gguf is not None else None,
             "loras": [],
             "cartridges": [],
             "summary": {},
@@ -1789,15 +2125,16 @@ def train_science_expansion(
             new_rec = dict(new_lora_by_id[lid])
             merged_rec = dict(old_rec)
             merged_rec.update(new_rec)
-            # Preserve prior model weights across separate Qwen3.5 / Inkling2 passes
-            if "qwen35" not in new_rec and "qwen35" in old_rec:
-                merged_rec["qwen35"] = old_rec["qwen35"]
-            if "qwen35_path" not in new_rec and "qwen35_path" in old_rec:
-                merged_rec["qwen35_path"] = old_rec["qwen35_path"]
-            if "inkling2" not in new_rec and "inkling2" in old_rec:
-                merged_rec["inkling2"] = old_rec["inkling2"]
-            if "inkling2_path" not in new_rec and "inkling2_path" in old_rec:
-                merged_rec["inkling2_path"] = old_rec["inkling2_path"]
+            # Preserve prior model weights across separate Qwen3.5 / Inkling2 / Qwen4 passes
+            for m_key, p_key in (
+                ("qwen35", "qwen35_path"),
+                ("inkling2", "inkling2_path"),
+                ("qwen4_35b_a3b", "qwen4_35b_a3b_path"),
+            ):
+                if m_key not in new_rec and m_key in old_rec:
+                    merged_rec[m_key] = old_rec[m_key]
+                if p_key not in new_rec and p_key in old_rec:
+                    merged_rec[p_key] = old_rec[p_key]
             merged_loras.append(merged_rec)
         else:
             merged_loras.append(old_rec)
@@ -1826,11 +2163,43 @@ def train_science_expansion(
         idx_data["qwen_gguf"] = Path(qwen_gguf).as_posix()
     if inkling_gguf is not None:
         idx_data["inkling_gguf"] = Path(inkling_gguf).as_posix()
+    if qwen4_gguf is not None:
+        idx_data["qwen4_gguf"] = Path(qwen4_gguf).as_posix()
+
+    qwen4_super_mini_res: dict[str, Any] | None = None
+    if redistill_qwen4_super_mini and qwen4_summary is not None:
+        qwen4_all_paths: list[Path] = []
+        for rec in merged_loras:
+            raw_p = rec.get("qwen4_35b_a3b_path") or (rec.get("qwen4_35b_a3b") or {}).get("output_path")
+            if raw_p:
+                cand = Path(str(raw_p))
+                if not cand.is_file():
+                    cand_rel = out_dir / str(raw_p).lstrip("/")
+                    if cand_rel.is_file():
+                        cand = cand_rel
+                    else:
+                        cand_sub = out_dir / "loras_qwen4_35b_a3b" / cand.name
+                        if cand_sub.is_file():
+                            cand = cand_sub
+                qwen4_all_paths.append(cand)
+        qwen4_sm_out = out_dir / "super_mini_adapters" / QWEN4_SUPER_MINI_FILENAME
+        qwen4_super_mini_res = distill_qwen4_super_mini(
+            qwen4_all_paths,
+            qwen4_sm_out,
+            qwen4_summary,
+            target_rank=24,
+            target_alpha=48.0,
+            min_energy=float(qwen4_min_energy),
+        )
+        sm_map = dict(idx_data.get("super_mini_adapters") or {}) if isinstance(idx_data.get("super_mini_adapters"), dict) else {}
+        sm_map["qwen4_35b_a3b"] = f"super_mini_adapters/{QWEN4_SUPER_MINI_FILENAME}"
+        idx_data["super_mini_adapters"] = sm_map
 
     summary = dict(idx_data.get("summary") or {})
     homelab_total = sum(1 for c in merged_carts if c.get("scope") == "personal_homelab_cartridge_only")
     summary["qwen35_loras_trained"] = sum(1 for rec in merged_loras if "qwen35" in rec)
     summary["inkling2_loras_trained"] = sum(1 for rec in merged_loras if "inkling2" in rec)
+    summary["qwen4_35b_a3b_loras_trained"] = sum(1 for rec in merged_loras if "qwen4_35b_a3b" in rec)
     summary["total_cartridges_distilled"] = len(merged_carts)
     summary["commercial_cartridges"] = len(merged_carts) - homelab_total
     summary["homelab_nc_cartridges"] = homelab_total
@@ -1847,16 +2216,18 @@ def train_science_expansion(
 
     ratios = [c["compression_ratio"] for c in cart_results]
     cosines = [c["cosine_similarity"] for c in cart_results]
-    return {
+    out_receipt: dict[str, Any] = {
         "status": "PASS",
         "swarm_index_path": idx_path.as_posix(),
         "workers": int(eff_workers),
         "science_loras_trained": len(lora_results),
         "qwen35_loras_trained": qwen_count,
         "inkling2_loras_trained": inkling_count,
+        "qwen4_35b_a3b_loras_trained": qwen4_count,
         "all_loras_loss_dropped": True,
         "cc_by_nc_in_loras": 0,
         "science_cartridges_distilled": len(cart_results),
+        "reused_cartridges_count": reused_count,
         "total_indexed_loras": len(merged_loras),
         "total_indexed_cartridges": len(merged_carts),
         "min_kvtc_compression_ratio": float(min(ratios)) if ratios else 0.0,
@@ -1866,6 +2237,9 @@ def train_science_expansion(
         "loras": lora_results,
         "cartridges": cart_results,
     }
+    if qwen4_super_mini_res is not None:
+        out_receipt["qwen4_35b_a3b_super_mini"] = qwen4_super_mini_res
+    return out_receipt
 
 
 def _build_cli_parser() -> argparse.ArgumentParser:
@@ -1876,14 +2250,17 @@ def _build_cli_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--science-expansion",
         action="store_true",
-        help="Train 5 Science LoRAs and distill 12 Pillar-9 KVTC Cartridges additively",
+        help="Train 5 Science LoRAs and distill or reuse 12 Pillar-9 KVTC Cartridges additively",
     )
     parser.add_argument("--datasets", default="configs/commercial_datasets_v5.json", help="Dataset registry JSON")
     parser.add_argument("--datasets-root", default="datasets", help="Datasets root directory")
     parser.add_argument("--qwen-gguf", default=None, help="Base Qwen3.8 GGUF path")
     parser.add_argument("--inkling-gguf", default=None, help="Base Inkling-2-Mini GGUF path")
+    parser.add_argument("--qwen4-gguf", default=None, help="Base Qwen4-35B-A3B GGUF path (shard-1 or single)")
     parser.add_argument("--output-dir", default="artifacts/swarm", help="Output swarm directory")
     parser.add_argument("--swarm-index", default=None, help="Optional explicit swarm_index.json path")
+    parser.add_argument("--reuse-cartridges-dir", default=None, help="Verify and reuse existing .kvtc/.codec.npz/.meta.json cartridges instead of re-distilling")
+    parser.add_argument("--distill-super-mini", action="store_true", help="QR-SVD distill r=24, alpha=48 Super-Mini-Adapter for Qwen4-35B-A3B")
     parser.add_argument("--workers", type=int, default=16, help="Worker processes")
     parser.add_argument("--commercial-only", action="store_true", help="Exclude NC homelab cartridges in full run")
     parser.add_argument("--max-loras", type=int, default=None, help="Optional cap on LoRAs")
@@ -1914,6 +2291,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 datasets_root=args.datasets_root,
                 qwen_gguf=args.qwen_gguf,
                 inkling_gguf=args.inkling_gguf,
+                qwen4_gguf=args.qwen4_gguf,
                 output_dir=args.output_dir,
                 swarm_index_path=args.swarm_index,
                 workers=int(args.workers),
@@ -1925,6 +2303,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                 lr=float(args.lr),
                 resume_if_valid=not bool(args.no_resume),
                 dry_run=bool(args.dry_run),
+                reuse_cartridges_dir=args.reuse_cartridges_dir,
+                redistill_qwen4_super_mini=bool(args.distill_super_mini),
             )
         else:
             result = train_all_swarm(
@@ -1939,6 +2319,12 @@ def main(argv: Sequence[str] | None = None) -> int:
                 max_cartridges=args.max_cartridges,
                 rank=int(args.rank),
                 steps=int(args.steps),
+                qwen4_gguf=args.qwen4_gguf,
+                alpha=float(args.alpha),
+                lr=float(args.lr),
+                resume_if_valid=not bool(args.no_resume),
+                reuse_cartridges_dir=args.reuse_cartridges_dir,
+                distill_super_mini=bool(args.distill_super_mini),
             )
     except Exception as exc:
         print(json.dumps({"status": "ERROR", "error": str(exc)}), file=sys.stderr)
@@ -1949,7 +2335,10 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 
 __all__ = [
+    "QWEN4_SUPER_MINI_FILENAME",
+    "QWEN4_SUPER_MINI_MIN_ENERGY",
     "build_memo_anchor_summary",
+    "distill_qwen4_super_mini",
     "distill_single_cartridge",
     "load_dataset_records",
     "load_swarm_gateway_from_index",
@@ -1957,6 +2346,7 @@ __all__ = [
     "synthesize_memo_reflection_qa",
     "train_all_swarm",
     "train_science_expansion",
+    "verify_and_reuse_kvtc_cartridge",
 ]
 
 

@@ -21,7 +21,9 @@ from cartridge_forge.gguf_lora_trainer import (
 )
 
 _GGUF_MAGIC = b"GGUF"
+_GGUF_TYPE_UINT16 = 2
 _GGUF_TYPE_UINT32 = 4
+_GGUF_TYPE_INT32 = 5
 _GGUF_TYPE_FLOAT32 = 6
 _GGUF_TYPE_STRING = 8
 _GGUF_TYPE_ARRAY = 9
@@ -76,8 +78,12 @@ def _build_synthetic_gguf(
     for key, (vtype, val) in metadata.items():
         buf.extend(_pack_gguf_str(key))
         buf.extend(struct.pack("<I", vtype))
-        if vtype == _GGUF_TYPE_UINT32:
+        if vtype == _GGUF_TYPE_UINT16:
+            buf.extend(struct.pack("<H", int(val)))
+        elif vtype == _GGUF_TYPE_UINT32:
             buf.extend(struct.pack("<I", int(val)))
+        elif vtype == _GGUF_TYPE_INT32:
+            buf.extend(struct.pack("<i", int(val)))
         elif vtype == _GGUF_TYPE_FLOAT32:
             buf.extend(struct.pack("<f", float(val)))
         elif vtype == _GGUF_TYPE_STRING:
@@ -824,3 +830,294 @@ def test_distill_super_mini_rejects_invalid_inputs(tmp_path: Path) -> None:
 
     with pytest.raises(GGUFLoRATrainerError):
         distill_super_mini_lora_gguf([p], tmp_path / "out.gguf", merge_weights=[0.5, 0.5])
+
+
+def _build_two_shard_qwen4exp_gguf(
+    shard_dir: Path,
+    *,
+    arch: str = "qwen4exp",
+    d_model: int = 32,
+    vocab_size: int = 64,
+    seed: int = 31,
+) -> tuple[Path, Path, dict[str, np.ndarray]]:
+    shard_dir.mkdir(parents=True, exist_ok=True)
+    rng = np.random.default_rng(seed)
+    tokens = _make_mini_vocab(vocab_size)
+    embd = rng.normal(0.0, 0.25, size=(vocab_size, d_model)).astype(np.float32)
+    per_layer_embd = rng.normal(0.0, 0.2, size=(vocab_size, d_model)).astype(np.float32)
+    head = rng.normal(0.0, 0.25, size=(vocab_size, d_model)).astype(np.float32)
+
+    shard1_tensors: list[tuple[str, list[int], int, bytes]] = [
+        ("token_embd.weight", [d_model, vocab_size], _GGML_TYPE_Q8_0, _encode_q8_0(embd)),
+    ]
+    shard2_tensors: list[tuple[str, list[int], int, bytes]] = [
+        ("per_layer_token_embd.weight", [d_model, vocab_size], _GGML_TYPE_F32, per_layer_embd.astype("<f4").tobytes()),
+        ("output.weight", [d_model, vocab_size], _GGML_TYPE_F16, head.astype("<f2").tobytes()),
+    ]
+    expected_arrays: dict[str, np.ndarray] = {
+        "per_layer_token_embd.weight": per_layer_embd,
+    }
+
+    for blk_idx in range(41):  # blk.0..39 active + blk.40 MTP
+        dest = shard1_tensors if blk_idx < 24 else shard2_tensors
+        for proj in ("attn_q", "attn_k", "attn_v", "attn_output", "attn_qkv"):
+            w = rng.normal(0.0, 0.1, size=(d_model, d_model)).astype(np.float32)
+            t_name = f"blk.{blk_idx}.{proj}.weight"
+            dest.append((t_name, [d_model, d_model], _GGML_TYPE_F32, w.astype("<f4").tobytes()))
+            if blk_idx in (3, 39) and proj == "attn_q":
+                expected_arrays[t_name] = w
+        for proj in ("ffn_gate_shexp", "ffn_up_shexp", "ffn_down_shexp"):
+            w = rng.normal(0.0, 0.1, size=(d_model, d_model)).astype(np.float32)
+            t_name = f"blk.{blk_idx}.{proj}.weight"
+            dest.append((t_name, [d_model, d_model], _GGML_TYPE_F32, w.astype("<f4").tobytes()))
+            if blk_idx in (0, 39) and proj == "ffn_down_shexp":
+                expected_arrays[t_name] = w
+        # Banned/skipped tensors mixed in across shards
+        w_forb = rng.normal(0.0, 0.1, size=(d_model, d_model)).astype(np.float32)
+        dest.append((f"blk.{blk_idx}.ffn_down_exps.weight", [d_model, d_model], _GGML_TYPE_F32, w_forb.astype("<f4").tobytes()))
+        dest.append((f"blk.{blk_idx}.ffn_gate_inp.weight", [d_model, d_model], _GGML_TYPE_F32, w_forb.astype("<f4").tobytes()))
+        dest.append((f"blk.{blk_idx}.router.gate.weight", [d_model, d_model], _GGML_TYPE_F32, w_forb.astype("<f4").tobytes()))
+        dest.append((f"blk.{blk_idx}.hc_alpha.weight", [d_model, d_model], _GGML_TYPE_F32, w_forb.astype("<f4").tobytes()))
+        if blk_idx % 4 == 3:
+            dest.append((f"blk.{blk_idx}.attn_k_indexer.weight", [d_model, d_model], _GGML_TYPE_F32, w_forb.astype("<f4").tobytes()))
+        if blk_idx == 40:
+            dest.append(("blk.40.nextn.attn_q.weight", [d_model, d_model], _GGML_TYPE_F32, w_forb.astype("<f4").tobytes()))
+            dest.append(("blk.40.ple.proj.weight", [d_model, d_model], _GGML_TYPE_F32, w_forb.astype("<f4").tobytes()))
+
+    total_tensors = len(shard1_tensors) + len(shard2_tensors)
+    shard1 = shard_dir / "Qwen4-35B-A3B-Test-00001-of-00002.gguf"
+    shard2 = shard_dir / "Qwen4-35B-A3B-Test-00002-of-00002.gguf"
+
+    _build_synthetic_gguf(
+        shard1,
+        metadata={
+            "general.architecture": (_GGUF_TYPE_STRING, arch),
+            f"{arch}.embedding_length": (_GGUF_TYPE_UINT32, d_model),
+            f"{arch}.block_count": (_GGUF_TYPE_UINT32, 40),
+            "tokenizer.ggml.tokens": (_GGUF_TYPE_ARRAY, (_GGUF_TYPE_STRING, tokens)),
+            "split.no": (_GGUF_TYPE_UINT16, 0),
+            "split.count": (_GGUF_TYPE_UINT16, 2),
+            "split.tensors.count": (_GGUF_TYPE_INT32, total_tensors),
+        },
+        tensors=shard1_tensors,
+    )
+    _build_synthetic_gguf(
+        shard2,
+        metadata={
+            "split.no": (_GGUF_TYPE_UINT16, 1),
+            "split.count": (_GGUF_TYPE_UINT16, 2),
+            "split.tensors.count": (_GGUF_TYPE_INT32, total_tensors),
+            "qwen4exp.shard2_extra_flag": (_GGUF_TYPE_UINT32, 73),
+        },
+        tensors=shard2_tensors,
+    )
+    return shard1, shard2, expected_arrays
+
+
+def test_multishard_gguf_reader_merges_reads_shard2_and_closes_handles(tmp_path: Path) -> None:
+    shard1, shard2, expected = _build_two_shard_qwen4exp_gguf(tmp_path)
+
+    with GGUFReader(shard1) as rdr:
+        assert rdr.architecture == "qwen4exp"
+        assert rdr.embedding_length == 32
+        assert rdr.block_count == 40
+        assert rdr.metadata["qwen4exp.shard2_extra_flag"] == 73
+        assert len(rdr.shard_paths) == 2
+        assert "per_layer_token_embd.weight" in rdr.tensors
+        assert "blk.39.ffn_down_shexp.weight" in rdr.tensors
+
+        np.testing.assert_allclose(
+            rdr.read_or_project_tensor_f32("blk.3.attn_q.weight"),
+            expected["blk.3.attn_q.weight"],
+            atol=1e-6,
+        )
+        np.testing.assert_allclose(
+            rdr.read_or_project_tensor_f32("per_layer_token_embd.weight"),
+            expected["per_layer_token_embd.weight"],
+            atol=1e-6,
+        )
+        np.testing.assert_allclose(
+            rdr.read_or_project_tensor_f32("blk.39.ffn_down_shexp.weight"),
+            expected["blk.39.ffn_down_shexp.weight"],
+            atol=1e-6,
+        )
+
+    # Opening via shard2 directly without context manager and closing manually
+    rdr2 = GGUFReader(shard2)
+    np.testing.assert_allclose(
+        rdr2.read_or_project_tensor_f32("blk.39.attn_q.weight"),
+        expected["blk.39.attn_q.weight"],
+        atol=1e-6,
+    )
+    rdr2.close()
+
+    # Windows-safe: both shard handles must be closed so both can be unlinked
+    shard1.unlink()
+    shard2.unlink()
+    assert not shard1.exists() and not shard2.exists()
+
+
+def test_multishard_gguf_reader_fails_closed_on_missing_or_mismatched_shards(tmp_path: Path) -> None:
+    # 1. Missing shard 2
+    s1_dir = tmp_path / "missing"
+    s1_dir.mkdir()
+    s1, s2, _ = _build_two_shard_qwen4exp_gguf(s1_dir)
+    s2.unlink()
+    with pytest.raises(GGUFLoRATrainerError):
+        GGUFReader(s1)
+
+    # 2. split.count mismatch
+    s2_dir = tmp_path / "bad_count"
+    s2_dir.mkdir()
+    p1 = s2_dir / "Bad-00001-of-00002.gguf"
+    p2 = s2_dir / "Bad-00002-of-00002.gguf"
+    arr = np.ones((32, 32), dtype=np.float32)
+    _build_synthetic_gguf(
+        p1,
+        metadata={
+            "general.architecture": (_GGUF_TYPE_STRING, "qwen4exp"),
+            "split.no": (_GGUF_TYPE_UINT16, 0),
+            "split.count": (_GGUF_TYPE_UINT16, 2),
+            "split.tensors.count": (_GGUF_TYPE_INT32, 2),
+        },
+        tensors=[("blk.3.attn_q.weight", [32, 32], _GGML_TYPE_F32, arr.tobytes())],
+    )
+    _build_synthetic_gguf(
+        p2,
+        metadata={
+            "split.no": (_GGUF_TYPE_UINT16, 1),
+            "split.count": (_GGUF_TYPE_UINT16, 3),  # mismatch
+            "split.tensors.count": (_GGUF_TYPE_INT32, 2),
+        },
+        tensors=[("blk.7.attn_q.weight", [32, 32], _GGML_TYPE_F32, arr.tobytes())],
+    )
+    with pytest.raises(GGUFLoRATrainerError):
+        GGUFReader(p1)
+
+    # 3. split.tensors.count mismatch
+    s3_dir = tmp_path / "bad_tcount"
+    s3_dir.mkdir()
+    p1b = s3_dir / "BadT-00001-of-00002.gguf"
+    p2b = s3_dir / "BadT-00002-of-00002.gguf"
+    _build_synthetic_gguf(
+        p1b,
+        metadata={
+            "general.architecture": (_GGUF_TYPE_STRING, "qwen4exp"),
+            "split.no": (_GGUF_TYPE_UINT16, 0),
+            "split.count": (_GGUF_TYPE_UINT16, 2),
+            "split.tensors.count": (_GGUF_TYPE_INT32, 99),
+        },
+        tensors=[("blk.3.attn_q.weight", [32, 32], _GGML_TYPE_F32, arr.tobytes())],
+    )
+    _build_synthetic_gguf(
+        p2b,
+        metadata={
+            "split.no": (_GGUF_TYPE_UINT16, 1),
+            "split.count": (_GGUF_TYPE_UINT16, 2),
+            "split.tensors.count": (_GGUF_TYPE_INT32, 99),
+        },
+        tensors=[("blk.7.attn_q.weight", [32, 32], _GGML_TYPE_F32, arr.tobytes())],
+    )
+    with pytest.raises(GGUFLoRATrainerError):
+        GGUFReader(p1b)
+
+    # 4. Single non-split filename declaring split.count > 1
+    nonsplit = tmp_path / "nonsplit.gguf"
+    _build_synthetic_gguf(
+        nonsplit,
+        metadata={
+            "general.architecture": (_GGUF_TYPE_STRING, "qwen4exp"),
+            "split.count": (_GGUF_TYPE_UINT16, 2),
+        },
+        tensors=[("blk.3.attn_q.weight", [32, 32], _GGML_TYPE_F32, arr.tobytes())],
+    )
+    with pytest.raises(GGUFLoRATrainerError):
+        GGUFReader(nonsplit)
+
+
+@pytest.mark.parametrize("arch_alias", ["qwen4exp", "qwen4_35b_a3b", "qwen4moe", "qwen35moe"])
+def test_qwen4exp_aliases_select_exact_73_pairs_and_skip_forbidden(
+    tmp_path: Path, arch_alias: str
+) -> None:
+    shard1, _, _ = _build_two_shard_qwen4exp_gguf(tmp_path / arch_alias, arch=arch_alias)
+    summary = extract_model_summary_from_gguf(shard1)
+    assert summary["architecture"] == arch_alias
+
+    expected_targets: set[str] = set()
+    for b_idx in range(3, 40, 4):  # 3,7,11,15,19,23,27,31,35,39 (10 blocks * 4 = 40)
+        for proj in ("attn_q", "attn_k", "attn_v", "attn_output"):
+            expected_targets.add(f"blk.{b_idx}.{proj}.weight")
+    for b_idx in (0, *range(3, 40, 4)):  # 0 + 10 blocks = 11 blocks * 3 = 33
+        for proj in ("ffn_gate_shexp", "ffn_up_shexp", "ffn_down_shexp"):
+            expected_targets.add(f"blk.{b_idx}.{proj}.weight")
+
+    assert len(expected_targets) == 73
+    assert set(summary["target_shapes"].keys()) == expected_targets
+
+    # Verify train + distill succeed on 2-shard qwen4exp summary
+    out_lora = tmp_path / f"{arch_alias}_lora.gguf"
+    res = train_lora_from_base_gguf(
+        base_gguf=summary,
+        train_samples=[
+            "select id name from users where id order by name limit",
+            "select order from users join group by id limit",
+            "select name from users where order by id",
+            "sql select id from users group by order",
+        ],
+        replay_samples=["the quick brown fox jumps over the lazy dog"],
+        rank=16,
+        alpha=32.0,
+        steps=12,
+        lr=0.08,
+        output_path=out_lora,
+    )
+    assert res["pair_count"] == 73
+    assert res["val_loss_after"] < res["val_loss_before"]
+
+
+@pytest.mark.parametrize(
+    "bad_tensor",
+    [
+        "blk.3.attn_k_indexer.weight",
+        "blk.0.hc_alpha.weight",
+        "blk.40.ple.proj.weight",
+        "blk.40.nextn.attn_q.weight",
+        "blk.40.attn_q.weight",
+        "blk.40.ffn_gate_shexp.weight",
+        "blk.0.ffn_down_exps.weight",
+        "blk.0.router.gate.weight",
+        "blk.0.ffn_gate_inp.weight",
+    ],
+)
+def test_qwen4exp_rejects_forbidden_targets_fail_closed(tmp_path: Path, bad_tensor: str) -> None:
+    a_mat = np.ones((4, 32), dtype=np.float32)
+    b_mat = np.ones((32, 4), dtype=np.float32)
+    with pytest.raises(GGUFLoRATrainerError):
+        write_gguf_lora_adapter(
+            output_path=tmp_path / "bad_qwen4.gguf",
+            architecture="qwen4exp",
+            alpha=16.0,
+            lora_pairs={bad_tensor: (a_mat, b_mat)},
+        )
+
+
+def test_qwen4exp_missing_eligible_targets_raises_error(tmp_path: Path) -> None:
+    arr = np.ones((32, 32), dtype=np.float32)
+    only_forbidden = tmp_path / "only_forbidden_qwen4.gguf"
+    _build_synthetic_gguf(
+        only_forbidden,
+        metadata={
+            "general.architecture": (_GGUF_TYPE_STRING, "qwen4exp"),
+            "qwen4exp.embedding_length": (_GGUF_TYPE_UINT32, 32),
+            "qwen4exp.block_count": (_GGUF_TYPE_UINT32, 41),
+        },
+        tensors=[
+            ("blk.40.attn_q.weight", [32, 32], _GGML_TYPE_F32, arr.tobytes()),
+            ("blk.3.attn_k_indexer.weight", [32, 32], _GGML_TYPE_F32, arr.tobytes()),
+            ("blk.0.ffn_down_exps.weight", [32, 32], _GGML_TYPE_F32, arr.tobytes()),
+        ],
+    )
+    with pytest.raises(GGUFLoRATrainerError):
+        extract_model_summary_from_gguf(only_forbidden)
+
+

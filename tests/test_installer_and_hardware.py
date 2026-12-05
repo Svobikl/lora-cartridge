@@ -455,3 +455,205 @@ class TestInstallerCLISubprocess:
         assert res_root.returncode == 0, res_root.stderr
         root_data = json.loads(res_root.stdout)
         assert root_data["status"] == "DRY_RUN"
+
+
+class TestQwen4InstallerPinAndShards:
+    def test_llama_cpp_pin_and_qwen4_two_shard_download(self, tmp_path: Path) -> None:
+        expected_commit = "72a780e6a6b5e64aee96379f67765760003d7948"
+        assert LLAMA_CPP_COMMIT == expected_commit
+
+        hw_cfg = json.loads((REPO_ROOT / "configs" / "hardware_profiles.json").read_text(encoding="utf-8"))
+        assert hw_cfg["llama_cpp_pin"]["commit"] == expected_commit
+        assert hw_cfg["ecosystem_plugins"]["llama.cpp"]["commit"] == expected_commit
+        assert "qwen4-35b-a3b" in hw_cfg["upstream_models"]
+        assert len(hw_cfg["upstream_models"]["qwen4-35b-a3b"]["shard_filenames"]) == 2
+
+        hw_avx1 = detect_hardware_profile(
+            os_name="linux",
+            machine="x86_64",
+            cpu_flags=["sse4_2", "avx", "f16c"],
+            physical_cores=16,
+            logical_threads=32,
+            ram_gb=128.0,
+            probe_nvidia=False,
+        )
+        dry = run_install(
+            tmp_path / "q4_dry",
+            model="qwen4-35b-a3b",
+            dry_run=True,
+            hw_profile=hw_avx1,
+        )
+        assert dry["status"] == "DRY_RUN"
+        assert dry["llama_cpp"]["commit"] == expected_commit
+        dl_pairs = {(d["repo_id"], d["filename"]) for d in dry["planned_downloads"]}
+        assert (
+            "unsloth/Qwen4-35B-A3B-GGUF",
+            "UD-IQ3_S/Qwen4-35B-A3B-UD-IQ3_S-00001-of-00002.gguf",
+        ) in dl_pairs
+        assert (
+            "unsloth/Qwen4-35B-A3B-GGUF",
+            "UD-IQ3_S/Qwen4-35B-A3B-UD-IQ3_S-00002-of-00002.gguf",
+        ) in dl_pairs
+        assert not any("Qwen3.8" in fn or "Inkling" in fn for _, fn in dl_pairs)
+
+        def fake_download(repo_id: str, repo_type: str, filename: str, dest_path: Path) -> Path:
+            dest_path.parent.mkdir(parents=True, exist_ok=True)
+            if filename.endswith(".gguf"):
+                dest_path.write_bytes(b"GGUF_SHARD")
+                return dest_path
+            if filename in {"swarm_index.json", "swarm_index_qwen4.json"}:
+                dest_path.write_text(
+                    json.dumps(
+                        {
+                            "schema_version": "5.0.0",
+                            "qwen4_gguf": "/srv/models/Qwen4-35B-A3B-UD-IQ3_S-00001-of-00002.gguf",
+                            "loras": [
+                                {
+                                    "id": "lora-sql",
+                                    "qwen4_35b_a3b_path": "/srv/loras_qwen4_35b_a3b/lora-sql.gguf",
+                                }
+                            ],
+                            "cartridges": [],
+                        }
+                    ),
+                    encoding="utf-8",
+                )
+                return dest_path
+            if filename.endswith(".tar.gz"):
+                return _make_tar_gz(dest_path, {f"{filename[:-7]}/ok.txt": b"ok"})
+            raise AssertionError(f"Unexpected download: {repo_id}/{filename}")
+
+        inst_dir = tmp_path / "q4_inst"
+        res = run_install(
+            inst_dir,
+            model="qwen4-35b-a3b",
+            dry_run=False,
+            download_fn=fake_download,
+            hw_profile=hw_avx1,
+        )
+        assert res["status"] == "INSTALLED"
+        assert (
+            inst_dir / "models" / "qwen4-35b-a3b" / "Qwen4-35B-A3B-UD-IQ3_S-00001-of-00002.gguf"
+        ).is_file()
+        assert (
+            inst_dir / "models" / "qwen4-35b-a3b" / "Qwen4-35B-A3B-UD-IQ3_S-00002-of-00002.gguf"
+        ).is_file()
+        idx_rewritten = json.loads((inst_dir / "swarm_index.json").read_text(encoding="utf-8"))
+        assert (
+            idx_rewritten["qwen4_gguf"]
+            == "models/qwen4-35b-a3b/Qwen4-35B-A3B-UD-IQ3_S-00001-of-00002.gguf"
+        )
+        assert (
+            idx_rewritten["loras"][0]["qwen4_35b_a3b_path"]
+            == "loras_qwen4_35b_a3b/lora-sql.gguf"
+        )
+
+        with pytest.raises(ValueError):
+            run_install(tmp_path / "bad_model", model="nonexistent-model", dry_run=True, hw_profile=hw_avx1)
+
+    def test_qwen4_standalone_basic_and_scientific_full_archives_and_cli(self, tmp_path: Path) -> None:
+        hw_avx1 = detect_hardware_profile(
+            os_name="linux",
+            machine="x86_64",
+            cpu_flags=["sse4_2", "avx", "f16c"],
+            physical_cores=16,
+            logical_threads=32,
+            ram_gb=128.0,
+            probe_nvidia=False,
+        )
+
+        dry_basic = run_install(
+            tmp_path / "q4_basic",
+            profile="basic",
+            model="qwen4",
+            include_homelab=False,
+            dry_run=True,
+            hw_profile=hw_avx1,
+        )
+        basic_pairs = {(d["repo_id"], d["filename"]) for d in dry_basic["planned_downloads"]}
+        basic_dests = {d["filename"]: d["dest_rel"] for d in dry_basic["planned_downloads"]}
+        assert ("unsloth/Qwen4-35B-A3B-GGUF", "UD-IQ3_S/Qwen4-35B-A3B-UD-IQ3_S-00001-of-00002.gguf") in basic_pairs
+        assert ("unsloth/Qwen4-35B-A3B-GGUF", "UD-IQ3_S/Qwen4-35B-A3B-UD-IQ3_S-00002-of-00002.gguf") in basic_pairs
+        assert ("Svobikl/lora-cartridge", "swarm_index_qwen4.json") in basic_pairs
+        assert basic_dests["swarm_index_qwen4.json"] == "swarm_index.json"
+        assert ("Svobikl/lora-cartridge", "super_mini_qwen4.tar.gz") in basic_pairs
+        assert ("Svobikl/lora-cartridge", "loras_qwen4_124.tar.gz") in basic_pairs
+        assert ("Svobikl/lora-cartridge", "cartridges_commercial_245.tar.gz") in basic_pairs
+
+        for forbidden_fn in (
+            "Swift-1.5-Qwen3.8-27B-GSQ-RCO-IQ3_XXS-mtp.gguf",
+            "Inkling-2-Mini-GSQ-RCO-IQ3_S.gguf",
+            "dspark-Inkling-2-Mini-Q8_0.gguf",
+            "inkling_cured.jinja",
+            "swarm_index.json",
+            "super_mini_adapters.tar.gz",
+            "hotpool_loras.tar.gz",
+            "loras_qwen35_124.tar.gz",
+            "loras_inkling2_124.tar.gz",
+            "loras_qwen4_science_expansion.tar.gz",
+            "science_ultraterminals_expansion.tar.gz",
+            "cartridges_homelab_nc_15.tar.gz",
+        ):
+            assert ("Svobikl/lora-cartridge", forbidden_fn) not in basic_pairs
+            assert not any(fn == forbidden_fn for _, fn in basic_pairs)
+
+        dry_sci = run_install(
+            tmp_path / "q4_sci",
+            profile="scientific_full",
+            model="qwen4",
+            include_homelab=True,
+            dry_run=True,
+            hw_profile=hw_avx1,
+        )
+        sci_pairs = {(d["repo_id"], d["filename"]) for d in dry_sci["planned_downloads"]}
+        assert ("Svobikl/lora-cartridge", "loras_qwen4_124.tar.gz") in sci_pairs
+        assert ("Svobikl/lora-cartridge", "loras_qwen4_science_expansion.tar.gz") in sci_pairs
+        assert ("Svobikl/lora-cartridge", "science_ultraterminals_expansion.tar.gz") in sci_pairs
+        assert ("Svobikl/lora-cartridge", "super_mini_qwen4.tar.gz") in sci_pairs
+        assert ("Svobikl/lora-cartridge", "cartridges_commercial_245.tar.gz") in sci_pairs
+        assert ("Svobikl/lora-cartridge", "cartridges_homelab_nc_15.tar.gz") in sci_pairs
+        assert ("Svobikl/lora-cartridge", "swarm_index_qwen4.json") in sci_pairs
+        assert ("Svobikl/lora-cartridge", "loras_qwen35_124.tar.gz") not in sci_pairs
+        assert ("Svobikl/lora-cartridge", "loras_inkling2_124.tar.gz") not in sci_pairs
+
+        # CLI subprocess test for install.py --model qwen4 --profile scientific_full --dry-run
+        env = os.environ.copy()
+        src_path = str(REPO_ROOT / "src")
+        existing = env.get("PYTHONPATH", "")
+        env["PYTHONPATH"] = f"{src_path}{os.pathsep}{existing}" if existing else src_path
+        res_cli = subprocess.run(
+            [
+                sys.executable,
+                str(REPO_ROOT / "install.py"),
+                "--install-dir",
+                str(tmp_path / "cli_q4"),
+                "--model",
+                "qwen4",
+                "--profile",
+                "scientific_full",
+                "--dry-run",
+            ],
+            cwd=str(REPO_ROOT),
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        assert res_cli.returncode == 0, res_cli.stderr
+        cli_payload = json.loads(res_cli.stdout)
+        assert cli_payload["status"] == "DRY_RUN"
+        assert cli_payload["model"] == "qwen4"
+        assert cli_payload["profile"] == "scientific_full"
+        assert "loras_qwen4_science_expansion.tar.gz" in cli_payload["planned_archives"]
+
+        # Verify thin wrapper scripts exist and default to --model qwen4 --profile scientific_full
+        sh_wrapper = REPO_ROOT / "install_qwen4.sh"
+        ps1_wrapper = REPO_ROOT / "install_qwen4.ps1"
+        assert sh_wrapper.is_file()
+        assert ps1_wrapper.is_file()
+        assert "--model qwen4 --profile scientific_full" in sh_wrapper.read_text(encoding="utf-8")
+        ps1_text = ps1_wrapper.read_text(encoding="utf-8")
+        assert '"--model"' in ps1_text and '"qwen4"' in ps1_text and '"--profile"' in ps1_text and '"scientific_full"' in ps1_text
+        assert "@args" in ps1_text
+
+

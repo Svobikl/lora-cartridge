@@ -615,3 +615,147 @@ def test_ultraterminals_cli_entrypoint(tmp_path: Path) -> None:
     assert payload["admissible_count"] == 1
     assert payload["nc_count"] == 0
     assert payload["licenses"] == ["apache-2.0"]
+
+
+def test_train_ultraterminals_qwen4_only_and_redistill_preserves_existing_models(
+    tmp_path: Path,
+) -> None:
+    from cartridge_forge.ultraterminals_adapter import (
+        ULTRATERMINALS_LORA_ID,
+        train_ultraterminals_lora_and_redistill,
+    )
+    from tests.test_gguf_lora_trainer import _build_two_shard_qwen4exp_gguf
+
+    d_model = 64
+    shard1, _, _ = _build_two_shard_qwen4exp_gguf(
+        tmp_path / "qwen4_model", d_model=d_model, arch="qwen4_35b_a3b"
+    )
+    swarm_dir = tmp_path / "swarm"
+    (swarm_dir / "loras_qwen4_35b_a3b").mkdir(parents=True, exist_ok=True)
+    (swarm_dir / "super_mini_adapters").mkdir(parents=True, exist_ok=True)
+
+    # Build a synthetic low-rank baseline Qwen4 Super-Mini (r=24) using 73 eligible pairs
+    from cartridge_forge.gguf_lora_trainer import extract_model_summary_from_gguf
+
+    summary = extract_model_summary_from_gguf(shard1)
+    rng = np.random.default_rng(909)
+    q4_pairs = _low_rank_lora_pairs(
+        rng,
+        sorted(summary["target_shapes"].keys()),
+        d_model,
+        declared_rank=24,
+        true_rank=6,
+    )
+    q4_super_src = tmp_path / "baseline_qwen4_super_mini.gguf"
+    write_gguf_lora_adapter(
+        q4_super_src, architecture="qwen4_35b_a3b", alpha=48.0, lora_pairs=q4_pairs
+    )
+
+    loras = [
+        {
+            "id": f"lora-base-{i:03d}",
+            "family_id": 1,
+            "family": "base",
+            "rank": 16,
+            "qwen35": {},
+            "inkling2": {},
+            "qwen4_35b_a3b": {},
+            "licenses": ["apache-2.0"],
+        }
+        for i in range(124)
+    ]
+    swarm_index_path = swarm_dir / "swarm_index.json"
+    swarm_index_path.write_text(
+        json.dumps(
+            {
+                "schema_version": "5.0.0",
+                "commercial_only": True,
+                "loras": loras,
+                "cartridges": [],
+                "super_mini_adapters": {
+                    "qwen35": "super_mini_adapters/lora-super-mini-qwen35.gguf",
+                    "inkling2": "super_mini_adapters/lora-super-mini-inkling2.gguf",
+                    "qwen4_35b_a3b": "super_mini_adapters/lora-super-mini-qwen4-35b-a3b.gguf",
+                },
+                "summary": {
+                    "qwen35_loras_trained": 124,
+                    "inkling2_loras_trained": 124,
+                    "qwen4_35b_a3b_loras_trained": 124,
+                    "cc_by_nc_in_loras": 0,
+                },
+            },
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
+
+    rows = [
+        {
+            "task_id": f"ut_{i:02d}",
+            "instruction": f"bash docker grep find sed patch fix terminal task {i}",
+            "bundle_path": f"bundles/ut_{i:02d}.tar.gz",
+            "training_admissible": True,
+            "usage": "train",
+            "source_license": "Apache-2.0",
+        }
+        for i in range(6)
+    ]
+    bundles = {
+        f"ut_{i:02d}.tar.gz": {
+            "solution/solve.sh": f"#!/bin/bash\nset -e\npytest && echo ok_{i}\n".encode("utf-8")
+        }
+        for i in range(6)
+    }
+    ds_dir = _make_ultraterminals_dataset(tmp_path / "ut_ds", rows, bundles)
+    replay = ["bash ls cat echo python ok", "docker find grep sed patch ok"]
+
+    receipt = train_ultraterminals_lora_and_redistill(
+        dataset_dir=ds_dir,
+        swarm_dir=swarm_dir,
+        qwen4_base_gguf=shard1,
+        qwen4_super_adapter_gguf=q4_super_src,
+        replay_samples=replay,
+        rank=16,
+        alpha=32.0,
+        steps=12,
+        qwen4_min_energy=0.80,
+    )
+    assert receipt["status"] == "PASS"
+    assert receipt["qwen4_35b_a3b_train"]["val_loss_after"] < receipt["qwen4_35b_a3b_train"]["val_loss_before"]
+    assert receipt["qwen4_35b_a3b_super_mini"]["target_rank"] == 24
+    assert receipt["qwen4_35b_a3b_super_mini"]["mean_energy_retained"] >= 0.80
+
+    q4_ut_gguf = swarm_dir / "loras_qwen4_35b_a3b" / f"{ULTRATERMINALS_LORA_ID}.gguf"
+    q4_sm_gguf = swarm_dir / "super_mini_adapters" / "lora-super-mini-qwen4-35b-a3b.gguf"
+    assert q4_ut_gguf.is_file()
+    assert q4_sm_gguf.is_file()
+
+    updated_idx = json.loads(swarm_index_path.read_text(encoding="utf-8"))
+    assert len(updated_idx["loras"]) == 125
+    assert updated_idx["summary"]["qwen4_35b_a3b_loras_trained"] == 125
+    assert updated_idx["super_mini_adapters"]["qwen35"] == "super_mini_adapters/lora-super-mini-qwen35.gguf"
+    assert updated_idx["super_mini_adapters"]["inkling2"] == "super_mini_adapters/lora-super-mini-inkling2.gguf"
+    assert updated_idx["super_mini_adapters"]["qwen4_35b_a3b"] == "super_mini_adapters/lora-super-mini-qwen4-35b-a3b.gguf"
+
+    # Negative: low spectral energy (< 0.80) fails closed without overwriting sentinel
+    bad_sm_src = tmp_path / "bad_q4_sm.gguf"
+    bad_pairs = {
+        t: (
+            np.linalg.qr(rng.normal(size=(d_model, 36)))[0][:, :36].T.astype(np.float32),
+            np.linalg.qr(rng.normal(size=(d_model, 36)))[0][:, :36].astype(np.float32),
+        )
+        for t in sorted(summary["target_shapes"].keys())
+    }
+    write_gguf_lora_adapter(bad_sm_src, architecture="qwen4_35b_a3b", alpha=72.0, lora_pairs=bad_pairs)
+    q4_sm_gguf.write_bytes(b"SENTINEL_Q4")
+    with pytest.raises(GGUFLoRATrainerError, match="spectral energy|energy"):
+        train_ultraterminals_lora_and_redistill(
+            dataset_dir=ds_dir,
+            swarm_dir=swarm_dir,
+            qwen4_base_gguf=shard1,
+            qwen4_super_adapter_gguf=bad_sm_src,
+            replay_samples=replay,
+            steps=6,
+            qwen4_min_energy=0.80,
+        )
+    assert q4_sm_gguf.read_bytes() == b"SENTINEL_Q4"

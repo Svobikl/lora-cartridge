@@ -67,6 +67,7 @@ def _resolve_profile(flat_cfg: dict[str, Any], supported: dict[str, Any]) -> tup
     repo_id = str(flat_cfg.get("repo_id", "")).strip().lower()
     model_type = str(flat_cfg.get("model_type", "")).strip().lower()
     topology = str(flat_cfg.get("topology", "")).strip().lower()
+    explicit_name = str(flat_cfg.get("profile_name") or flat_cfg.get("model_name") or "").strip().lower()
     text_cfg = flat_cfg.get("text_config") if isinstance(flat_cfg.get("text_config"), dict) else {}
     text_model_type = str(text_cfg.get("model_type", "")).strip().lower()
 
@@ -78,6 +79,8 @@ def _resolve_profile(flat_cfg: dict[str, Any], supported: dict[str, Any]) -> tup
         aliases = {str(a).strip().lower() for a in profile.get("model_type_aliases", [])}
         prof_topo = str(profile.get("topology", "")).strip().lower()
 
+        if explicit_name and explicit_name == name.lower():
+            return name, profile
         if repo_id and repo_id == prof_repo:
             return name, profile
         if model_type and (model_type == prof_mtype or model_type in aliases):
@@ -161,7 +164,13 @@ def _estimate_footprint_gb(
         weights_gb = 52.8 if is_uncompressed else 14.2
         workspace_gb = 4.0
         return weights_gb + workspace_gb
-    if profile_name == "qwen4-hybrid-moe" or cfg.get("model_type") == "qwen4_exp_text":
+    if profile_name in {"qwen4-hybrid-moe", "qwen4-35b-a3b"} or cfg.get("model_type") in {
+        "qwen4_exp_text",
+        "qwen4exp",
+        "qwen4_35b_a3b",
+        "qwen4moe",
+        "qwen35moe",
+    }:
         weights_gb = 54.0 if is_uncompressed else 14.8
         workspace_gb = 3.6
         return weights_gb + workspace_gb
@@ -196,6 +205,18 @@ def _validate_target_modules(
             if ex.endswith("_") and any(seg.startswith(ex) for seg in segments):
                 raise ModelInspectionError(
                     f"Target module '{mod_str}' matches excluded prefix '{ex}'."
+                )
+            if ex.startswith("_") and any(seg.endswith(ex) for seg in segments):
+                raise ModelInspectionError(
+                    f"Target module '{mod_str}' matches excluded suffix '{ex}'."
+                )
+            if "." in ex and f".{ex}." in f".{mod_lower}.":
+                raise ModelInspectionError(
+                    f"Target module '{mod_str}' matches excluded scope '{ex}'."
+                )
+            if ex in {"indexer", "per_layer"} and ex in mod_lower:
+                raise ModelInspectionError(
+                    f"Target module '{mod_str}' matches excluded token '{ex}'."
                 )
             if any(seg.startswith(f"{ex}_") or seg.endswith(f"_{ex}") for seg in segments):
                 raise ModelInspectionError(
@@ -240,6 +261,7 @@ def inspect_model_config(
         sparse_attn_type == "qwen_sparse_attention"
         or "qsa" in topology
         or "qsa_guards" in cfg
+        or model_type in {"qwen4_exp_text", "qwen4exp", "qwen4_35b_a3b", "qwen4moe", "qwen35moe"}
     )
 
     if qsa_enabled:
@@ -260,7 +282,7 @@ def inspect_model_config(
         or "full_attention_layers" in cfg
         or "full_attention_interval" in cfg
         or "linear_attention_layers_count" in cfg
-        or model_type in {"qwen3_5", "qwen3_5_text", "qwen4_exp_text"}
+        or model_type in {"qwen3_5", "qwen3_5_text", "qwen4_exp_text", "qwen4exp", "qwen4_35b_a3b", "qwen4moe", "qwen35moe"}
     )
 
     if qsa_enabled:

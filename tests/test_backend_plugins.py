@@ -612,3 +612,69 @@ def test_installer_mlx_is_strictly_opt_in_disabled_by_default(tmp_path: Path) ->
     assert "Svob\u00edk" not in content
     assert ("C:\\" + "Users\\") not in content
     assert not re.search(r"\b192\.168\.\d+\.\d+\b", content)
+
+
+def test_qwen4exp_gguf_tensor_base_to_hf_module_and_shexp_conversion(tmp_path: Path) -> None:
+    from cartridge_forge.backends import (
+        BackendPluginError,
+        convert_gguf_lora_to_mlx_safetensors,
+        gguf_tensor_base_to_hf_module,
+        read_gguf_lora_pairs,
+    )
+    from cartridge_forge.backends.base import extract_hf_target_modules
+
+    assert gguf_tensor_base_to_hf_module("blk.3.attn_q.weight") == "model.layers.3.self_attn.q_proj"
+    assert gguf_tensor_base_to_hf_module("blk.39.attn_output.weight") == "model.layers.39.self_attn.o_proj"
+    assert gguf_tensor_base_to_hf_module("blk.0.ffn_gate_shexp.weight") == "model.layers.0.mlp.shared_expert.gate_proj"
+    assert gguf_tensor_base_to_hf_module("blk.0.ffn_up_shexp.weight") == "model.layers.0.mlp.shared_expert.up_proj"
+    assert gguf_tensor_base_to_hf_module("blk.39.ffn_down_shexp.weight") == "model.layers.39.mlp.shared_expert.down_proj"
+    assert (
+        gguf_tensor_base_to_hf_module("model.layers.3.mlp.shared_expert.gate_proj")
+        == "model.layers.3.mlp.shared_expert.gate_proj"
+    )
+
+    for bad_name in (
+        "blk.3.attn_k_indexer.weight",
+        "blk.0.hc_alpha.weight",
+        "blk.0.ffn_down_exps.weight",
+        "blk.0.ffn_gate_inp.weight",
+        "blk.40.nextn.attn_q.weight",
+    ):
+        with pytest.raises(BackendPluginError):
+            gguf_tensor_base_to_hf_module(bad_name)
+
+    rng = np.random.default_rng(404)
+    d_in, d_out, rank = 32, 24, 4
+    qwen4_pairs = {
+        "blk.3.attn_q.weight": (
+            rng.normal(0.0, 0.05, size=(rank, d_in)).astype(np.float32),
+            rng.normal(0.0, 0.05, size=(d_out, rank)).astype(np.float32),
+        ),
+        "blk.0.ffn_gate_shexp.weight": (
+            rng.normal(0.0, 0.05, size=(rank, d_in)).astype(np.float32),
+            rng.normal(0.0, 0.05, size=(d_out, rank)).astype(np.float32),
+        ),
+        "blk.39.ffn_down_shexp.weight": (
+            rng.normal(0.0, 0.05, size=(rank, d_in)).astype(np.float32),
+            rng.normal(0.0, 0.05, size=(d_out, rank)).astype(np.float32),
+        ),
+    }
+    q4_lora = tmp_path / "qwen4_shexp.gguf"
+    write_gguf_lora_adapter(q4_lora, architecture="qwen4exp", alpha=16.0, lora_pairs=qwen4_pairs)
+
+    alpha, mapped, meta = read_gguf_lora_pairs(q4_lora)
+    assert alpha == 16.0
+    assert meta["architecture"] == "qwen4exp"
+    assert set(mapped.keys()) == {
+        "model.layers.3.self_attn.q_proj",
+        "model.layers.0.mlp.shared_expert.gate_proj",
+        "model.layers.39.mlp.shared_expert.down_proj",
+    }
+    assert extract_hf_target_modules(list(mapped.keys())) == ["down_proj", "gate_proj", "q_proj"]
+
+    mlx_out = tmp_path / "q4_mlx"
+    convert_gguf_lora_to_mlx_safetensors(q4_lora, mlx_out)
+    loaded = stn.load_file(str(mlx_out / "adapters.safetensors"))
+    assert "model.layers.0.mlp.shared_expert.gate_proj.lora_a" in loaded
+    assert "model.layers.39.mlp.shared_expert.down_proj.lora_b" in loaded
+

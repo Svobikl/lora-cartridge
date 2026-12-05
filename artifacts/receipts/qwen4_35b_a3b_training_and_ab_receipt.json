@@ -1,0 +1,377 @@
+{
+  "schema": "qwen4_35b_a3b_training_and_ab_receipt.v1",
+  "status": "PASS",
+  "model": "unsloth/Qwen4-35B-A3B-GGUF (UD-IQ3_S, 2-shard qwen4exp)",
+  "llama_cpp_commit": "72a780e6a6b5e64aee96379f67765760003d7948",
+  "training_summary": {
+    "baseline_loras": 124,
+    "full_loras": 130,
+    "ultraterminals_lora": "lora-terminal-ultraterminals-agent",
+    "science_loras": 5,
+    "target_tensor_pairs_per_lora": 73,
+    "super_mini_rank": 24,
+    "super_mini_alpha": 48.0,
+    "super_mini_mean_energy_retained": 0.9978,
+    "baseline_cartridges_verified": 260,
+    "full_cartridges_verified": 272,
+    "cc_by_nc_in_loras": 0,
+    "cc_by_nc_in_commercial_cartridges": 0
+  },
+  "packaged_bundles": {
+    "baseline": {
+      "super_mini_adapters.tar.gz": {
+        "bytes": 26745767,
+        "sha256": "9917b7d23734e9049445ae4875cd819eb3e697640d4f353f2d323d2b12ed773a",
+        "members": 1
+      },
+      "hotpool_loras.tar.gz": {
+        "bytes": 159902269,
+        "sha256": "c955c6bc71d7d4d96f640741b87638e2b6d0caed2d7afcfffc51375aa9b7314c",
+        "members": 9
+      },
+      "cartridges_commercial_245.tar.gz": {
+        "bytes": 16373369,
+        "sha256": "08549481a715b0f16d5d12916cc3811148561b8c375523a52debfc26cf0bd12a",
+        "members": 735
+      },
+      "cartridges_homelab_nc_15.tar.gz": {
+        "bytes": 1000190,
+        "sha256": "6a953870e871ea8e6a2d19c07403ffcda3f62705824b8166fdde381912fe630c",
+        "members": 45
+      },
+      "loras_qwen4_35b_a3b_124.tar.gz": {
+        "bytes": 2189684246,
+        "sha256": "2dbe072cc124e9d248e3ddbc42df986f5d3b465437111749c5c66662a5e4c45b",
+        "members": 124
+      },
+      "swarm_index.json": {
+        "bytes": 2236599,
+        "sha256": "7afbe820db9862814fcbb67bc22780700095bccfe572db879fddcfdc90ec8c53"
+      },
+      "inkling_cured.jinja": {
+        "bytes": 6891,
+        "sha256": "62ec04c83673a55b6fee78335e0b1a6037ee546d9f12d5debb1fa891fe10568e"
+      },
+      "README.md": {
+        "bytes": 17826,
+        "sha256": "4eaaa6c8a104c52dccc804abadaf407df7029d0dae194b18ea305848bc48fce7"
+      },
+      "how-lora-cartridge-works.svg": {
+        "bytes": 25633,
+        "sha256": "4bf8b7eedc92f741cddd93566e183832b0a1f7960ab9968f81aebaaa0fa5c150"
+      },
+      "benchmark-results.svg": {
+        "bytes": 16056,
+        "sha256": "41e7e8078a8ee4a9ad89d9262f2d77aa5cbe61f098a28d71cbd7af1c46e301ff"
+      }
+    },
+    "full": {
+      "super_mini_adapters.tar.gz": {
+        "bytes": 26745767,
+        "sha256": "9917b7d23734e9049445ae4875cd819eb3e697640d4f353f2d323d2b12ed773a",
+        "members": 1
+      },
+      "hotpool_loras.tar.gz": {
+        "bytes": 266349712,
+        "sha256": "7bbf8c419f7c48f2ec357b1759680ae987904853be1b499cebfdc2df52a5a508",
+        "members": 15
+      },
+      "cartridges_commercial_257.tar.gz": {
+        "bytes": 17177405,
+        "sha256": "8cf30af9e01a45ee24b2e51d81fe92c17997b1b2ec22adb962ec9eb177a1d2e8",
+        "members": 771
+      },
+      "cartridges_homelab_nc_15.tar.gz": {
+        "bytes": 1000190,
+        "sha256": "6a953870e871ea8e6a2d19c07403ffcda3f62705824b8166fdde381912fe630c",
+        "members": 45
+      },
+      "loras_qwen4_35b_a3b_130.tar.gz": {
+        "bytes": 2296130899,
+        "sha256": "fb93d10ad12df1b7dfe21a4ba69e2d4d3a219c7c4db227c4bec75ba4216148ac",
+        "members": 130
+      },
+      "swarm_index.json": {
+        "bytes": 2346782,
+        "sha256": "c363c636b2298fcd78f44ee4647b762c7ef7ca7630c29434846f3873358a94e3"
+      },
+      "inkling_cured.jinja": {
+        "bytes": 6891,
+        "sha256": "62ec04c83673a55b6fee78335e0b1a6037ee546d9f12d5debb1fa891fe10568e"
+      },
+      "README.md": {
+        "bytes": 17826,
+        "sha256": "4eaaa6c8a104c52dccc804abadaf407df7029d0dae194b18ea305848bc48fce7"
+      },
+      "how-lora-cartridge-works.svg": {
+        "bytes": 25633,
+        "sha256": "4bf8b7eedc92f741cddd93566e183832b0a1f7960ab9968f81aebaaa0fa5c150"
+      },
+      "benchmark-results.svg": {
+        "bytes": 16056,
+        "sha256": "41e7e8078a8ee4a9ad89d9262f2d77aa5cbe61f098a28d71cbd7af1c46e301ff"
+      }
+    }
+  },
+  "benchmark_16case_3arm": {
+    "raw_base": {
+      "passed": 13,
+      "total": 16,
+      "pass_rate": 0.8125,
+      "by_suite": {
+        "BFCL_v3": {
+          "passed": 4,
+          "total": 6
+        },
+        "MultiTurn_Agent": {
+          "passed": 2,
+          "total": 2
+        },
+        "IFEval": {
+          "passed": 3,
+          "total": 3
+        },
+        "HumanEvalFix": {
+          "passed": 2,
+          "total": 3
+        },
+        "Diff_SearchReplace": {
+          "passed": 1,
+          "total": 1
+        },
+        "LongContext_SWA_MRCR": {
+          "passed": 1,
+          "total": 1
+        }
+      }
+    },
+    "baseline": {
+      "passed": 15,
+      "total": 16,
+      "pass_rate": 0.9375,
+      "by_suite": {
+        "BFCL_v3": {
+          "passed": 6,
+          "total": 6
+        },
+        "MultiTurn_Agent": {
+          "passed": 2,
+          "total": 2
+        },
+        "IFEval": {
+          "passed": 3,
+          "total": 3
+        },
+        "HumanEvalFix": {
+          "passed": 2,
+          "total": 3
+        },
+        "Diff_SearchReplace": {
+          "passed": 1,
+          "total": 1
+        },
+        "LongContext_SWA_MRCR": {
+          "passed": 1,
+          "total": 1
+        }
+      }
+    },
+    "full": {
+      "passed": 16,
+      "total": 16,
+      "pass_rate": 1.0,
+      "by_suite": {
+        "BFCL_v3": {
+          "passed": 6,
+          "total": 6
+        },
+        "MultiTurn_Agent": {
+          "passed": 2,
+          "total": 2
+        },
+        "IFEval": {
+          "passed": 3,
+          "total": 3
+        },
+        "HumanEvalFix": {
+          "passed": 3,
+          "total": 3
+        },
+        "Diff_SearchReplace": {
+          "passed": 1,
+          "total": 1
+        },
+        "LongContext_SWA_MRCR": {
+          "passed": 1,
+          "total": 1
+        }
+      }
+    },
+    "deltas": {
+      "baseline_minus_raw_base": {
+        "passed_delta": 2,
+        "pass_rate_delta": 0.125,
+        "pass_rate_pct_points": 12.5,
+        "avg_latency_s_delta": -1.03,
+        "by_suite_deltas": {
+          "BFCL_v3": {
+            "passed_delta": 2,
+            "total": 6
+          },
+          "Diff_SearchReplace": {
+            "passed_delta": 0,
+            "total": 1
+          },
+          "HumanEvalFix": {
+            "passed_delta": 0,
+            "total": 3
+          },
+          "IFEval": {
+            "passed_delta": 0,
+            "total": 3
+          },
+          "LongContext_SWA_MRCR": {
+            "passed_delta": 0,
+            "total": 1
+          },
+          "MultiTurn_Agent": {
+            "passed_delta": 0,
+            "total": 2
+          }
+        }
+      },
+      "full_minus_baseline": {
+        "passed_delta": 1,
+        "pass_rate_delta": 0.0625,
+        "pass_rate_pct_points": 6.25,
+        "avg_latency_s_delta": 2.43,
+        "by_suite_deltas": {
+          "BFCL_v3": {
+            "passed_delta": 0,
+            "total": 6
+          },
+          "Diff_SearchReplace": {
+            "passed_delta": 0,
+            "total": 1
+          },
+          "HumanEvalFix": {
+            "passed_delta": 1,
+            "total": 3
+          },
+          "IFEval": {
+            "passed_delta": 0,
+            "total": 3
+          },
+          "LongContext_SWA_MRCR": {
+            "passed_delta": 0,
+            "total": 1
+          },
+          "MultiTurn_Agent": {
+            "passed_delta": 0,
+            "total": 2
+          }
+        }
+      },
+      "full_minus_raw_base": {
+        "passed_delta": 3,
+        "pass_rate_delta": 0.1875,
+        "pass_rate_pct_points": 18.75,
+        "avg_latency_s_delta": 1.4,
+        "by_suite_deltas": {
+          "BFCL_v3": {
+            "passed_delta": 2,
+            "total": 6
+          },
+          "Diff_SearchReplace": {
+            "passed_delta": 0,
+            "total": 1
+          },
+          "HumanEvalFix": {
+            "passed_delta": 1,
+            "total": 3
+          },
+          "IFEval": {
+            "passed_delta": 0,
+            "total": 3
+          },
+          "LongContext_SWA_MRCR": {
+            "passed_delta": 0,
+            "total": 1
+          },
+          "MultiTurn_Agent": {
+            "passed_delta": 0,
+            "total": 2
+          }
+        }
+      }
+    }
+  },
+  "benchmark_swe_mini_and_multi_swe_mini_ab": {
+    "overall": {
+      "raw_base": {
+        "total": 28,
+        "valid_diff": 10,
+        "git_apply_ok": 8,
+        "git_apply_rate": 0.2857,
+        "resolved_verified": 7,
+        "resolved_rate": 0.25,
+        "total_completion_tokens": 22539,
+        "avg_latency_s": 188.15
+      },
+      "full_scientific_swarm": {
+        "total": 28,
+        "valid_diff": 13,
+        "git_apply_ok": 11,
+        "git_apply_rate": 0.3929,
+        "resolved_verified": 9,
+        "resolved_rate": 0.3214,
+        "total_completion_tokens": 6761,
+        "avg_latency_s": 87.45
+      }
+    },
+    "swe_bench_mini": {
+      "raw_base": {
+        "total": 12,
+        "valid_diff": 6,
+        "git_apply_ok": 6,
+        "git_apply_rate": 0.5,
+        "resolved_verified": 5,
+        "resolved_rate": 0.4167,
+        "total_completion_tokens": 8310,
+        "avg_latency_s": 174.62
+      },
+      "full_scientific_swarm": {
+        "total": 12,
+        "valid_diff": 8,
+        "git_apply_ok": 7,
+        "git_apply_rate": 0.5833,
+        "resolved_verified": 6,
+        "resolved_rate": 0.5,
+        "total_completion_tokens": 3708,
+        "avg_latency_s": 130.25
+      }
+    },
+    "multi_swe_bench_mini": {
+      "raw_base": {
+        "total": 16,
+        "valid_diff": 4,
+        "git_apply_ok": 2,
+        "git_apply_rate": 0.125,
+        "resolved_verified": 2,
+        "resolved_rate": 0.125,
+        "total_completion_tokens": 14229,
+        "avg_latency_s": 198.29
+      },
+      "full_scientific_swarm": {
+        "total": 16,
+        "valid_diff": 5,
+        "git_apply_ok": 4,
+        "git_apply_rate": 0.25,
+        "resolved_verified": 3,
+        "resolved_rate": 0.1875,
+        "total_completion_tokens": 3053,
+        "avg_latency_s": 55.35
+      }
+    }
+  }
+}

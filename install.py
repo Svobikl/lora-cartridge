@@ -13,7 +13,9 @@ _SRC_DIR = _REPO_ROOT / "src"
 if str(_SRC_DIR) not in sys.path:
     sys.path.insert(0, str(_SRC_DIR))
 
-from cartridge_forge.installer import (  # noqa: E402
+from cartridge_forge.installer import (
+    INSTALL_MODELS,
+    INSTALL_PROFILES,
     InstallerError,
     detect_hardware_profile,
     resolve_llama_cmake_flags,
@@ -30,16 +32,16 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--install-dir", default=".", help="Destination install directory (default: .)")
     parser.add_argument(
         "--profile",
-        choices=("basic", "scientific_full"),
+        choices=INSTALL_PROFILES,
         default="basic",
-        help="Bundle profile: 'basic' (248 base LoRAs + 245 carts) or 'scientific_full' (+2 UltraTerminals +10 Science LoRAs +12 Pillar-9 carts)",
+        help="Bundle profile: 'basic' (base LoRAs + 245 carts) or 'scientific_full' (+UltraTerminals +Science LoRAs +12 Pillar-9 carts)",
     )
     parser.add_argument(
         "-m",
         "--model",
-        choices=("both", "inkling", "qwen"),
+        choices=INSTALL_MODELS,
         default="both",
-        help="Model selection: 'both' (default), 'inkling' (only Inkling-2-Mini + Inkling LoRAs + cartridges), or 'qwen' (only Qwen3.8-27B + Qwen LoRAs + cartridges). Also accepts '-model <choice>'.",
+        help="Model selection: 'both' (Qwen3.8+Inkling), 'all' (Qwen3.8+Inkling+Qwen4), 'inkling', 'qwen', or 'qwen4' (Qwen4-35B-A3B). Also accepts '-model <choice>'.",
     )
     parser.add_argument("--include-homelab", action="store_true", help="Include 15 CC-BY-NC homelab cartridges")
     parser.add_argument("--dry-run", action="store_true", help="Print resolved hardware & download plan without I/O")

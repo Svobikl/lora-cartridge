@@ -31,7 +31,9 @@ def _load_registry(registry_path: str | Path) -> dict[str, dict[str, Any]]:
             index[str(mkey)] = entry
         if cid:
             index[str(cid)] = entry
-    for entry in list(payload.get("science_expansion_sources") or []):
+    for entry in list(payload.get("science_expansion_sources") or []) + list(
+        payload.get("code_polyglot_expansion_sources") or []
+    ):
         mkey = entry.get("manifest_key")
         cid = entry.get("id")
         if mkey:
@@ -772,10 +774,202 @@ def build_science_cartridge_specs(
     return specs
 
 
+_POLYGLOT_BANNED_RE = ("multi-swe-bench_trajs", "multi-swe-bench-trajs", "git/git", "junit5", "catch2")
+
+
+def _validate_polyglot_registry_section(registry_path: str | Path) -> dict[str, dict[str, Any]]:
+    path = Path(registry_path)
+    if not path.is_file():
+        raise FileNotFoundError(f"Dataset registry file not found: {path.as_posix()}")
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    poly_entries = payload.get("code_polyglot_expansion_sources") or []
+    seen_ids: set[str] = set()
+    for entry in poly_entries:
+        ds_id = str(entry.get("id") or "").strip()
+        if not ds_id:
+            raise ValueError("code_polyglot_expansion_sources entry is missing 'id'.")
+        if ds_id in seen_ids:
+            raise ValueError(f"Duplicate dataset ID '{ds_id}' in code_polyglot_expansion_sources.")
+        seen_ids.add(ds_id)
+        ds_low = ds_id.lower()
+        if any(b in ds_low for b in _POLYGLOT_BANNED_RE):
+            raise ValueError(f"Dataset '{ds_id}' is banned by anti-contamination/license policy.")
+        try:
+            target = "cartridge_commercial" if entry.get("role") == "cartridge_commercial" else "lora"
+            verify_dataset_license(entry, target=target)
+            for extra in entry.get("extra_repos") or []:
+                extra_entry = {
+                    "id": extra.get("id"),
+                    "license": extra.get("license"),
+                    "role": entry.get("role"),
+                }
+                verify_dataset_license(extra_entry, target=target)
+        except SwarmPartitionOrBenchmarkError as exc:
+            raise ValueError(str(exc)) from exc
+    return _load_registry(path)
+
+
+def build_code_polyglot_lora_specs(
+    registry_path: str | Path = "configs/commercial_datasets_v5.json",
+) -> list[dict[str, Any]]:
+    """Build 4 additive commercial-clean polyglot/diff LoRA specs (r=16, alpha=32)."""
+    registry = _validate_polyglot_registry_section(registry_path)
+    specs: list[dict[str, Any]] = []
+    seen_lora_ids: set[str] = set()
+
+    poly_defs: list[tuple[str, list[list[str]], list[str]]] = [
+        (
+            "lora-code-polyglot-systems",
+            [
+                ["ByteDance-Seed__Multi-SWE-RL", "ByteDance-Seed/Multi-SWE-RL"],
+                ["nuprl__MultiPL-E", "nuprl/MultiPL-E"],
+            ],
+            ["cmake", "googletest", "gtest", "cpp", "c++", "rust", "cargo", "borrow", "golang", "cobra", "clang"],
+        ),
+        (
+            "lora-code-polyglot-web-jvm",
+            [
+                ["nuprl__MultiPL-E", "nuprl/MultiPL-E"],
+                ["ByteDance-Seed__Multi-SWE-RL", "ByteDance-Seed/Multi-SWE-RL"],
+            ],
+            ["typescript", "tsconfig", "javascript", "java", "mockito", "jackson", "maven", "gradle", "jvm"],
+        ),
+        (
+            "lora-code-concise-diff-apply",
+            [
+                ["internlm__SWE-Fixer-Train-110K", "internlm/SWE-Fixer-Train-110K"],
+                ["JetBrains-Research__diff-xyz", "JetBrains-Research/diff-xyz"],
+            ],
+            ["diff", "unified diff", "gitdiff", "udiff", "patch", "apply", "hunk", "concise", "search replace"],
+        ),
+        (
+            "lora-code-python-multihunk",
+            [
+                ["nebius__SWE-rebench-V2", "nebius/SWE-rebench-V2"],
+                ["SWE-bench__SWE-smith-trajectories", "SWE-bench/SWE-smith-trajectories"],
+                ["R2E-Gym__R2E-Gym-Subset", "R2E-Gym/R2E-Gym-Subset"],
+                ["SWE-Gym__SWE-Gym", "SWE-Gym/SWE-Gym"],
+            ],
+            ["python", "pytest", "multihunk", "localization", "traceback", "patch", "refactor"],
+        ),
+    ]
+
+    for lid, key_groups, kw in poly_defs:
+        if lid in seen_lora_ids:
+            raise ValueError(f"Duplicate LoRA ID '{lid}'.")
+        seen_lora_ids.add(lid)
+        ds_keys = _resolve_science_dataset_keys(key_groups, registry)
+        try:
+            spec = _make_lora_spec(
+                lora_id=lid,
+                family_id=2,
+                family_name="polyglot_code_diff_engineering",
+                dataset_keys=ds_keys,
+                partition_slice=f"f2_polyglot_{lid}",
+                keywords=kw,
+                registry=registry,
+                replay_ratio=0.15,
+                rank=16,
+            )
+        except SwarmPartitionOrBenchmarkError as exc:
+            raise ValueError(str(exc)) from exc
+        spec["alpha"] = 32
+        spec["scope"] = "commercial_clean"
+        if any("cc-by-nc" in lic.lower() or "-nc-" in lic.lower() for lic in spec["licenses"]):
+            raise ValueError(f"Non-commercial license leaked into polyglot LoRA '{lid}': {spec['licenses']}")
+        specs.append(spec)
+
+    return specs
+
+
+def build_code_polyglot_cartridge_specs(
+    registry_path: str | Path = "configs/commercial_datasets_v5.json",
+) -> list[dict[str, Any]]:
+    """Build 6 additive Pillar-10 Polyglot Systems & Dev Docs KVTC Cartridge specs (commercial_clean, w_t=3.0)."""
+    registry = _validate_polyglot_registry_section(registry_path)
+    specs: list[dict[str, Any]] = []
+    seen_cart_ids: set[str] = set()
+
+    p10_defs: list[tuple[str, list[list[str]], list[str]]] = [
+        (
+            "cart-p10-dev-001-cpp-cmake-guidelines",
+            [
+                ["cmake-docs", "Kitware/CMake"],
+                ["cpp-guidelines-gtest", "isocpp/CppCoreGuidelines"],
+            ],
+            ["cmake", "googletest", "gtest", "cpp", "c++", "cmakelists", "coreguidelines", "raii"],
+        ),
+        (
+            "cart-p10-dev-002-rust-cargo-reference",
+            [
+                ["rust-cargo-docs", "rust-lang/cargo"],
+                ["rust-reference-docs", "rust-lang/reference"],
+            ],
+            ["rust", "cargo", "borrow", "lifetime", "crate", "rustc", "trait"],
+        ),
+        (
+            "cart-p10-dev-003-go-stdlib-cobra",
+            [
+                ["golang-stdlib-docs", "golang/go"],
+                ["cobra-cli-docs", "spf13/cobra"],
+            ],
+            ["go", "golang", "cobra", "go.mod", "goroutine", "interface"],
+        ),
+        (
+            "cart-p10-dev-004-typescript-handbook",
+            [
+                ["typescript-handbook", "microsoft/TypeScript-Website"],
+            ],
+            ["typescript", "tsconfig", "tsconfig.json", "tsc", "generics", "interface"],
+        ),
+        (
+            "cart-p10-dev-005-java-jackson-mockito",
+            [
+                ["java-jackson-mockito", "FasterXML/jackson-docs"],
+            ],
+            ["java", "jackson", "mockito", "objectmapper", "maven", "gradle"],
+        ),
+        (
+            "cart-p10-dev-006-clang-gitdiff-diagnostics",
+            [
+                ["llvm-clang-docs", "llvm/llvm-project"],
+                ["go-gitdiff-docs", "bluekeyes/go-gitdiff"],
+            ],
+            ["clang", "llvm", "diagnostics", "gitdiff", "udiff", "unified diff", "hunk", "patch"],
+        ),
+    ]
+
+    for cid, key_groups, kw in p10_defs:
+        if cid in seen_cart_ids:
+            raise ValueError(f"Duplicate Cartridge ID '{cid}'.")
+        seen_cart_ids.add(cid)
+        ds_keys = _resolve_science_dataset_keys(key_groups, registry, cartridge_id=cid)
+        try:
+            spec = _make_cartridge_spec(
+                cartridge_id=cid,
+                pillar_id=10,
+                pillar_name="polyglot_systems_dev",
+                dataset_keys=ds_keys,
+                scope="commercial_clean",
+                registry=registry,
+            )
+        except SwarmPartitionOrBenchmarkError as exc:
+            raise ValueError(str(exc)) from exc
+        spec["entity_span_weight"] = 3.0
+        spec["keywords"] = kw
+        if any("cc-by-nc" in lic.lower() or "-nc-" in lic.lower() for lic in spec["licenses"]):
+            raise ValueError(f"Non-commercial license leaked into Pillar-10 Cartridge '{cid}': {spec['licenses']}")
+        specs.append(spec)
+
+    return specs
+
+
 __all__ = [
     "SwarmPartitionOrBenchmarkError",
     "build_124_lora_taxonomy",
     "build_245_cartridge_taxonomy",
+    "build_code_polyglot_cartridge_specs",
+    "build_code_polyglot_lora_specs",
     "build_science_cartridge_specs",
     "build_science_lora_specs",
     "filter_orthogonal_subspaces",

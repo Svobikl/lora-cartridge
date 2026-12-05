@@ -17,6 +17,7 @@ class SwarmPartitionOrBenchmarkError(Exception):
 COMMERCIAL_LICENSE_ALLOWLIST: frozenset[str] = frozenset(
     {
         "apache-2.0",
+        "apache-2.0-with-llvm-exception",
         "mit",
         "cc-by-4.0",
         "cc-by-sa-4.0",

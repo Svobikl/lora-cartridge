@@ -20,6 +20,7 @@ if (-not $PythonExe) {
     $PyArgs = @()
 }
 
+# Usage: .\install_qwen4.ps1 [--quant UD-IQ3_S|UD-IQ4_XS|UD-Q4_K_M|UD-Q4_K_XL|UD-Q6_K_XL|Q8_0|BF16] [--non-interactive] [--dry-run]
 $InstallScript = Join-Path $RepoRoot "install.py"
 $BaseArgs = @($InstallScript, "--model", "qwen4", "--profile", "scientific_full")
 

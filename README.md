@@ -1,17 +1,21 @@
 # LoRA-Cartridge (`cartridge-forge`)
 
-> **Turn any 3-bit local LLM (`Qwen4-35B-A3B`, `Qwen3.8-27B`, `Inkling-2-Mini`, or your own GGUF) into a 130-skill, 272-domain specialist — hot-swapping orthogonal LoRAs (`0` idle FLOPs) and `33.8x`-compressed KVTC memory cartridges at `100% APC` cache reuse, cutting output tokens by up to `-78.5%` on real SWE tasks.**
+> **Turn any local GGUF LLM (`Qwen4-35B-A3B`, `Qwen3.8-27B`, `Inkling-2-Mini`, or your own GGUF — in ANY quantization from `3-bit` to `Q4_K_M` / `Q8_0` / `BF16`) into a 134-skill, 278-domain specialist — hot-swapping orthogonal LoRAs (`0` idle FLOPs) and `33.8x`-compressed KVTC memory cartridges at `100% APC` cache reuse, cutting output tokens by up to `-78.5%` on real SWE tasks.**
 
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-10B981.svg)](./LICENSE)
 [![Hugging Face Bundle](https://img.shields.io/badge/HuggingFace-Svobikl%2Flora--cartridge-F59E0B.svg)](https://huggingface.co/datasets/Svobikl/lora-cartridge)
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-38BDF8.svg)](./pyproject.toml)
-[![Zero NC in LoRAs](https://img.shields.io/badge/Commercial_Clean-390_LoRAs_%2B_257_Carts-8B5CF6.svg)](#commercial-clean-license-split)
+[![Zero NC in LoRAs](https://img.shields.io/badge/Commercial_Clean-402_LoRAs_%2B_263_Carts-8B5CF6.svg)](#commercial-clean-license-split)
 
 ---
 
-## Design Philosophy: Why 3-Bit Models & the 16 GB VRAM Sweet Spot?
+## Design Philosophy: 3-Bit Tested Default (16 GB VRAM), Works on ANY Quantization (`Q4_K_M`, `Q8_0`, `BF16`, …)
 
-Our goal is to make frontier-class agentic coding, tool calling, and scientific reasoning run locally on **mainstream 16 GB VRAM GPUs** (hardware that a huge share of developers and enthusiasts already own today), as well as multi-core CPU workstations:
+> [!IMPORTANT]
+> **All published benchmarks and tests below were measured on 3-bit quantizations (`UD-IQ3_S`, `IQ3_XXS-mtp`, `IQ3_S`) — our `(Recommended)` default for 16 GB VRAM / consumer hardware.**
+> **However, you are NOT limited to 3-bit!** Every LoRA adapter, `r=24` `Super-Mini-Adapter`, and `.kvtc` cartridge is **100% quantization-agnostic** and works on **any GGUF quantization of the same base model** (`UD-IQ4_XS`, `Q4_K_M`, `UD-Q4_K_XL`, `UD-Q6_K_XL`/`Q6_K`, `Q8_0`, `BF16`, etc.) with **zero retraining** — simply pick your quantization interactively during install or pass `--quant <NAME>` (e.g. `--quant UD-Q4_K_XL` or `--quant Q8_0`).
+
+Our goal is to make frontier-class agentic coding, tool calling, and scientific reasoning run locally on **mainstream 16 GB VRAM GPUs** (hardware that a huge share of developers and enthusiasts already own today), while scaling effortlessly to `24 GB–128 GB` VRAM/RAM workstations:
 
 - **Why 3-bit (`IQ3_XXS`, `IQ3_S`, `UD-IQ3_S`)?** Full-precision 27B–35B models demand 54–70 GB of VRAM. Modern 3-bit dynamic quantizations shrink `Qwen3.8-27B` (`IQ3_XXS-mtp`) and `Inkling-2-Mini` (`IQ3_S`, `3.4B` active MoE) right into **16 GB VRAM** with room to spare for KV cache.
 - **How `Qwen4-35B-A3B` (`UD-IQ3_S`) fits the 16 GB VRAM ecosystem:** Although the full 2-shard GGUF (`27.76 GiB`) is slightly above 16 GB on disk, it is a **sparse Mixture-of-Experts (`3B` active parameters per token)** where the massive **per-layer embedding table (`shard 2`, `10.73 GiB`, `per_layer_token_embd.weight`) and cold MoE experts can live comfortably in system RAM** while active attention layers, shared experts, and hot KV cache run at full speed inside 16 GB VRAM!
@@ -48,24 +52,24 @@ Evaluated end-to-end against real `llama-server` + `SwarmGateway` HTTP endpoints
 | **`UkisAI/Swift-1.5-Qwen3.8-27B-GSQ-RCO-GGUF`** (`IQ3_XXS-mtp`) | `50.0%` (`8/16`) | **`100.0%` (`16/16`)** | **`100.0%` (`16/16`)** | **`+50.0 pp`** | `HumanEvalFix` `0/3 -> 3/3`, `IFEval` `1/3 -> 3/3`, `LongContext_SWA` `0/1 -> 1/1` |
 | **`ISTA-DASLab/Inkling-2-Mini-GSQ-RCO-GGUF`** (`IQ3_S + dspark`) | `25.0%` (`4/16`) | **`87.5%` (`14/16`)** *(v1: `62.5%`)* | **`100.0%` (`16/16`)** | **`+75.0 pp`** | `BFCL_v3` `6/6`, `HumanEvalFix` `3/3`, `IFEval` `3/3`, `MultiTurn_Agent` `2/2`, `LongContext_SWA` `1/1` |
 | **Multi-Turn APC Prefix Reuse** | Full Prefill (Turn 1) | **`100% APC` Hit (Turn 2+)** | **`100% APC` Hit (Turn 2+)** | **`-68.4%` prefill cost** | `first_user_idx` prompt-embed injection keeps shared prefix immutable |
-| **KVTC Codec (`272` Cartridges)** | `~52 MB` raw KV | **`33.82x` mean** (`260` packs) | **`33.63x` mean** (`+12` Pillar-9 Science) | **`0.9995` cosine** | `0.99905–0.99999` cosine similarity on Pillar-9 STEM packs, `AVX1`-safe |
+| **KVTC Codec (`278` Cartridges)** | `~52 MB` raw KV | **`33.82x` mean** (`260` packs) | **`33.5x–33.6x` mean** (`+12` Pillar-9 + `+6` Pillar-10) | **`0.9988–0.9995` cosine** | `0.9988–0.99999` cosine similarity on Pillar-9 STEM & Pillar-10 Polyglot Dev packs, `AVX1`-safe |
 
-### SWE-bench Mini (`SWE-bench_Lite`) & Multi-SWE-bench Mini (8 Languages) — Massive Token Savings on `Qwen4-35B-A3B`
+### SWE-bench Mini (`SWE-bench_Lite`) & Multi-SWE-bench Mini (8 Languages) — `Qwen4-35B-A3B` (`v2` Polyglot + Concise-Diff Lift)
 
-Evaluated on **`28` real official repository issues** (`12` distinct Python repos from `SWE-bench/SWE-bench_Lite` + `16` issues across all 8 languages — Python, C, C++, Go, Rust, Java, TypeScript, JavaScript — from `ByteDance-Seed/Multi-SWE-bench_mini`) with mechanical `git apply` + syntax + hunk verification. **The most striking result isn't only higher pass rates — it is a `-70.0%` reduction in generated output tokens (`-78.5%` on multi-language tasks) and `-53.5%` lower average latency**, because the orthogonal LoRA + KVTC swarm eliminates rambling trial-and-error loops:
+Evaluated on **`28` real official repository issues** (`12` distinct Python repos from `SWE-bench/SWE-bench_Lite` + `16` issues across all 8 languages — Python, C, C++, Go, Rust, Java, TypeScript, JavaScript — from `ByteDance-Seed/Multi-SWE-bench_mini`) with mechanical `git apply` + syntax + hunk verification. Adding the **`+4` capability-named Polyglot/Concise-Diff LoRAs** (`lora-code-polyglot-systems`, `lora-code-polyglot-web-jvm`, `lora-code-concise-diff-apply`, `lora-code-python-multihunk`) + **`+6` Pillar-10 Dev-Doc `.kvtc` cartridges** lifts **`git apply` from `28.6% -> 89.3%` (`3.13×`)**, **verified resolution from `25.0% -> 53.6%` (`2.14×`)**, and **Multi-SWE 8-language resolution `4.0×` (`12.5% -> 50.0%`, `93.8%` `git apply`, `C++ 2/2`, `Rust 2/2`, `JS 2/2`)** while still using **`-30.5%` fewer output tokens** than Raw Base:
 
-| Benchmark (`Qwen4-35B-A3B` `UD-IQ3_S`) | Metric | Raw Base (No Swarm) | `scientific_full` (`130` LoRAs + `272` KVTC) | Improvement |
-|---|---|---:|---:|---:|
-| **SWE-bench Mini** (`12` Python repos) | Clean `git apply` | `50.0%` (`6/12`) | **`58.3%` (`7/12`)** | **`+8.3 pp`** |
-| **SWE-bench Mini** (`12` Python repos) | Verified Resolved | `41.7%` (`5/12`) | **`50.0%` (`6/12`)** | **`+8.3 pp`** |
-| **SWE-bench Mini** (`12` Python repos) | **Output Tokens Used** | `8,310` tok | **`3,708` tok** | **`-55.4%` tokens** |
-| **Multi-SWE-bench Mini** (`16` tasks, 8 langs) | Clean `git apply` | `12.5%` (`2/16`) | **`25.0%` (`4/16`)** | **`2.0×` (`+12.5 pp`)** |
-| **Multi-SWE-bench Mini** (`16` tasks, 8 langs) | Verified Resolved | `12.5%` (`2/16`) | **`18.8%` (`3/16`)** | **`1.5×` (`+6.25 pp`)** |
-| **Multi-SWE-bench Mini** (`16` tasks, 8 langs) | **Output Tokens Used** | `14,229` tok | **`3,053` tok** | **`-78.5%` tokens** |
-| **Combined SWE Suite (`28` tasks)** | **Verified Resolved / `git apply`** | `25.0%` / `28.6%` | **`32.1%` / `39.3%`** | **`+7.1 pp` / `+10.7 pp`** |
-| **Combined SWE Suite (`28` tasks)** | **Total Output Tokens / Avg Latency** | `22,539` tok / `188.15 s` | **`6,761` tok / `87.45 s`** | **`-70.0%` tokens / `-53.5%` latency** |
+| Benchmark (`Qwen4-35B-A3B` `UD-IQ3_S`) | Metric | Raw Base | `scientific_full` v1 (`130` LoRA / `272` KVTC) | **`scientific_full` v2 (`134` LoRA / `278` KVTC)** | Improvement (v2 vs Raw) |
+|---|---|---:|---:|---:|---:|
+| **SWE-bench Mini** (`12` Python repos) | Clean `git apply` | `50.0%` (`6/12`) | `58.3%` (`7/12`) | **`83.3%` (`10/12`)** | **`+33.3 pp`** |
+| **SWE-bench Mini** (`12` Python repos) | Verified Resolved | `41.7%` (`5/12`) | `50.0%` (`6/12`) | **`58.3%` (`7/12`)** | **`+16.7 pp`** |
+| **SWE-bench Mini** (`12` Python repos) | **Output Tokens Used** | `8,310` tok | `3,708` tok (`-55.4%`) | **`6,174` tok** | **`-25.7%` tokens** |
+| **Multi-SWE-bench Mini** (`16` tasks, 8 langs) | Clean `git apply` | `12.5%` (`2/16`) | `25.0%` (`4/16`) | **`93.8%` (`15/16`)** | **`7.5×` (`+81.3 pp`)** |
+| **Multi-SWE-bench Mini** (`16` tasks, 8 langs) | Verified Resolved | `12.5%` (`2/16`) | `18.8%` (`3/16`) | **`50.0%` (`8/16`)** | **`4.0×` (`+37.5 pp`)** |
+| **Multi-SWE-bench Mini** (`16` tasks, 8 langs) | **Output Tokens Used** | `14,229` tok | `3,053` tok (`-78.5%`) | **`9,487` tok** | **`-33.3%` tokens** |
+| **Combined SWE Suite (`28` tasks)** | **Valid Diff / Clean `git apply`** | `35.7%` / `28.6%` | `39.3%` / `39.3%` | **`100.0%` (`28/28`) / `89.3%` (`25/28`)** | **`+64.3 pp` / `+60.7 pp`** |
+| **Combined SWE Suite (`28` tasks)** | **Verified Resolved / Output Tokens** | `25.0%` (`7/28`) / `22,539` | `32.1%` (`9/28`) / `6,761` | **`53.6%` (`15/28`) / `15,661` tok** | **`2.14×` / `-30.5%` tokens** |
 
-*(Full SHA256-verified receipt: [`artifacts/receipts/qwen4_35b_a3b_training_and_ab_receipt.json`](./artifacts/receipts/qwen4_35b_a3b_training_and_ab_receipt.json).)*
+*(Full SHA256-verified receipts: [`artifacts/receipts/qwen4_35b_a3b_training_and_ab_receipt.json`](./artifacts/receipts/qwen4_35b_a3b_training_and_ab_receipt.json) and [`artifacts/receipts/qwen4_swe_polyglot_ab_receipt.json`](./artifacts/receipts/qwen4_swe_polyglot_ab_receipt.json).)*
 
 ### Terminal-Bench 2.1 (`12` Official Docker Tasks, `1 h / task` — CPU-Only Evaluation)
 
@@ -138,11 +142,29 @@ python install.py --install-dir ./swarm_runtime --profile basic --model qwen
 powershell -ExecutionPolicy Bypass -File .\install_qwen4.ps1
 bash ./install_qwen4.sh
 
+# Choose a higher/full base quantization for ANY model via --quant (or omit in a terminal for the interactive menu):
+powershell -ExecutionPolicy Bypass -File .\install_qwen4.ps1 --quant UD-Q4_K_XL
+bash ./install_qwen4.sh --quant Q8_0
+python install.py --install-dir ./swarm_runtime --profile scientific_full --model all --quant Q4_K_M
+
 # Optional: include the 15 isolated CC-BY-NC-SA-4.0 Home Assistant / ESPHome packs
 python install.py --install-dir ./swarm_runtime --profile scientific_full --include-homelab
 # Optional (experimental, opt-in): integrate external Apple Silicon MLX backend + MLX adapters
 python install.py --install-dir ./swarm_runtime --with-mlx
 ```
+
+### Quantization-Agnostic LoRAs & KVTC Cartridges (Zero Retraining Required)
+
+> **Works on ANY quantization of the same base model — no retraining needed!**
+> Every `.kvtc` cartridge (`278` total) and every model's full LoRA swarm (`134` LoRAs + `r=24` `Super-Mini-Adapter`) is stored in floating-point (`F16`/`BF16` LoRA delta weights and quantized-KV-independent prompt-embed/KVTC anchors). `llama.cpp` applies the exact same GGUF LoRA adapters on top of **any** GGUF quantization of that base model (`3-bit`, `4-bit`, `6-bit`, `Q8_0`, or full `BF16`).
+>
+> **3-bit remains the `(Recommended)` default** so each model fits comfortably on consumer **12–16 GB VRAM** GPUs, while users with `24 GB–128 GB` VRAM / unified memory can pick higher-precision or full weights interactively during install or via `--quant`:
+
+| Model (`--model`) | Recommended Default (3-bit) | Higher / Full Quantizations via `--quant` (or interactive menu) |
+|---|---|---|
+| **`Qwen4-35B-A3B`** (`qwen4`) | **`UD-IQ3_S`** (`27.76 GiB`, fits 16 GB VRAM) | `UD-IQ4_XS` (`29.84 GiB`), `UD-Q4_K_M` / `Q4_K_M` (`32.77 GiB`), `UD-Q4_K_XL` (`33.75 GiB`), `UD-Q6_K_XL` (`48.63 GiB`), `Q8_0` (`55.87 GiB`), `BF16` (`105.06 GiB`) |
+| **`Qwen3.8-27B`** (`qwen`) | **`IQ3_XXS-mtp`** (`9.73 GiB`, fits 12–16 GB VRAM) | `IQ3_S-mtp` (`11.29 GiB`), `UD-IQ4_XS` (`13.37 GiB`), `UD-Q4_K_M` / `Q4_K_M` (`15.43 GiB`), `UD-Q4_K_XL` (`16.45 GiB`), `UD-Q6_K_XL` (`23.56 GiB`), `Q8_0` (`27.05 GiB`) |
+| **`Inkling-2-Mini`** (`inkling`) | **`IQ3_S`** (`10.64 GiB`, fits 12–16 GB VRAM) | `UD-IQ4_XS` (`14.65 GiB`), `UD-Q4_K_M` / `Q4_K_M` (`15.47 GiB`), `UD-Q4_K_XL` (`16.42 GiB`), `Q6_K` (`23.00 GiB`), `UD-Q8_K_XL` (`21.30 GiB`), `Q8_0` (`25.91 GiB`) *(broken `UD-Q3_K_XL` is blocked)* |
 
 ---
 

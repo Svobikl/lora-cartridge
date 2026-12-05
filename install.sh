@@ -13,5 +13,7 @@ else
     exit 1
 fi
 
-# Supports --include-homelab, --build-llama-cpp, --with-mlx (opt-in experimental Apple Silicon MLX), --dry-run
+# Supports --model (both|all|qwen|inkling|qwen4), --profile (basic|scientific_full),
+# --quant (3bit default, Q4_K_M, UD-Q4_K_XL, UD-Q6_K_XL, Q8_0, BF16), --non-interactive,
+# --include-homelab, --build-llama-cpp, --with-mlx, --dry-run
 exec "${PYTHON_BIN}" "${SCRIPT_DIR}/install.py" "$@"

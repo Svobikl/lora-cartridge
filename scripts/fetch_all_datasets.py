@@ -22,6 +22,12 @@ if str(_SRC_DIR) not in sys.path:
     sys.path.insert(0, str(_SRC_DIR))
 
 from cartridge_forge.trajectory_ir import verify_dataset_license as verify_registry_license
+from fetch_code_polyglot_datasets import (
+    BANNED_DATASET_PATTERNS as _POLYGLOT_BANNED_PATTERNS,
+    _fetch_polyglot_doc_suite,
+    _fetch_polyglot_hf_dataset,
+    load_quarantine_index,
+)
 from fetch_science_datasets import (
     BANNED_DATASET_PATTERNS,
     _fetch_doc_suite,
@@ -38,6 +44,7 @@ ALLOWED_CATALOG_PREFIXES: tuple[str, ...] = (
     "datasets/ml_docs/",
     "datasets/tech_docs/",
     "datasets/sci_docs/",
+    "datasets/dev_docs/",
 )
 
 _DOC_REPO_URLS: dict[str, tuple[str, str]] = {
@@ -94,7 +101,7 @@ def _validate_catalog_entry(entry: dict[str, Any]) -> None:
     if not ds_id:
         raise ValueError("Dataset entry is missing 'id'.")
     ds_lower = ds_id.lower()
-    for banned in BANNED_DATASET_PATTERNS:
+    for banned in set(BANNED_DATASET_PATTERNS) | set(_POLYGLOT_BANNED_PATTERNS):
         if banned in ds_lower or ds_lower == banned.rstrip("/"):
             raise ValueError(f"Dataset '{ds_id}' matches banned dataset policy ('{banned}').")
 
@@ -140,6 +147,9 @@ def build_dataset_catalog(
     if profile == "scientific_full":
         sci_sources = list(payload.get("science_expansion_sources") or [])
         selected.extend(("science", e) for e in sci_sources)
+
+        poly_sources = list(payload.get("code_polyglot_expansion_sources") or [])
+        selected.extend(("code_polyglot", e) for e in poly_sources)
 
         gap_sources = list(payload.get("gap_supplemental_sources") or [])
         seen_ids = {str(e.get("id") or "") for _, e in selected}
@@ -211,6 +221,7 @@ def run_fetch_all(
     """Validate and optionally download all commercial-clean base (+ science + UltraTerminals) datasets."""
     catalog = build_dataset_catalog(registry_path=registry_path, profile=profile)
     root_resolved = output_root.resolve()
+    quarantine = load_quarantine_index(repo_root=root_resolved)
     manifest_entries: list[dict[str, Any]] = []
 
     for idx_entry, item in enumerate(catalog, start=1):
@@ -246,9 +257,16 @@ def run_fetch_all(
                 if src_type == "http_file":
                     fetched = _fetch_http_file(raw_entry, target_dir)
                 elif src_type == "hf_dataset":
-                    fetched = _fetch_hf_dataset(raw_entry, target_dir, max_gb=max_gb)
+                    if item["tier"] == "code_polyglot":
+                        fetched, _ = _fetch_polyglot_hf_dataset(
+                            raw_entry, target_dir, quarantine, max_gb=max_gb
+                        )
+                    else:
+                        fetched = _fetch_hf_dataset(raw_entry, target_dir, max_gb=max_gb)
                 elif item["bucket"] == "github_schemas":
                     fetched = _fetch_git_repo(item["url"], target_dir, doc_subpath="")
+                elif item["tier"] == "code_polyglot" or item["bucket"] == "dev_docs":
+                    fetched = _fetch_polyglot_doc_suite(raw_entry, target_dir)
                 else:
                     fetched = _fetch_git_repo(item["url"], target_dir, doc_subpath=item["doc_subpath"])
                 fetch_status = "ok"

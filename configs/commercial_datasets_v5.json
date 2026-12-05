@@ -2683,5 +2683,333 @@
       "max_rows": 200000,
       "estimated_gb": 8.0
     }
+  ],
+  "code_polyglot_expansion_sources": [
+    {
+      "id": "ByteDance-Seed/Multi-SWE-RL",
+      "manifest_key": "ByteDance-Seed__Multi-SWE-RL",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/ByteDance-Seed__Multi-SWE-RL",
+      "license": "apache-2.0",
+      "role": "lora_train",
+      "source_type": "hf_dataset",
+      "target_lora": "lora-code-polyglot-systems",
+      "lora_families": [
+        2
+      ],
+      "cartridge_pillars": [],
+      "row_license_filter": true,
+      "max_rows": 60000,
+      "estimated_gb": 2.5
+    },
+    {
+      "id": "nuprl/MultiPL-E",
+      "manifest_key": "nuprl__MultiPL-E",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/nuprl__MultiPL-E",
+      "license": "mit",
+      "role": "lora_train",
+      "source_type": "hf_dataset",
+      "target_lora": "lora-code-polyglot-web-jvm",
+      "lora_families": [
+        2
+      ],
+      "cartridge_pillars": [],
+      "max_rows": 50000,
+      "estimated_gb": 0.5
+    },
+    {
+      "id": "nebius/SWE-rebench-V2",
+      "manifest_key": "nebius__SWE-rebench-V2",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/nebius__SWE-rebench-V2",
+      "license": "cc-by-4.0",
+      "role": "lora_train",
+      "source_type": "hf_dataset",
+      "target_lora": "lora-code-python-multihunk",
+      "lora_families": [
+        2
+      ],
+      "cartridge_pillars": [],
+      "max_rows": 60000,
+      "estimated_gb": 3.5
+    },
+    {
+      "id": "internlm/SWE-Fixer-Train-110K",
+      "manifest_key": "internlm__SWE-Fixer-Train-110K",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/internlm__SWE-Fixer-Train-110K",
+      "license": "mit",
+      "role": "lora_train",
+      "source_type": "hf_dataset",
+      "target_lora": "lora-code-concise-diff-apply",
+      "lora_families": [
+        2
+      ],
+      "cartridge_pillars": [],
+      "max_rows": 110000,
+      "estimated_gb": 3.0
+    },
+    {
+      "id": "JetBrains-Research/diff-xyz",
+      "manifest_key": "JetBrains-Research__diff-xyz",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/JetBrains-Research__diff-xyz",
+      "license": "mit",
+      "role": "lora_train",
+      "source_type": "hf_dataset",
+      "target_lora": "lora-code-concise-diff-apply",
+      "lora_families": [
+        2
+      ],
+      "cartridge_pillars": [],
+      "row_license_filter": true,
+      "max_rows": 10000,
+      "estimated_gb": 0.2
+    },
+    {
+      "id": "SWE-bench/SWE-smith-trajectories",
+      "manifest_key": "SWE-bench__SWE-smith-trajectories",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/SWE-bench__SWE-smith-trajectories",
+      "license": "mit",
+      "role": "lora_train",
+      "source_type": "hf_dataset",
+      "target_lora": "lora-code-python-multihunk",
+      "lora_families": [
+        2
+      ],
+      "cartridge_pillars": [],
+      "max_rows": 60000,
+      "estimated_gb": 4.0
+    },
+    {
+      "id": "R2E-Gym/R2E-Gym-Subset",
+      "manifest_key": "R2E-Gym__R2E-Gym-Subset",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/R2E-Gym__R2E-Gym-Subset",
+      "license": "apache-2.0",
+      "role": "lora_train",
+      "source_type": "hf_dataset",
+      "target_lora": "lora-code-python-multihunk",
+      "lora_families": [
+        2
+      ],
+      "cartridge_pillars": [],
+      "max_rows": 40000,
+      "estimated_gb": 2.0
+    },
+    {
+      "id": "SWE-Gym/SWE-Gym",
+      "manifest_key": "SWE-Gym__SWE-Gym",
+      "bucket": "huggingface",
+      "local_path": "datasets/huggingface/SWE-Gym__SWE-Gym",
+      "license": "mit",
+      "role": "lora_train",
+      "source_type": "hf_dataset",
+      "target_lora": "lora-code-python-multihunk",
+      "lora_families": [
+        2
+      ],
+      "cartridge_pillars": [],
+      "max_rows": 40000,
+      "estimated_gb": 2.0
+    },
+    {
+      "id": "cmake-docs",
+      "manifest_key": "cmake-docs",
+      "bucket": "dev_docs",
+      "local_path": "datasets/dev_docs/cmake-docs",
+      "license": "bsd-3-clause",
+      "role": "cartridge_commercial",
+      "source_type": "doc_suite",
+      "source_url": "https://github.com/Kitware/CMake",
+      "doc_subpath": "Help",
+      "target_cartridge": "cart-p10-dev-001-cpp-cmake-guidelines",
+      "lora_families": [],
+      "cartridge_pillars": [
+        10
+      ],
+      "max_rows": 25000,
+      "estimated_gb": 0.15
+    },
+    {
+      "id": "cpp-guidelines-gtest",
+      "manifest_key": "cpp-guidelines-gtest",
+      "bucket": "dev_docs",
+      "local_path": "datasets/dev_docs/cpp-guidelines-gtest",
+      "license": "mit",
+      "role": "cartridge_commercial",
+      "source_type": "doc_suite",
+      "source_url": "https://github.com/isocpp/CppCoreGuidelines",
+      "doc_subpath": "docs",
+      "extra_repos": [
+        {
+          "id": "google/googletest",
+          "source_url": "https://github.com/google/googletest",
+          "doc_subpath": "docs",
+          "license": "bsd-3-clause"
+        }
+      ],
+      "target_cartridge": "cart-p10-dev-001-cpp-cmake-guidelines",
+      "lora_families": [],
+      "cartridge_pillars": [
+        10
+      ],
+      "max_rows": 20000,
+      "estimated_gb": 0.1
+    },
+    {
+      "id": "rust-cargo-docs",
+      "manifest_key": "rust-cargo-docs",
+      "bucket": "dev_docs",
+      "local_path": "datasets/dev_docs/rust-cargo-docs",
+      "license": "apache-2.0",
+      "role": "cartridge_commercial",
+      "source_type": "doc_suite",
+      "source_url": "https://github.com/rust-lang/cargo",
+      "doc_subpath": "doc",
+      "target_cartridge": "cart-p10-dev-002-rust-cargo-reference",
+      "lora_families": [],
+      "cartridge_pillars": [
+        10
+      ],
+      "max_rows": 15000,
+      "estimated_gb": 0.1
+    },
+    {
+      "id": "rust-reference-docs",
+      "manifest_key": "rust-reference-docs",
+      "bucket": "dev_docs",
+      "local_path": "datasets/dev_docs/rust-reference-docs",
+      "license": "apache-2.0",
+      "role": "cartridge_commercial",
+      "source_type": "doc_suite",
+      "source_url": "https://github.com/rust-lang/reference",
+      "doc_subpath": "src",
+      "target_cartridge": "cart-p10-dev-002-rust-cargo-reference",
+      "lora_families": [],
+      "cartridge_pillars": [
+        10
+      ],
+      "max_rows": 15000,
+      "estimated_gb": 0.1
+    },
+    {
+      "id": "golang-stdlib-docs",
+      "manifest_key": "golang-stdlib-docs",
+      "bucket": "dev_docs",
+      "local_path": "datasets/dev_docs/golang-stdlib-docs",
+      "license": "bsd-3-clause",
+      "role": "cartridge_commercial",
+      "source_type": "doc_suite",
+      "source_url": "https://github.com/golang/go",
+      "doc_subpath": "doc",
+      "target_cartridge": "cart-p10-dev-003-go-stdlib-cobra",
+      "lora_families": [],
+      "cartridge_pillars": [
+        10
+      ],
+      "max_rows": 20000,
+      "estimated_gb": 0.2
+    },
+    {
+      "id": "cobra-cli-docs",
+      "manifest_key": "cobra-cli-docs",
+      "bucket": "dev_docs",
+      "local_path": "datasets/dev_docs/cobra-cli-docs",
+      "license": "apache-2.0",
+      "role": "cartridge_commercial",
+      "source_type": "doc_suite",
+      "source_url": "https://github.com/spf13/cobra",
+      "doc_subpath": "site/content",
+      "target_cartridge": "cart-p10-dev-003-go-stdlib-cobra",
+      "lora_families": [],
+      "cartridge_pillars": [
+        10
+      ],
+      "max_rows": 10000,
+      "estimated_gb": 0.05
+    },
+    {
+      "id": "typescript-handbook",
+      "manifest_key": "typescript-handbook",
+      "bucket": "dev_docs",
+      "local_path": "datasets/dev_docs/typescript-handbook",
+      "license": "cc-by-4.0",
+      "role": "cartridge_commercial",
+      "source_type": "doc_suite",
+      "source_url": "https://github.com/microsoft/TypeScript-Website",
+      "doc_subpath": "packages/documentation/copy/en",
+      "target_cartridge": "cart-p10-dev-004-typescript-handbook",
+      "lora_families": [],
+      "cartridge_pillars": [
+        10
+      ],
+      "max_rows": 20000,
+      "estimated_gb": 0.15
+    },
+    {
+      "id": "java-jackson-mockito",
+      "manifest_key": "java-jackson-mockito",
+      "bucket": "dev_docs",
+      "local_path": "datasets/dev_docs/java-jackson-mockito",
+      "license": "apache-2.0",
+      "role": "cartridge_commercial",
+      "source_type": "doc_suite",
+      "source_url": "https://github.com/FasterXML/jackson-docs",
+      "doc_subpath": ".",
+      "extra_repos": [
+        {
+          "id": "mockito/mockito",
+          "source_url": "https://github.com/mockito/mockito",
+          "doc_subpath": "doc",
+          "license": "mit"
+        }
+      ],
+      "target_cartridge": "cart-p10-dev-005-java-jackson-mockito",
+      "lora_families": [],
+      "cartridge_pillars": [
+        10
+      ],
+      "max_rows": 15000,
+      "estimated_gb": 0.1
+    },
+    {
+      "id": "llvm-clang-docs",
+      "manifest_key": "llvm-clang-docs",
+      "bucket": "dev_docs",
+      "local_path": "datasets/dev_docs/llvm-clang-docs",
+      "license": "apache-2.0-with-llvm-exception",
+      "role": "cartridge_commercial",
+      "source_type": "doc_suite",
+      "source_url": "https://github.com/llvm/llvm-project",
+      "doc_subpath": "clang/docs",
+      "target_cartridge": "cart-p10-dev-006-clang-gitdiff-diagnostics",
+      "lora_families": [],
+      "cartridge_pillars": [
+        10
+      ],
+      "max_rows": 25000,
+      "estimated_gb": 0.3
+    },
+    {
+      "id": "go-gitdiff-docs",
+      "manifest_key": "go-gitdiff-docs",
+      "bucket": "dev_docs",
+      "local_path": "datasets/dev_docs/go-gitdiff-docs",
+      "license": "mit",
+      "role": "cartridge_commercial",
+      "source_type": "doc_suite",
+      "source_url": "https://github.com/bluekeyes/go-gitdiff",
+      "doc_subpath": ".",
+      "target_cartridge": "cart-p10-dev-006-clang-gitdiff-diagnostics",
+      "lora_families": [],
+      "cartridge_pillars": [
+        10
+      ],
+      "max_rows": 5000,
+      "estimated_gb": 0.05
+    }
   ]
 }

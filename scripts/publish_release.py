@@ -340,6 +340,10 @@ DELTA_LORA_IDS = (
     "lora-sci-stem-reasoning",
     "lora-sci-lean4-formal",
     "lora-sci-bio-chem",
+    "lora-code-polyglot-systems",
+    "lora-code-polyglot-web-jvm",
+    "lora-code-concise-diff-apply",
+    "lora-code-python-multihunk",
 )
 
 _SUPER_MINI_BY_ARCH: dict[str, str] = {
@@ -506,8 +510,8 @@ def run_publish_release(
         cart_entries = [
             c
             for c in cart_entries
-            if int(c.get("pillar_id", 0)) != 9
-            and not str(c.get("id", "")).startswith("cart-p9-sci-")
+            if int(c.get("pillar_id", 0)) not in (9, 10)
+            and not str(c.get("id", "")).startswith(("cart-p9-sci-", "cart-p10-dev-"))
         ]
 
     # 1. Verify ZERO NC contamination in any LoRA entry
@@ -858,7 +862,7 @@ def run_delta_expansion_stage(
     hf_card_path: str | Path | None = None,
     dry_run: bool = False,
 ) -> dict[str, Any]:
-    """Stage ONLY the new UltraTerminals (2) + Science LoRAs (10) + Pillar-9 Cartridges (12) delta bundle."""
+    """Stage UltraTerminals + Science + Polyglot Code LoRAs & Pillar-9/10 Cartridges inside science_ultraterminals_expansion.tar.gz."""
     s_dir = Path(swarm_dir)
     st_dir = Path(stage_dir)
     r_out = Path(receipt_out)
@@ -873,12 +877,18 @@ def run_delta_expansion_stage(
     delta_files: list[tuple[Path, str]] = []
     qwen_delta_count = 0
     inkling_delta_count = 0
+    qwen4_delta_count = 0
+    has_polyglot_loras = False
     for entry in raw_index.get("loras", []):
         if not isinstance(entry, dict):
             continue
         lid = str(entry.get("id") or "")
         if lid not in DELTA_LORA_IDS:
             continue
+        if is_nc_entry(entry):
+            raise ValueError(f"Non-commercial license prohibited in delta LoRA '{lid}'.")
+        if lid.startswith("lora-code-"):
+            has_polyglot_loras = True
         q_raw = entry.get("qwen35_path") or (entry.get("qwen35") or {}).get("output_path")
         if q_raw:
             qp = _resolve_file_in_swarm(s_dir, str(q_raw), ("loras_qwen35", "loras"))
@@ -889,17 +899,29 @@ def run_delta_expansion_stage(
             ip = _resolve_file_in_swarm(s_dir, str(i_raw), ("loras_inkling2", "loras"))
             delta_files.append((ip, f"loras_inkling2/{ip.name}"))
             inkling_delta_count += 1
+        q4_raw = entry.get("qwen4_35b_a3b_path") or (entry.get("qwen4_35b_a3b") or {}).get("output_path")
+        if q4_raw:
+            q4p = _resolve_file_in_swarm(s_dir, str(q4_raw), ("loras_qwen4_35b_a3b", "loras"))
+            delta_files.append((q4p, f"loras_qwen4_35b_a3b/{q4p.name}"))
+            qwen4_delta_count += 1
 
     p9_cart_count = 0
+    p10_cart_count = 0
     for c_entry in raw_index.get("cartridges", []):
         if not isinstance(c_entry, dict):
             continue
         cid = str(c_entry.get("cartridge_id") or c_entry.get("id") or "")
-        if not cid.startswith("cart-p9-sci-"):
+        pid = int(c_entry.get("pillar_id", 0) or 0)
+        is_p9 = cid.startswith("cart-p9-sci-") or pid == 9
+        is_p10 = cid.startswith("cart-p10-dev-") or pid == 10
+        if not (is_p9 or is_p10):
             continue
-        if "cc-by-nc" in str(c_entry.get("license", "")).lower() or c_entry.get("scope") == "personal_homelab_cartridge_only":
-            raise ValueError(f"Non-commercial license detected in Pillar-9 science cartridge '{cid}'.")
-        p9_cart_count += 1
+        if is_nc_entry(c_entry):
+            raise ValueError(f"Non-commercial license detected in Pillar-{pid or 9} cartridge '{cid}'.")
+        if is_p10:
+            p10_cart_count += 1
+        else:
+            p9_cart_count += 1
         for key in ("kvtc_path", "codec_path", "meta_path"):
             raw_p = c_entry.get(key)
             if raw_p:
@@ -917,17 +939,29 @@ def run_delta_expansion_stage(
     counts = {
         "delta_qwen35_loras": qwen_delta_count,
         "delta_inkling2_loras": inkling_delta_count,
-        "delta_total_loras": qwen_delta_count + inkling_delta_count,
+        "delta_qwen4_loras": qwen4_delta_count,
+        "delta_total_loras": qwen_delta_count + inkling_delta_count + qwen4_delta_count,
         "delta_pillar9_cartridges": p9_cart_count,
+        "delta_pillar10_cartridges": p10_cart_count,
         "super_mini_adapters": len(super_mini_files),
         "total_indexed_loras": len(clean_index.get("loras", [])),
         "total_indexed_cartridges": len(clean_index.get("cartridges", [])),
         "cc_by_nc_in_delta": 0,
     }
-    if qwen_delta_count != 6 or inkling_delta_count != 6 or p9_cart_count != 12:
+    expected_loras_per_arch = 10 if (has_polyglot_loras or p10_cart_count > 0) else 6
+    active_arch_delta_counts = [
+        c for c in (qwen_delta_count, inkling_delta_count, qwen4_delta_count) if c > 0
+    ]
+    if (
+        not active_arch_delta_counts
+        or any(c != expected_loras_per_arch for c in active_arch_delta_counts)
+        or p9_cart_count != 12
+        or p10_cart_count not in (0, 6)
+        or (has_polyglot_loras and p10_cart_count != 6)
+    ):
         raise ValueError(
-            f"Incomplete delta expansion set: expected 6 Qwen + 6 Inkling LoRAs and 12 Pillar-9 cartridges, "
-            f"got {counts}."
+            f"Incomplete delta expansion set: expected {expected_loras_per_arch} LoRAs per active arch, "
+            f"12 Pillar-9 cartridges, and 0 or 6 Pillar-10 cartridges, got {counts}."
         )
 
     if dry_run:

@@ -110,6 +110,31 @@ _CARTRIDGE_PILLAR_KEYWORDS: dict[int, list[str]] = {
         "arxiv",
         "openstax",
     ],
+    10: [
+        "cmake",
+        "googletest",
+        "gtest",
+        "cpp",
+        "c++",
+        "cargo",
+        "borrow",
+        "rust",
+        "rustc",
+        "lifetime",
+        "cobra",
+        "golang",
+        "go.mod",
+        "tsconfig",
+        "typescript",
+        "mockito",
+        "jackson",
+        "java",
+        "clang",
+        "gitdiff",
+        "udiff",
+        "diff",
+        "patch",
+    ],
 }
 
 
@@ -594,7 +619,10 @@ class LRUCompositeLoRAManager:
 
 
 _P9_NOISE_TOKENS: frozenset[str] = frozenset(
-    {"cart", "p9", "sci", "test", "common", "pile", "crumb", "dougiefresh", "filtered", "papers", "text", "docs"}
+    {
+        "cart", "p9", "p10", "sci", "dev", "test", "common", "pile", "crumb",
+        "dougiefresh", "filtered", "papers", "text", "docs", "documentation",
+    }
 )
 _P9_LEAN_CONTEXT_RE = re.compile(
     r"\blean\s*4\b|\bmathlib4?\b"
@@ -625,7 +653,8 @@ def _extract_p9_domain_tokens(spec: dict[str, Any]) -> list[str]:
     ]
     focused = list(dict.fromkeys(spec_kw + id_slug_tokens + ds_leaf_tokens + title_tokens))
     if not focused:
-        focused = list(_CARTRIDGE_PILLAR_KEYWORDS.get(9, []))
+        pid = int(spec.get("pillar_id", 9) or 9)
+        focused = list(_CARTRIDGE_PILLAR_KEYWORDS.get(pid, _CARTRIDGE_PILLAR_KEYWORDS[9]))
     return focused
 
 
@@ -674,10 +703,10 @@ class AutoOrchestratorMiddleware:
                 for ds in spec.get("datasets", [])
             ]
             domain_tokens: frozenset[str] = frozenset()
-            if pillar_id == 9:
-                p9_tokens = _extract_p9_domain_tokens(spec)
-                domain_tokens = frozenset(p9_tokens)
-                desc = " ".join(p9_tokens)
+            if pillar_id in (9, 10):
+                p_tokens = _extract_p9_domain_tokens(spec)
+                domain_tokens = frozenset(p_tokens)
+                desc = " ".join(p_tokens)
             else:
                 pillar_kw = _CARTRIDGE_PILLAR_KEYWORDS.get(pillar_id, [])
                 desc = " ".join(
@@ -750,7 +779,7 @@ class AutoOrchestratorMiddleware:
             if d_tokens:
                 hits = len(q_tokens & d_tokens)
                 if hits > 0:
-                    sim += min(0.35, 0.25 * hits)
+                    sim += min(0.45, 0.30 * hits)
             scored.append((cid, sim))
         scored.sort(key=lambda item: (-item[1], item[0]))
         all_sims = np.array([s for _, s in scored], dtype=np.float64)

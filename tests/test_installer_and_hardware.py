@@ -656,4 +656,89 @@ class TestQwen4InstallerPinAndShards:
         assert '"--model"' in ps1_text and '"qwen4"' in ps1_text and '"--profile"' in ps1_text and '"scientific_full"' in ps1_text
         assert "@args" in ps1_text
 
+    def test_quant_selection_all_models_and_cli(self, tmp_path: Path) -> None:
+        from cartridge_forge.installer import resolve_model_quant
+
+        hw = detect_hardware_profile(
+            os_name="linux",
+            machine="x86_64",
+            cpu_flags=["avx", "f16c", "avx2", "fma"],
+            cpu_model="Test CPU",
+            physical_cores=16,
+            logical_threads=32,
+            ram_gb=128.0,
+            probe_nvidia=False,
+        )
+
+        # Default recommended 3-bit quants across all 3 models
+        assert resolve_model_quant("qwen")[0] == "IQ3_XXS-mtp"
+        assert resolve_model_quant("inkling")[0] == "IQ3_S"
+        assert resolve_model_quant("qwen4")[0] == "UD-IQ3_S"
+
+        # Higher-precision quantizations resolve cleanly
+        q4_q, q4_repo, q4_shards = resolve_model_quant("qwen4", "Q8_0")
+        assert q4_q == "Q8_0"
+        assert q4_repo == "unsloth/Qwen4-35B-A3B-GGUF"
+        assert q4_shards == (
+            "Q8_0/Qwen4-35B-A3B-Q8_0-00001-of-00002.gguf",
+            "Q8_0/Qwen4-35B-A3B-Q8_0-00002-of-00002.gguf",
+        )
+
+        bf16_q, _, bf16_shards = resolve_model_quant("qwen4", "BF16")
+        assert bf16_q == "BF16" and len(bf16_shards) == 3
+
+        # Forbidden Inkling UD-Q3_K_XL is rejected
+        with pytest.raises(ValueError, match="forbidden"):
+            resolve_model_quant("inkling", "UD-Q3_K_XL")
+
+        # --quant Q4_K_M across --model all switches all 3 models to Q4_K_M
+        dry_all_q4 = run_install(
+            tmp_path / "all_q4km",
+            profile="scientific_full",
+            model="all",
+            quant="Q4_K_M",
+            dry_run=True,
+            hw_profile=hw,
+        )
+        assert dry_all_q4["selected_quants"] == {
+            "qwen": "UD-Q4_K_M",
+            "inkling": "UD-Q4_K_M",
+            "qwen4": "UD-Q4_K_M",
+        }
+        dl_pairs = {(d["repo_id"], d["filename"]) for d in dry_all_q4["planned_downloads"]}
+        assert ("unsloth/Qwen3.8-27B-GGUF", "Qwen3.8-27B-UD-Q4_K_M.gguf") in dl_pairs
+        assert ("unsloth/Inkling-2-Mini-GGUF", "Inkling-2-Mini-UD-Q4_K_M.gguf") in dl_pairs
+        assert ("unsloth/Qwen4-35B-A3B-GGUF", "UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf") in dl_pairs
+
+        # CLI subprocess test with --quant Q8_0
+        env = os.environ.copy()
+        src_path = str(REPO_ROOT / "src")
+        existing = env.get("PYTHONPATH", "")
+        env["PYTHONPATH"] = f"{src_path}{os.pathsep}{existing}" if existing else src_path
+        res = subprocess.run(
+            [
+                sys.executable,
+                str(REPO_ROOT / "install.py"),
+                "--install-dir",
+                str(tmp_path / "cli_q8"),
+                "--model",
+                "qwen4",
+                "--profile",
+                "scientific_full",
+                "--quant",
+                "Q8_0",
+                "--dry-run",
+            ],
+            cwd=str(REPO_ROOT),
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        assert res.returncode == 0, res.stderr
+        payload = json.loads(res.stdout)
+        assert payload["qwen4_quant"] == "Q8_0"
+        assert any("Q8_0/Qwen4-35B-A3B-Q8_0-00001-of-00002.gguf" == d["filename"] for d in payload["planned_downloads"])
+
+
 

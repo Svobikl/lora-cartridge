@@ -1,0 +1,121 @@
+{
+  "schema": "qwen4_swe_polyglot_ab_receipt.v2",
+  "model": "unsloth/Qwen4-35B-A3B-GGUF (UD-IQ3_S, quantization-agnostic LoRAs & KVTC)",
+  "counts": {
+    "loras_per_model": 134,
+    "total_loras_all_3_models": 402,
+    "super_mini_adapters": 3,
+    "total_kvtc_cartridges": 278,
+    "new_polyglot_loras": [
+      "lora-code-polyglot-systems",
+      "lora-code-polyglot-web-jvm",
+      "lora-code-concise-diff-apply",
+      "lora-code-python-multihunk"
+    ],
+    "new_pillar10_cartridges": [
+      "cart-p10-dev-001-cpp-cmake-guidelines",
+      "cart-p10-dev-002-rust-cargo-reference",
+      "cart-p10-dev-003-go-stdlib-cobra",
+      "cart-p10-dev-004-typescript-handbook",
+      "cart-p10-dev-005-java-jackson-mockito",
+      "cart-p10-dev-006-clang-gitdiff-diagnostics"
+    ],
+    "nc_in_loras": 0
+  },
+  "arms": {
+    "raw_base": {
+      "total": 28,
+      "valid_diff": 10,
+      "git_apply_ok": 8,
+      "git_apply_rate": 0.2857,
+      "resolved_verified": 7,
+      "resolved_rate": 0.25,
+      "total_completion_tokens": 22539,
+      "avg_latency_s": 188.15
+    },
+    "full_v1_scientific": {
+      "total": 28,
+      "valid_diff": 13,
+      "git_apply_ok": 11,
+      "git_apply_rate": 0.3929,
+      "resolved_verified": 9,
+      "resolved_rate": 0.3214,
+      "total_completion_tokens": 6761,
+      "avg_latency_s": 87.45
+    },
+    "full_v2_polyglot": {
+      "total": 28,
+      "valid_diff": 28,
+      "git_apply_ok": 25,
+      "git_apply_rate": 0.8929,
+      "resolved_verified": 15,
+      "resolved_rate": 0.5357,
+      "total_completion_tokens": 15661,
+      "avg_latency_s": 355.86
+    }
+  },
+  "swe_bench_mini": {
+    "raw_base": {
+      "total": 12,
+      "valid_diff": 6,
+      "git_apply_ok": 6,
+      "git_apply_rate": 0.5,
+      "resolved_verified": 5,
+      "resolved_rate": 0.4167,
+      "total_completion_tokens": 8310,
+      "avg_latency_s": 174.62
+    },
+    "full_v1_scientific": {
+      "total": 12,
+      "valid_diff": 8,
+      "git_apply_ok": 7,
+      "git_apply_rate": 0.5833,
+      "resolved_verified": 6,
+      "resolved_rate": 0.5,
+      "total_completion_tokens": 3708,
+      "avg_latency_s": 130.25
+    },
+    "full_v2_polyglot": {
+      "total": 12,
+      "valid_diff": 12,
+      "git_apply_ok": 10,
+      "git_apply_rate": 0.8333,
+      "resolved_verified": 7,
+      "resolved_rate": 0.5833,
+      "total_completion_tokens": 6174,
+      "avg_latency_s": 306.18
+    }
+  },
+  "multi_swe_bench_mini": {
+    "raw_base": {
+      "total": 16,
+      "valid_diff": 4,
+      "git_apply_ok": 2,
+      "git_apply_rate": 0.125,
+      "resolved_verified": 2,
+      "resolved_rate": 0.125,
+      "total_completion_tokens": 14229,
+      "avg_latency_s": 198.29
+    },
+    "full_v1_scientific": {
+      "total": 16,
+      "valid_diff": 5,
+      "git_apply_ok": 4,
+      "git_apply_rate": 0.25,
+      "resolved_verified": 3,
+      "resolved_rate": 0.1875,
+      "total_completion_tokens": 3053,
+      "avg_latency_s": 55.35
+    },
+    "full_v2_polyglot": {
+      "total": 16,
+      "valid_diff": 16,
+      "git_apply_ok": 15,
+      "git_apply_rate": 0.9375,
+      "resolved_verified": 8,
+      "resolved_rate": 0.5,
+      "total_completion_tokens": 9487,
+      "avg_latency_s": 393.12
+    }
+  }
+}

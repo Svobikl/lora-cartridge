@@ -190,7 +190,7 @@ class TestFetchAllDatasetsCLI:
         assert res_sci.returncode == 0, res_sci.stderr
         payload = json.loads(res_sci.stdout)
         assert payload["profile"] == "scientific_full"
-        assert payload["total_count"] == 161  # 124 base + 36 science + 1 UltraTerminals
+        assert payload["total_count"] == 179  # 124 base + 36 science + 1 UltraTerminals + 18 code_polyglot
         assert payload["cc_by_nc_in_loras"] == 0
         ids = {row["id"] for row in payload["datasets"]}
         assert "harness-hub/UltraTerminals" in ids

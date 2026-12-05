@@ -22,15 +22,295 @@ LLAMA_CPP_COMMIT = "72a780e6a6b5e64aee96379f67765760003d7948"
 QWEN_GGUF_REPO = "UkisAI/Swift-1.5-Qwen3.8-27B-GSQ-RCO-GGUF"
 QWEN_GGUF_FILE = "Swift-1.5-Qwen3.8-27B-GSQ-RCO-IQ3_XXS-mtp.gguf"
 
+INKLING_GGUF_REPO = "ISTA-DASLab/Inkling-2-Mini-GSQ-RCO-GGUF"
+INKLING_GGUF_FILE = "Inkling-2-Mini-GSQ-RCO-IQ3_S.gguf"
+INKLING_DSPARK_FILE = "dspark-Inkling-2-Mini-Q8_0.gguf"
+
 QWEN4_GGUF_REPO = "unsloth/Qwen4-35B-A3B-GGUF"
+QWEN_DEFAULT_QUANT = "IQ3_XXS-mtp"
+INKLING_DEFAULT_QUANT = "IQ3_S"
+QWEN4_DEFAULT_QUANT = "UD-IQ3_S"
+
+QWEN_QUANT_CATALOG: dict[str, dict[str, Any]] = {
+    "IQ3_XXS-mtp": {
+        "recommended": True,
+        "repo_id": QWEN_GGUF_REPO,
+        "size_gib": 9.73,
+        "vram_note": "Recommended default — 3-bit GSQ-RCO + MTP (fits 12–16 GB VRAM)",
+        "shards": ("Swift-1.5-Qwen3.8-27B-GSQ-RCO-IQ3_XXS-mtp.gguf",),
+    },
+    "IQ3_S-mtp": {
+        "recommended": False,
+        "repo_id": QWEN_GGUF_REPO,
+        "size_gib": 11.29,
+        "vram_note": "3-bit higher-precision GSQ-RCO + MTP (16 GB VRAM)",
+        "shards": ("Swift-1.5-Qwen3.8-27B-GSQ-RCO-IQ3_S-mtp.gguf",),
+    },
+    "UD-IQ4_XS": {
+        "recommended": False,
+        "repo_id": "unsloth/Qwen3.8-27B-GGUF",
+        "size_gib": 13.37,
+        "vram_note": "4-bit dynamic IQ4_XS (16–24 GB VRAM)",
+        "shards": ("Qwen3.8-27B-UD-IQ4_XS.gguf",),
+    },
+    "UD-Q4_K_M": {
+        "recommended": False,
+        "repo_id": "unsloth/Qwen3.8-27B-GGUF",
+        "size_gib": 15.43,
+        "vram_note": "4-bit standard Q4_K_M (24 GB VRAM or CPU/RAM)",
+        "shards": ("Qwen3.8-27B-UD-Q4_K_M.gguf",),
+    },
+    "UD-Q4_K_XL": {
+        "recommended": False,
+        "repo_id": "unsloth/Qwen3.8-27B-GGUF",
+        "size_gib": 16.45,
+        "vram_note": "4-bit Unsloth Dynamic XL (24 GB VRAM or CPU/RAM)",
+        "shards": ("Qwen3.8-27B-UD-Q4_K_XL.gguf",),
+    },
+    "UD-Q6_K_XL": {
+        "recommended": False,
+        "repo_id": "unsloth/Qwen3.8-27B-GGUF",
+        "size_gib": 23.56,
+        "vram_note": "6-bit Unsloth Dynamic XL (32 GB+ VRAM/unified memory)",
+        "shards": ("Qwen3.8-27B-UD-Q6_K_XL.gguf",),
+    },
+    "Q8_0": {
+        "recommended": False,
+        "repo_id": "unsloth/Qwen3.8-27B-GGUF",
+        "size_gib": 27.05,
+        "vram_note": "8-bit near-lossless (32–48 GB VRAM/unified memory)",
+        "shards": ("Qwen3.8-27B-Q8_0.gguf",),
+    },
+}
+
+INKLING_QUANT_CATALOG: dict[str, dict[str, Any]] = {
+    "IQ3_S": {
+        "recommended": True,
+        "repo_id": INKLING_GGUF_REPO,
+        "size_gib": 10.64,
+        "vram_note": "Recommended default — 3-bit GSQ-RCO (fits 12–16 GB VRAM)",
+        "shards": ("Inkling-2-Mini-GSQ-RCO-IQ3_S.gguf",),
+    },
+    "UD-IQ4_XS": {
+        "recommended": False,
+        "repo_id": "unsloth/Inkling-2-Mini-GGUF",
+        "size_gib": 14.65,
+        "vram_note": "4-bit dynamic IQ4_XS (16–24 GB VRAM)",
+        "shards": ("Inkling-2-Mini-UD-IQ4_XS.gguf",),
+    },
+    "UD-Q4_K_M": {
+        "recommended": False,
+        "repo_id": "unsloth/Inkling-2-Mini-GGUF",
+        "size_gib": 15.47,
+        "vram_note": "4-bit standard Q4_K_M (24 GB VRAM or CPU/RAM)",
+        "shards": ("Inkling-2-Mini-UD-Q4_K_M.gguf",),
+    },
+    "UD-Q4_K_XL": {
+        "recommended": False,
+        "repo_id": "unsloth/Inkling-2-Mini-GGUF",
+        "size_gib": 16.42,
+        "vram_note": "4-bit Unsloth Dynamic XL (24 GB VRAM or CPU/RAM)",
+        "shards": ("Inkling-2-Mini-UD-Q4_K_XL.gguf",),
+    },
+    "Q6_K": {
+        "recommended": False,
+        "repo_id": "bartowski/Inkling-2-Mini-GGUF",
+        "size_gib": 23.00,
+        "vram_note": "6-bit K-quant (32 GB+ VRAM/unified memory)",
+        "shards": ("Inkling-2-Mini-Q6_K.gguf",),
+    },
+    "UD-Q8_K_XL": {
+        "recommended": False,
+        "repo_id": "unsloth/Inkling-2-Mini-GGUF",
+        "size_gib": 21.30,
+        "vram_note": "8-bit Unsloth Dynamic XL (32 GB+ VRAM/unified memory)",
+        "shards": ("Inkling-2-Mini-UD-Q8_K_XL.gguf",),
+    },
+    "Q8_0": {
+        "recommended": False,
+        "repo_id": "bartowski/Inkling-2-Mini-GGUF",
+        "size_gib": 25.91,
+        "vram_note": "8-bit near-lossless (32–48 GB VRAM/unified memory)",
+        "shards": ("Inkling-2-Mini-Q8_0.gguf",),
+    },
+}
+
+QWEN4_QUANT_CATALOG: dict[str, dict[str, Any]] = {
+    "UD-IQ3_S": {
+        "recommended": True,
+        "repo_id": QWEN4_GGUF_REPO,
+        "size_gib": 27.76,
+        "vram_note": "Recommended default — fits 16 GB VRAM + Q8_0 KV cache (MoE offload)",
+        "shards": (
+            "UD-IQ3_S/Qwen4-35B-A3B-UD-IQ3_S-00001-of-00002.gguf",
+            "UD-IQ3_S/Qwen4-35B-A3B-UD-IQ3_S-00002-of-00002.gguf",
+        ),
+    },
+    "UD-IQ4_XS": {
+        "recommended": False,
+        "repo_id": QWEN4_GGUF_REPO,
+        "size_gib": 29.84,
+        "vram_note": "4-bit dynamic IQ4_XS (24 GB+ VRAM or hybrid CPU/GPU)",
+        "shards": (
+            "UD-IQ4_XS/Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf",
+            "UD-IQ4_XS/Qwen4-35B-A3B-UD-IQ4_XS-00002-of-00002.gguf",
+        ),
+    },
+    "UD-Q4_K_M": {
+        "recommended": False,
+        "repo_id": QWEN4_GGUF_REPO,
+        "size_gib": 32.77,
+        "vram_note": "4-bit standard Q4_K_M (24–32 GB VRAM or CPU/RAM)",
+        "shards": (
+            "UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf",
+            "UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00002-of-00002.gguf",
+        ),
+    },
+    "UD-Q4_K_XL": {
+        "recommended": False,
+        "repo_id": QWEN4_GGUF_REPO,
+        "size_gib": 33.75,
+        "vram_note": "4-bit Unsloth Dynamic XL (32–48 GB VRAM or CPU/RAM)",
+        "shards": (
+            "UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf",
+            "UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00002-of-00002.gguf",
+        ),
+    },
+    "UD-Q6_K_XL": {
+        "recommended": False,
+        "repo_id": QWEN4_GGUF_REPO,
+        "size_gib": 48.63,
+        "vram_note": "6-bit Unsloth Dynamic XL (48–64 GB VRAM/unified memory)",
+        "shards": (
+            "UD-Q6_K_XL/Qwen4-35B-A3B-UD-Q6_K_XL-00001-of-00002.gguf",
+            "UD-Q6_K_XL/Qwen4-35B-A3B-UD-Q6_K_XL-00002-of-00002.gguf",
+        ),
+    },
+    "Q8_0": {
+        "recommended": False,
+        "repo_id": QWEN4_GGUF_REPO,
+        "size_gib": 55.87,
+        "vram_note": "8-bit near-lossless (64 GB+ VRAM/unified memory or server RAM)",
+        "shards": (
+            "Q8_0/Qwen4-35B-A3B-Q8_0-00001-of-00002.gguf",
+            "Q8_0/Qwen4-35B-A3B-Q8_0-00002-of-00002.gguf",
+        ),
+    },
+    "BF16": {
+        "recommended": False,
+        "repo_id": QWEN4_GGUF_REPO,
+        "size_gib": 105.06,
+        "vram_note": "Full unquantized BF16 reference weights (128 GB+ RAM/VRAM)",
+        "shards": (
+            "BF16/Qwen4-35B-A3B-BF16-00001-of-00003.gguf",
+            "BF16/Qwen4-35B-A3B-BF16-00002-of-00003.gguf",
+            "BF16/Qwen4-35B-A3B-BF16-00003-of-00003.gguf",
+        ),
+    },
+}
+
+MODEL_QUANT_CATALOGS: dict[str, dict[str, dict[str, Any]]] = {
+    "qwen": QWEN_QUANT_CATALOG,
+    "inkling": INKLING_QUANT_CATALOG,
+    "qwen4": QWEN4_QUANT_CATALOG,
+}
+
+_MODEL_DEFAULT_QUANTS: dict[str, str] = {
+    "qwen": QWEN_DEFAULT_QUANT,
+    "inkling": INKLING_DEFAULT_QUANT,
+    "qwen4": QWEN4_DEFAULT_QUANT,
+}
+
+_MODEL_QUANT_ALIASES: dict[str, dict[str, str]] = {
+    "qwen": {
+        "default": "IQ3_XXS-mtp",
+        "3bit": "IQ3_XXS-mtp",
+        "iq3_xxs": "IQ3_XXS-mtp",
+        "iq3_xxs-mtp": "IQ3_XXS-mtp",
+        "iq3_s": "IQ3_S-mtp",
+        "iq3_s-mtp": "IQ3_S-mtp",
+        "iq4_xs": "UD-IQ4_XS",
+        "ud-iq4_xs": "UD-IQ4_XS",
+        "q4_k_m": "UD-Q4_K_M",
+        "ud-q4_k_m": "UD-Q4_K_M",
+        "4bit": "UD-Q4_K_XL",
+        "q4_k_xl": "UD-Q4_K_XL",
+        "ud-q4_k_xl": "UD-Q4_K_XL",
+        "q6_k": "UD-Q6_K_XL",
+        "q6_k_xl": "UD-Q6_K_XL",
+        "ud-q6_k_xl": "UD-Q6_K_XL",
+        "8bit": "Q8_0",
+        "q8_0": "Q8_0",
+    },
+    "inkling": {
+        "default": "IQ3_S",
+        "3bit": "IQ3_S",
+        "iq3_s": "IQ3_S",
+        "iq4_xs": "UD-IQ4_XS",
+        "ud-iq4_xs": "UD-IQ4_XS",
+        "q4_k_m": "UD-Q4_K_M",
+        "ud-q4_k_m": "UD-Q4_K_M",
+        "4bit": "UD-Q4_K_XL",
+        "q4_k_xl": "UD-Q4_K_XL",
+        "ud-q4_k_xl": "UD-Q4_K_XL",
+        "q6_k": "Q6_K",
+        "q6_k_xl": "Q6_K",
+        "ud-q6_k_xl": "Q6_K",
+        "q8_k_xl": "UD-Q8_K_XL",
+        "ud-q8_k_xl": "UD-Q8_K_XL",
+        "8bit": "Q8_0",
+        "q8_0": "Q8_0",
+    },
+    "qwen4": {
+        "default": "UD-IQ3_S",
+        "3bit": "UD-IQ3_S",
+        "iq3_s": "UD-IQ3_S",
+        "ud-iq3_s": "UD-IQ3_S",
+        "iq4_xs": "UD-IQ4_XS",
+        "ud-iq4_xs": "UD-IQ4_XS",
+        "q4_k_m": "UD-Q4_K_M",
+        "ud-q4_k_m": "UD-Q4_K_M",
+        "4bit": "UD-Q4_K_XL",
+        "q4_k_xl": "UD-Q4_K_XL",
+        "ud-q4_k_xl": "UD-Q4_K_XL",
+        "q6_k": "UD-Q6_K_XL",
+        "q6_k_xl": "UD-Q6_K_XL",
+        "ud-q6_k_xl": "UD-Q6_K_XL",
+        "8bit": "Q8_0",
+        "q8_0": "Q8_0",
+        "bf16": "BF16",
+    },
+}
+
 QWEN4_GGUF_SHARDS: tuple[str, str] = (
     "Qwen4-35B-A3B-UD-IQ3_S-00001-of-00002.gguf",
     "Qwen4-35B-A3B-UD-IQ3_S-00002-of-00002.gguf",
 )
 
-INKLING_GGUF_REPO = "ISTA-DASLab/Inkling-2-Mini-GSQ-RCO-GGUF"
-INKLING_GGUF_FILE = "Inkling-2-Mini-GSQ-RCO-IQ3_S.gguf"
-INKLING_DSPARK_FILE = "dspark-Inkling-2-Mini-Q8_0.gguf"
+
+def resolve_model_quant(model_key: str, quant: str | None = None) -> tuple[str, str, tuple[str, ...]]:
+    """Normalize a quantization name for model_key ('qwen'|'inkling'|'qwen4') -> (canonical_quant, repo_id, shards)."""
+    key = model_key.strip().lower()
+    if key not in MODEL_QUANT_CATALOGS:
+        raise ValueError(f"Unsupported model_key '{model_key}'. Choose from {tuple(MODEL_QUANT_CATALOGS.keys())}.")
+    raw = (quant or _MODEL_DEFAULT_QUANTS[key]).strip()
+    if key == "inkling" and raw.lower() in _INKLING_FORBIDDEN_QUANTS:
+        raise ValueError(
+            f"Quantization '{quant}' is forbidden for Inkling-2-Mini (known corrupted GGUF). "
+            f"Choose from: {', '.join(INKLING_QUANT_CATALOG.keys())}."
+        )
+    canonical = _MODEL_QUANT_ALIASES[key].get(raw.lower())
+    if canonical is None:
+        supported = ", ".join(MODEL_QUANT_CATALOGS[key].keys())
+        raise ValueError(f"Unsupported {key} quantization '{quant}'. Choose from: {supported}.")
+    entry = MODEL_QUANT_CATALOGS[key][canonical]
+    return canonical, str(entry["repo_id"]), tuple(entry["shards"])
+
+
+def resolve_qwen4_quant_shards(quant: str | None = None) -> tuple[str, tuple[str, ...]]:
+    """Normalize a Qwen4-35B-A3B quantization name and return (canonical_quant, hf_shard_paths)."""
+    canonical, _repo, shards = resolve_model_quant("qwen4", quant)
+    return canonical, shards
 
 HF_DATASET_REPO = "Svobikl/lora-cartridge"
 MLX_REPO_URL = "https://github.com/Svobikl/AppleM5_air_localmodel_optimized_mlx.git"
@@ -799,6 +1079,9 @@ def _build_download_plan(
     include_homelab: bool,
     install_profile: str = "basic",
     model_selection: str = "both",
+    qwen_quant: str | None = None,
+    inkling_quant: str | None = None,
+    qwen4_quant: str | None = None,
 ) -> list[dict[str, str]]:
     if install_profile not in INSTALL_PROFILES:
         raise ValueError(f"Unsupported install profile '{install_profile}'. Choose from {INSTALL_PROFILES}.")
@@ -831,31 +1114,56 @@ def _build_download_plan(
         )
 
     if want_qwen:
-        _append_item(
-            qwen["repo_id"],
-            "model",
-            qwen["filename"],
-            f"{qwen['target_subdir']}/{PurePosixPath(qwen['filename']).name}",
-        )
+        resolved_q, q_repo, q_shards = resolve_model_quant("qwen", qwen_quant)
+        if resolved_q == QWEN_DEFAULT_QUANT:
+            _append_item(
+                qwen["repo_id"],
+                "model",
+                qwen["filename"],
+                f"{qwen['target_subdir']}/{PurePosixPath(qwen['filename']).name}",
+            )
+        else:
+            for shard_fname in q_shards:
+                _append_item(
+                    q_repo,
+                    "model",
+                    shard_fname,
+                    f"{qwen['target_subdir']}/{PurePosixPath(shard_fname).name}",
+                )
     if want_qwen4:
         qwen4 = upstream.get("qwen4-35b-a3b")
         if not isinstance(qwen4, dict):
             raise InstallerError("Missing 'qwen4-35b-a3b' entry in hardware_profiles.json upstream_models.")
-        shard_files = qwen4.get("shard_filenames") or [qwen4["filename"]]
+        resolved_q4, q4_repo, catalog_shards = resolve_model_quant("qwen4", qwen4_quant)
+        if resolved_q4 == QWEN4_DEFAULT_QUANT and qwen4.get("shard_filenames"):
+            shard_files = list(qwen4["shard_filenames"])
+            q4_repo = qwen4["repo_id"]
+        else:
+            shard_files = list(catalog_shards)
         for shard_fname in shard_files:
             _append_item(
-                qwen4["repo_id"],
+                q4_repo,
                 "model",
                 shard_fname,
                 f"{qwen4['target_subdir']}/{PurePosixPath(shard_fname).name}",
             )
     if want_inkling:
-        _append_item(
-            inkling["repo_id"],
-            "model",
-            inkling["filename"],
-            f"{inkling['target_subdir']}/{PurePosixPath(inkling['filename']).name}",
-        )
+        resolved_i, i_repo, i_shards = resolve_model_quant("inkling", inkling_quant)
+        if resolved_i == INKLING_DEFAULT_QUANT:
+            _append_item(
+                inkling["repo_id"],
+                "model",
+                inkling["filename"],
+                f"{inkling['target_subdir']}/{PurePosixPath(inkling['filename']).name}",
+            )
+        else:
+            for shard_fname in i_shards:
+                _append_item(
+                    i_repo,
+                    "model",
+                    shard_fname,
+                    f"{inkling['target_subdir']}/{PurePosixPath(shard_fname).name}",
+                )
         _append_item(
             inkling["repo_id"],
             "model",
@@ -1067,6 +1375,10 @@ def run_install(
     *,
     profile: str = "basic",
     model: str = "both",
+    quant: str | None = None,
+    qwen_quant: str | None = None,
+    inkling_quant: str | None = None,
+    qwen4_quant: str | None = None,
     include_homelab: bool = False,
     dry_run: bool = False,
     build_llama_cpp: bool = False,
@@ -1081,6 +1393,18 @@ def run_install(
     if profile not in INSTALL_PROFILES:
         raise ValueError(f"Unsupported install profile '{profile}'. Choose from {INSTALL_PROFILES}.")
     canonical_model = _normalize_model_selection(model)
+    eff_qwen_q = qwen_quant if qwen_quant is not None else quant
+    eff_inkling_q = inkling_quant if inkling_quant is not None else quant
+    eff_qwen4_q = qwen4_quant if qwen4_quant is not None else quant
+
+    selected_quants: dict[str, str] = {}
+    if canonical_model in {"both", "all", "qwen"}:
+        selected_quants["qwen"] = resolve_model_quant("qwen", eff_qwen_q)[0]
+    if canonical_model in {"both", "all", "inkling"}:
+        selected_quants["inkling"] = resolve_model_quant("inkling", eff_inkling_q)[0]
+    if canonical_model in {"all", "qwen4"}:
+        selected_quants["qwen4"] = resolve_model_quant("qwen4", eff_qwen4_q)[0]
+
     cfg_path = Path(configs_dir) / "hardware_profiles.json" if configs_dir else _DEFAULT_HW_PROFILES_PATH
     cfg = load_hardware_profiles_config(cfg_path)
     hw_detected = hw_profile if hw_profile is not None else detect_hardware_profile()
@@ -1099,6 +1423,9 @@ def run_install(
         include_homelab=bool(include_homelab),
         install_profile=profile,
         model_selection=canonical_model,
+        qwen_quant=selected_quants.get("qwen"),
+        inkling_quant=selected_quants.get("inkling"),
+        qwen4_quant=selected_quants.get("qwen4"),
     )
 
     install_path_arg = Path(install_dir)
@@ -1109,6 +1436,8 @@ def run_install(
             "install_dir": install_path_arg.as_posix(),
             "profile": profile,
             "model": canonical_model,
+            "selected_quants": selected_quants,
+            "qwen4_quant": selected_quants.get("qwen4"),
             "include_homelab": bool(include_homelab),
             "mlx_enabled": bool(with_mlx),
             "mlx_plugin": mlx_plan,
@@ -1157,7 +1486,13 @@ def run_install(
 
     output_tpl_rel: str | None = None
     if canonical_model in {"both", "all", "inkling"}:
-        inkling_rel = f"{cfg['upstream_models']['inkling-2-mini']['target_subdir']}/{cfg['upstream_models']['inkling-2-mini']['filename']}"
+        _i_q, _i_repo, _i_shards = resolve_model_quant("inkling", selected_quants.get("inkling"))
+        inkling_fname = (
+            cfg["upstream_models"]["inkling-2-mini"]["filename"]
+            if _i_q == INKLING_DEFAULT_QUANT
+            else PurePosixPath(_i_shards[0]).name
+        )
+        inkling_rel = f"{cfg['upstream_models']['inkling-2-mini']['target_subdir']}/{inkling_fname}"
         inkling_gguf_path = dest_root / inkling_rel
         bundled_tpl_path = dest_root / "inkling_cured.jinja"
         output_tpl_path = dest_root / "models" / "inkling-2-mini" / "inkling_cured.jinja"
@@ -1188,6 +1523,8 @@ def run_install(
         "install_dir": install_path_arg.as_posix(),
         "profile": profile,
         "model": canonical_model,
+        "selected_quants": selected_quants,
+        "qwen4_quant": selected_quants.get("qwen4"),
         "include_homelab": bool(include_homelab),
         "mlx_enabled": bool(with_mlx),
         "mlx_plugin": mlx_result,
@@ -1208,23 +1545,32 @@ def run_install(
 
 __all__ = [
     "HF_DATASET_REPO",
+    "INKLING_DEFAULT_QUANT",
     "INKLING_DSPARK_FILE",
     "INKLING_GGUF_FILE",
     "INKLING_GGUF_REPO",
+    "INKLING_QUANT_CATALOG",
     "InstallerError",
     "LLAMA_CPP_COMMIT",
     "LLAMA_CPP_REPO_URL",
     "MLX_OMLX_MODEL",
     "MLX_REPO_URL",
+    "MODEL_QUANT_CATALOGS",
+    "QWEN_DEFAULT_QUANT",
     "QWEN_GGUF_FILE",
     "QWEN_GGUF_REPO",
+    "QWEN_QUANT_CATALOG",
+    "QWEN4_DEFAULT_QUANT",
     "QWEN4_GGUF_REPO",
     "QWEN4_GGUF_SHARDS",
+    "QWEN4_QUANT_CATALOG",
     "detect_hardware_profile",
     "extract_tar_safely",
     "load_hardware_profiles_config",
     "patch_inkling_template_from_install",
     "resolve_llama_cmake_flags",
+    "resolve_model_quant",
+    "resolve_qwen4_quant_shards",
     "resolve_vllm_launch_spec",
     "rewrite_swarm_index_paths",
     "run_install",

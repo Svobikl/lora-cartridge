@@ -13,4 +13,5 @@ else
     exit 1
 fi
 
+# Usage: ./install_qwen4.sh [--quant UD-IQ3_S|UD-IQ4_XS|UD-Q4_K_M|UD-Q4_K_XL|UD-Q6_K_XL|Q8_0|BF16] [--non-interactive] [--dry-run]
 exec "${PYTHON_BIN}" "${SCRIPT_DIR}/install.py" --model qwen4 --profile scientific_full "$@"

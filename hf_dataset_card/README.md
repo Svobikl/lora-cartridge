@@ -25,18 +25,20 @@ size_categories:
   - 1B<n<10B
 ---
 
-# Svobikl/lora-cartridge — 390 Orthogonal GGUF LoRAs (`Qwen4-35B-A3B` + `Qwen3.8-27B` + `Inkling-2-Mini`) + 272 KVTC Memory Cartridges + Super-Mini-Adapters
+# Svobikl/lora-cartridge — 402 Orthogonal GGUF LoRAs (`Qwen4-35B-A3B` + `Qwen3.8-27B` + `Inkling-2-Mini`) + 278 KVTC Memory Cartridges + Super-Mini-Adapters
 
 [![GitHub Repository & Installer](https://img.shields.io/badge/GitHub-Svobikl%2Flora--cartridge-181717?logo=github)](https://github.com/Svobikl/lora-cartridge)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-10B981.svg)](https://github.com/Svobikl/lora-cartridge/blob/main/LICENSE)
 [![Backends: llama.cpp | vLLM | TensorRT-LLM | MLX](https://img.shields.io/badge/Plugins-llama.cpp_%7C_vLLM_%7C_TRT--LLM_%7C_MLX-38BDF8.svg)](https://github.com/Svobikl/lora-cartridge#pluggable-multi-engine-architecture-llamacpp-vllm-tensorrt-llm-apple-silicon-mlx)
-[![Commercial Clean](https://img.shields.io/badge/Commercial_Clean-390_LoRAs_%2B_257_Carts-8B5CF6.svg)](#bundle-contents--strict-license-split)
+[![Commercial Clean](https://img.shields.io/badge/Commercial_Clean-402_LoRAs_%2B_263_Carts-8B5CF6.svg)](#bundle-contents--strict-license-split)
 
 > **Source Code, Standalone Installers (`--model qwen4|inkling|qwen|both`, `--profile basic|scientific_full`) & DIY Custom-Model Training Scripts:** **[https://github.com/Svobikl/lora-cartridge](https://github.com/Svobikl/lora-cartridge)**
 
-### Design Philosophy: Why 3-Bit Models & the 16 GB VRAM Sweet Spot?
+### Design Philosophy: 3-Bit Tested Default (16 GB VRAM), Works on ANY Quantization (`Q4_K_M`, `Q8_0`, `BF16`, …)
 
-We deliberately target **3-bit quantized checkpoints (`IQ3_XXS`, `IQ3_S`, `UD-IQ3_S`)** because **16 GB VRAM GPUs** are the practical sweet spot already owned by a huge community of local AI builders:
+> **Important — Quantization-Agnostic Compatibility:** All published benchmarks and tests in this card were measured on **3-bit quantizations (`UD-IQ3_S`, `IQ3_XXS-mtp`, `IQ3_S`)**, which remain our **(Recommended) default** for 16 GB VRAM / consumer hardware. **However, you are NOT locked to 3-bit:** the exact same GGUF LoRAs, `r=24` `Super-Mini-Adapters`, and `.kvtc` cartridges work on **ANY quantization of the same base model** (`UD-IQ4_XS`, `Q4_K_M`, `UD-Q4_K_XL`, `UD-Q6_K_XL`/`Q6_K`, `Q8_0`, `BF16`, etc.) with **zero retraining** — just select your preferred quantization interactively during install or pass `--quant <NAME>`.
+
+We deliberately benchmark **3-bit quantized checkpoints (`IQ3_XXS`, `IQ3_S`, `UD-IQ3_S`)** as the default because **16 GB VRAM GPUs** are the practical sweet spot already owned by a huge community of local AI builders:
 - **`Qwen3.8-27B` (`IQ3_XXS-mtp`)** and **`Inkling-2-Mini` (`IQ3_S`, `3.4B` active MoE)** fit comfortably inside **16 GB VRAM**.
 - **`Qwen4-35B-A3B` (`UD-IQ3_S`, `27.76 GiB` total / only `3B` active MoE parameters)** is slightly above 16 GB on disk, yet thanks to **sparse MoE activation (`3B` active)** and keeping the large **per-layer embedding table (`shard 2`, `10.73 GiB`, `per_layer_token_embd.weight`) + cold experts in system RAM**, it can run smoothly on a **16 GB VRAM GPU** while LoRA-Cartridge restores `100%` reliability and cuts wasted output tokens by **`-54%` to `-78.5%`**!
 
@@ -78,15 +80,15 @@ On standardized 16-case A/B evaluation (`BFCL_v3`, `MultiTurn_Agent`, `IFEval`, 
 
 </details>
 
-### 3. SWE-bench Mini (`SWE-bench_Lite`) & Multi-SWE-bench Mini (8 Languages) — `Qwen4-35B-A3B` Token Savings & Pass Rate
+### 3. SWE-bench Mini (`SWE-bench_Lite`) & Multi-SWE-bench Mini (8 Languages) — `Qwen4-35B-A3B` `v2` Polyglot + Concise-Diff Lift
 
-| Benchmark (`Qwen4-35B-A3B` `UD-IQ3_S`) | Metric | Raw Base | `scientific_full` (`130` LoRAs + `272` KVTC) | Improvement |
-|---|---|---:|---:|---:|
-| **SWE-bench Mini** (`12` Python repos) | Clean `git apply` / Resolved | `50.0%` / `41.7%` | **`58.3%` / `50.0%`** | **`+8.3 pp` / `+8.3 pp`** |
-| **SWE-bench Mini** (`12` Python repos) | **Output Tokens Used** | `8,310` tok | **`3,708` tok** | **`-55.4%` tokens** |
-| **Multi-SWE-bench Mini** (`16` tasks, 8 langs) | Clean `git apply` / Resolved | `12.5%` / `12.5%` | **`25.0%` / `18.8%`** | **`2.0×` / `1.5×`** |
-| **Multi-SWE-bench Mini** (`16` tasks, 8 langs) | **Output Tokens Used** | `14,229` tok | **`3,053` tok** | **`-78.5%` tokens** |
-| **Combined SWE (`28` tasks)** | **Total Output Tokens / Latency** | `22,539` tok / `188.15 s` | **`6,761` tok / `87.45 s`** | **`-70.0%` tokens / `-53.5%` latency** |
+| Benchmark (`Qwen4-35B-A3B` `UD-IQ3_S`) | Metric | Raw Base | `scientific_full` v1 (`130` LoRA / `272` KVTC) | **`scientific_full` v2 (`134` LoRA / `278` KVTC)** | Improvement (v2 vs Raw) |
+|---|---|---:|---:|---:|---:|
+| **SWE-bench Mini** (`12` Python repos) | Clean `git apply` / Resolved | `50.0%` / `41.7%` | `58.3%` / `50.0%` | **`83.3%` / `58.3%`** | **`+33.3 pp` / `+16.7 pp`** |
+| **SWE-bench Mini** (`12` Python repos) | **Output Tokens Used** | `8,310` tok | `3,708` tok | **`6,174` tok** | **`-25.7%` tokens** |
+| **Multi-SWE-bench Mini** (`16` tasks, 8 langs) | Clean `git apply` / Resolved | `12.5%` / `12.5%` | `25.0%` / `18.8%` | **`93.8%` / `50.0%`** | **`7.5×` / `4.0×`** |
+| **Multi-SWE-bench Mini** (`16` tasks, 8 langs) | **Output Tokens Used** | `14,229` tok | `3,053` tok | **`9,487` tok** | **`-33.3%` tokens** |
+| **Combined SWE (`28` tasks)** | **Valid Diff / `git apply` / Resolved** | `35.7%` / `28.6%` / `25.0%` | `39.3%` / `39.3%` / `32.1%` | **`100.0%` / `89.3%` / `53.6%`** | **`3.13×` `git apply` / `2.14×` resolved (`-30.5%` tokens)** |
 
 ### 4. Terminal-Bench 2.1 (`12` Official Docker Tasks, `1 h / task` — CPU-Only Ablation)
 
@@ -107,17 +109,20 @@ Every artifact in this repository is strictly audited so **commercial users neve
 | Artifact / Bundle | Count | Target Models | License | NC Contamination | Default Install |
 |---|---:|---|---|---:|---|
 | `loras_qwen4_124.tar.gz` | 124 GGUF LoRAs | `Qwen4-35B-A3B` (`qwen4exp`, `73` safe pairs) | `Apache-2.0` | **0 NC** | Opt-in (`--model qwen4`) |
-| `loras_qwen4_science_expansion.tar.gz` | **6 GGUF LoRAs** (`1` UltraTerminals + `5` Science) | `Qwen4-35B-A3B` (`qwen4exp`) | `Apache-2.0` / `MIT` / `CC-BY-4.0` | **0 NC** | Opt-in (`--model qwen4 --profile scientific_full`) |
-| `super_mini_qwen4.tar.gz` + `swarm_index_qwen4.json` | 1 Super-Mini (`r=24`, `99.78%` energy) + 1 Index | `Qwen4-35B-A3B` (`130` LoRAs + `272` Carts) | `Apache-2.0` | **0 NC** | Opt-in (`--model qwen4`) |
+| `loras_qwen4_science_expansion.tar.gz` | **10 GGUF LoRAs** (`1` UltraTerminals + `5` Science + `4` Polyglot Code) | `Qwen4-35B-A3B` (`qwen4exp`) | `Apache-2.0` / `MIT` / `CC-BY-4.0` | **0 NC** | Opt-in (`--model qwen4 --profile scientific_full`) |
+| `super_mini_qwen4.tar.gz` + `swarm_index_qwen4.json` | 1 Super-Mini (`r=24`, re-SVD from `134` LoRAs) + 1 Index | `Qwen4-35B-A3B` (`134` LoRAs + `278` Carts) | `Apache-2.0` | **0 NC** | Opt-in (`--model qwen4`) |
 | `loras_qwen35_124.tar.gz` | 124 GGUF LoRAs | `Qwen3.8-27B` (`qwen35`) | `Apache-2.0` (sources: `Apache-2.0` / `MIT` / `CC-BY-4.0` / `ODC-BY` / `CC-BY-SA`) | **0 NC** | Included (`--model qwen/both`) |
 | `loras_inkling2/` | 124 GGUF LoRAs | `Inkling-2-Mini` (`inkling2_loop`, `alpha/3` loop-scaled) | `Apache-2.0` | **0 NC** | Included |
 | `Super-Mini-Adapter` (`lora-super-mini-qwen35.gguf`, `lora-super-mini-inkling2.gguf`) | 2 GGUF LoRAs | QR-SVD `r=96/64 -> r=24` (`60.0 MB` Qwen3.8 + `25.5 MB` Inkling-2-Mini) | `Apache-2.0` | **0 NC** | Included |
 | `cartridges_commercial_245.tar.gz` | 245 `.kvtc` Cartridges | Universal (`prompt_embeds` / `E_cart`) | `Apache-2.0` / `MIT` / `CC-BY-4.0` / `BSD-3-Clause` / `ODC-BY` / `CC-BY-SA` / Czech Public Domain | **0 NC** | Included (`basic` & `scientific_full`) |
-| `science_ultraterminals_expansion.tar.gz` | **12 GGUF LoRAs** (`2` UltraTerminals + `10` Science) + **12 Pillar-9 `.kvtc` Cartridges** | `Qwen3.8-27B` & `Inkling-2-Mini` (`48× α/3` loop-scaled) + STEM Pillar-9 (`33.63x` mean, `0.99950` cosine) | `Apache-2.0` / `MIT` / `CC-BY-4.0` / `BSD-3-Clause` | **0 NC** | Opt-in (`--profile scientific_full`) |
+| `science_ultraterminals_expansion.tar.gz` | **20 GGUF LoRAs** (`2` UltraTerminals + `10` Science + `8` Polyglot Code) + **18 `.kvtc` Cartridges** (`12` Pillar-9 STEM + `6` Pillar-10 Dev-Docs) | `Qwen3.8-27B` & `Inkling-2-Mini` (`48× α/3` loop-scaled) + Pillar-9 & Pillar-10 (`33.5x–33.6x`, `0.9988–0.9995` cosine) | `Apache-2.0` / `MIT` / `CC-BY-4.0` / `BSD-3-Clause` / `Apache-2.0-WITH-LLVM-exception` | **0 NC** | Opt-in (`--profile scientific_full`) |
 | `cartridges_homelab_nc_15.tar.gz` | 15 `.kvtc` Cartridges | Personal Homelab Only (`esphome-docs`, `home-assistant.io`, `developers.home-assistant`) | `CC-BY-NC-SA-4.0` (`personal_homelab_cartridge_only`) | **15 NC (Isolated)** | Opt-in (`--include-homelab`) |
 | `swarm_index.json` + `inkling_cured.jinja` | 1 + 1 | `SwarmGateway` / `llama-server` / `vLLM` | `Apache-2.0` | **0 NC** | Included |
 
 > **Total Verified Artifacts:** `basic`: `248` base GGUF LoRAs + `2` Super-Mini + `245` commercial cartridges | **`scientific_full`:** **`260` GGUF LoRAs (`130` / model) + `2` re-distilled `Super-Mini-Adapter` GGUFs + `257` commercial KVTC cartridges** (+ `15` isolated homelab NC cartridges via `--include-homelab`).
+
+> **Quantization-Agnostic Compatibility (All 3 Models — Zero Retraining Required):**
+> Both the `.kvtc` cartridges and each model's full GGUF LoRA swarm + `r=24` `Super-Mini-Adapter` work transparently across **any GGUF quantization** of that same base model (`3-bit`, `UD-IQ4_XS`, `UD-Q4_K_M`/`Q4_K_M`, `UD-Q4_K_XL`, `UD-Q6_K_XL`/`Q6_K`, `Q8_0`, or `BF16`) without retraining. Our installers (`install.ps1`, `install.sh`, `install_qwen4.ps1`, `install_qwen4.sh`, `install.py`) keep the compact **3-bit quantization as the `(Recommended)` default** (fits 12–16 GB VRAM) and let you choose any higher/full quantization interactively or via `--quant <NAME>` (e.g., `--quant UD-Q4_K_XL`, `--quant Q8_0`, `--quant BF16`).
 
 ---
 

@@ -41,6 +41,8 @@ from cartridge_forge.kvtc_codec import (
 from cartridge_forge.swarm_partitioner import (
     build_124_lora_taxonomy,
     build_245_cartridge_taxonomy,
+    build_code_polyglot_cartridge_specs,
+    build_code_polyglot_lora_specs,
     build_science_cartridge_specs,
     build_science_lora_specs,
 )
@@ -272,7 +274,7 @@ def _resolve_source_paths(datasets_root: Path, source_entry: dict[str, Any]) -> 
             bucket_dir = datasets_root / bucket / slug
             if bucket_dir.exists():
                 candidates.append(bucket_dir)
-        for sub in ("huggingface", "sci_docs", "github_schemas", "ml_docs", "tech_docs"):
+        for sub in ("huggingface", "sci_docs", "dev_docs", "github_schemas", "ml_docs", "tech_docs"):
             sub_dir = datasets_root / sub / slug
             if sub_dir.exists() and sub_dir not in candidates:
                 candidates.append(sub_dir)
@@ -870,7 +872,7 @@ def distill_single_cartridge(
         str(ds).replace("_", " ").replace("/", " ")
         for ds in spec.get("datasets", [])
     ]
-    if pillar_id_int == 9:
+    if pillar_id_int in (9, 10):
         p9_tokens = _extract_p9_domain_tokens(spec)
         pillar_text = " ".join(p9_tokens)
         p_weight = 0.85
@@ -973,7 +975,9 @@ def _load_registry_map(registry_path: Path) -> dict[str, dict[str, Any]]:
             out[str(entry["manifest_key"])] = entry
         if entry.get("id"):
             out[str(entry["id"])] = entry
-    for entry in list(data.get("science_expansion_sources") or []):
+    for entry in list(data.get("science_expansion_sources") or []) + list(
+        data.get("code_polyglot_expansion_sources") or []
+    ):
         if entry.get("manifest_key"):
             out.setdefault(str(entry["manifest_key"]), entry)
         if entry.get("id"):
@@ -1789,7 +1793,7 @@ def load_swarm_gateway_from_index(
                 orchestrator._cartridges[cid]["centroid"] = np.asarray(
                     meta_data["centroid"], dtype=np.float64
                 )
-            if int(meta_data.get("pillar_id", 0)) == 9:
+            if int(meta_data.get("pillar_id", 0)) in (9, 10):
                 orchestrator._cartridges[cid]["domain_tokens"] = frozenset(
                     _extract_p9_domain_tokens(meta_data)
                 )
@@ -1841,29 +1845,37 @@ def _atomic_write_json(path: Path, payload: dict[str, Any]) -> None:
                 pass
 
 
-def train_science_expansion(
-    datasets_registry: Path | str = "configs/commercial_datasets_v5.json",
-    datasets_root: Path | str = "datasets",
-    qwen_gguf: Path | str | None = None,
-    inkling_gguf: Path | str | None = None,
-    output_dir: Path | str = "artifacts/swarm",
+def _run_additive_expansion(
     *,
-    qwen4_gguf: Path | str | None = None,
-    swarm_index_path: Path | str | None = None,
-    workers: int = 16,
-    max_loras: int | None = None,
-    max_cartridges: int | None = None,
-    rank: int = 16,
-    alpha: float = 32.0,
-    steps: int = 24,
-    lr: float = 0.08,
-    resume_if_valid: bool = True,
-    dry_run: bool = False,
-    reuse_cartridges_dir: Path | str | None = None,
-    redistill_qwen4_super_mini: bool = False,
-    qwen4_min_energy: float = QWEN4_SUPER_MINI_MIN_ENERGY,
+    expansion_name: str,
+    lora_specs: list[dict[str, Any]],
+    cartridge_specs: list[dict[str, Any]],
+    expected_pillar_id: int,
+    lora_count_key: str,
+    cartridge_count_key: str,
+    dry_run_plan_filename: str,
+    seed_offset: int,
+    datasets_registry: Path | str,
+    datasets_root: Path | str,
+    qwen_gguf: Path | str | None,
+    inkling_gguf: Path | str | None,
+    output_dir: Path | str,
+    qwen4_gguf: Path | str | None,
+    swarm_index_path: Path | str | None,
+    workers: int,
+    max_loras: int | None,
+    max_cartridges: int | None,
+    rank: int,
+    alpha: float,
+    steps: int,
+    lr: float,
+    resume_if_valid: bool,
+    dry_run: bool,
+    reuse_cartridges_dir: Path | str | None,
+    redistill_qwen4_super_mini: bool,
+    qwen4_min_energy: float,
 ) -> dict[str, Any]:
-    """Train 5 Science LoRAs (qwen35 + inkling2_loop + qwen4_35b_a3b) and distill or reuse 12 Pillar-9 KVTC Cartridges additively."""
+    """Shared additive expansion runner for Science (Pillar-9) and Polyglot Code (Pillar-10)."""
     if workers < 1:
         raise SwarmPartitionOrBenchmarkError(f"workers must be >= 1, got {workers}.")
     if rank < 1:
@@ -1878,8 +1890,6 @@ def train_science_expansion(
     idx_path = Path(swarm_index_path) if swarm_index_path is not None else out_dir / "swarm_index.json"
 
     registry_map = _load_registry_map(reg_path)
-    lora_specs = build_science_lora_specs(reg_path)
-    cartridge_specs = build_science_cartridge_specs(reg_path)
 
     if max_loras is not None:
         if max_loras < 0:
@@ -1899,20 +1909,21 @@ def train_science_expansion(
             for lic in spec.get("licenses", [])
         ):
             raise SwarmPartitionOrBenchmarkError(
-                f"Non-commercial license leaked into science LoRA '{spec.get('id')}'."
+                f"Non-commercial license leaked into {expansion_name} LoRA '{spec.get('id')}'."
             )
 
     for cspec in cartridge_specs:
-        if int(cspec.get("pillar_id", 0)) != 9 or cspec.get("scope") != "commercial_clean":
+        if int(cspec.get("pillar_id", 0)) != expected_pillar_id or cspec.get("scope") != "commercial_clean":
             raise SwarmPartitionOrBenchmarkError(
-                f"Science cartridge '{cspec.get('id')}' must have pillar_id=9 and scope='commercial_clean'."
+                f"{expansion_name} cartridge '{cspec.get('id')}' must have pillar_id={expected_pillar_id} "
+                f"and scope='commercial_clean'."
             )
         if any(
             "cc-by-nc" in str(lic).lower() or "-nc-" in str(lic).lower()
             for lic in cspec.get("licenses", [])
         ):
             raise SwarmPartitionOrBenchmarkError(
-                f"Non-commercial license leaked into science Cartridge '{cspec.get('id')}'."
+                f"Non-commercial license leaked into {expansion_name} Cartridge '{cspec.get('id')}'."
             )
 
     if dry_run:
@@ -1932,8 +1943,8 @@ def train_science_expansion(
             "datasets_registry": reg_path.as_posix(),
             "datasets_root": ds_root.as_posix(),
             "swarm_index_path": idx_path.as_posix(),
-            "science_loras": len(lora_specs),
-            "science_cartridges": len(cartridge_specs),
+            lora_count_key: len(lora_specs),
+            cartridge_count_key: len(cartridge_specs),
             "lora_ids": [sp["id"] for sp in lora_specs],
             "cartridge_ids": [csp["id"] for csp in cartridge_specs],
             "sources_present_on_disk": present,
@@ -1946,7 +1957,7 @@ def train_science_expansion(
             "qwen4_gguf": Path(qwen4_gguf).as_posix() if qwen4_gguf is not None else None,
             "reuse_cartridges_dir": Path(reuse_cartridges_dir).as_posix() if reuse_cartridges_dir is not None else None,
         }
-        plan_path = out_dir / "science_dry_run_plan.json"
+        plan_path = out_dir / dry_run_plan_filename
         _atomic_write_json(plan_path, plan)
         plan["dry_run_plan_path"] = plan_path.as_posix()
         return plan
@@ -1963,7 +1974,8 @@ def train_science_expansion(
 
     if lora_specs and qwen_summary is None and inkling_summary is None and qwen4_summary is None:
         raise ValueError(
-            "train_science_expansion requires at least one of qwen_gguf, inkling_gguf, or qwen4_gguf when LoRA training is enabled (use max_loras=0 or --dry-run to skip LoRAs)."
+            f"{expansion_name} requires at least one of qwen_gguf, inkling_gguf, or qwen4_gguf "
+            "when LoRA training is enabled (use max_loras=0 or --dry-run to skip LoRAs)."
         )
 
     replay_pool = _collect_replay_pool(registry_map, ds_root)
@@ -2004,7 +2016,7 @@ def train_science_expansion(
                 alpha=float(alpha),
                 lr=float(lr),
                 resume_if_valid=bool(resume_if_valid),
-                seed_offset=500,
+                seed_offset=seed_offset,
                 qwen4_summary=qwen4_summary,
             )
             lora_results = [_train_one_lora_worker(t) for t in lora_tasks]
@@ -2026,7 +2038,7 @@ def train_science_expansion(
                     float(alpha),
                     float(lr),
                     bool(resume_if_valid),
-                    500,
+                    seed_offset,
                     qwen4_summary,
                 ),
             ) as pool:
@@ -2047,7 +2059,7 @@ def train_science_expansion(
                     cart_results = [cart_by_idx[i] for i in sorted(cart_by_idx)]
 
     if lora_specs and not lora_results:
-        raise RuntimeError("train_science_expansion produced 0 trained LoRAs while LoRA training was enabled.")
+        raise RuntimeError(f"{expansion_name} produced 0 trained LoRAs while LoRA training was enabled.")
 
     qwen_count = 0
     inkling_count = 0
@@ -2061,24 +2073,24 @@ def train_science_expansion(
         if "qwen35" in rec:
             qwen_count += 1
             if not (rec["qwen35"]["val_loss_after"] < rec["qwen35"]["val_loss_before"]):
-                raise GGUFLoRATrainerError(f"Science Qwen3.5 LoRA '{rec['id']}' failed loss drop check.")
+                raise GGUFLoRATrainerError(f"{expansion_name} Qwen3.5 LoRA '{rec['id']}' failed loss drop check.")
         if "inkling2" in rec:
             inkling_count += 1
             if not (rec["inkling2"]["val_loss_after"] < rec["inkling2"]["val_loss_before"]):
-                raise GGUFLoRATrainerError(f"Science Inkling2 LoRA '{rec['id']}' failed loss drop check.")
+                raise GGUFLoRATrainerError(f"{expansion_name} Inkling2 LoRA '{rec['id']}' failed loss drop check.")
             if expect_ink_loop and not rec["inkling2"].get("scaled_loop_tensors"):
                 raise GGUFLoRATrainerError(
-                    f"Science Inkling2 LoRA '{rec['id']}' missing blk.6..17 alpha/num_loops scaling."
+                    f"{expansion_name} Inkling2 LoRA '{rec['id']}' missing blk.6..17 alpha/num_loops scaling."
                 )
         if "qwen4_35b_a3b" in rec:
             qwen4_count += 1
             if not (rec["qwen4_35b_a3b"]["val_loss_after"] < rec["qwen4_35b_a3b"]["val_loss_before"]):
-                raise GGUFLoRATrainerError(f"Science Qwen4-35B-A3B LoRA '{rec['id']}' failed loss drop check.")
+                raise GGUFLoRATrainerError(f"{expansion_name} Qwen4-35B-A3B LoRA '{rec['id']}' failed loss drop check.")
 
     for c_rec in cart_results:
         if c_rec["compression_ratio"] < 16.0 or c_rec["cosine_similarity"] < 0.995:
             raise SwarmPartitionOrBenchmarkError(
-                f"Science KVTC gate failed for '{c_rec['cartridge_id']}'."
+                f"{expansion_name} KVTC gate failed for '{c_rec['cartridge_id']}'."
             )
 
     new_cart_entries = [
@@ -2125,7 +2137,6 @@ def train_science_expansion(
             new_rec = dict(new_lora_by_id[lid])
             merged_rec = dict(old_rec)
             merged_rec.update(new_rec)
-            # Preserve prior model weights across separate Qwen3.5 / Inkling2 / Qwen4 passes
             for m_key, p_key in (
                 ("qwen35", "qwen35_path"),
                 ("inkling2", "inkling2_path"),
@@ -2210,6 +2221,12 @@ def train_science_expansion(
     summary["science_cartridges_distilled"] = sum(
         1 for c in merged_carts if int(c.get("pillar_id", 0)) == 9
     )
+    summary["code_polyglot_loras_trained"] = sum(
+        1 for rec in merged_loras if str(rec.get("id", "")).startswith("lora-code-") and str(rec.get("id", "")) != "lora-code-diff-search-replace"
+    )
+    summary["code_polyglot_cartridges_distilled"] = sum(
+        1 for c in merged_carts if int(c.get("pillar_id", 0)) == 10
+    )
     idx_data["summary"] = summary
 
     _atomic_write_json(idx_path, idx_data)
@@ -2220,13 +2237,13 @@ def train_science_expansion(
         "status": "PASS",
         "swarm_index_path": idx_path.as_posix(),
         "workers": int(eff_workers),
-        "science_loras_trained": len(lora_results),
+        f"{lora_count_key}_trained": len(lora_results),
         "qwen35_loras_trained": qwen_count,
         "inkling2_loras_trained": inkling_count,
         "qwen4_35b_a3b_loras_trained": qwen4_count,
         "all_loras_loss_dropped": True,
         "cc_by_nc_in_loras": 0,
-        "science_cartridges_distilled": len(cart_results),
+        f"{cartridge_count_key}_distilled": len(cart_results),
         "reused_cartridges_count": reused_count,
         "total_indexed_loras": len(merged_loras),
         "total_indexed_cartridges": len(merged_carts),
@@ -2242,6 +2259,116 @@ def train_science_expansion(
     return out_receipt
 
 
+def train_science_expansion(
+    datasets_registry: Path | str = "configs/commercial_datasets_v5.json",
+    datasets_root: Path | str = "datasets",
+    qwen_gguf: Path | str | None = None,
+    inkling_gguf: Path | str | None = None,
+    output_dir: Path | str = "artifacts/swarm",
+    *,
+    qwen4_gguf: Path | str | None = None,
+    swarm_index_path: Path | str | None = None,
+    workers: int = 16,
+    max_loras: int | None = None,
+    max_cartridges: int | None = None,
+    rank: int = 16,
+    alpha: float = 32.0,
+    steps: int = 24,
+    lr: float = 0.08,
+    resume_if_valid: bool = True,
+    dry_run: bool = False,
+    reuse_cartridges_dir: Path | str | None = None,
+    redistill_qwen4_super_mini: bool = False,
+    qwen4_min_energy: float = QWEN4_SUPER_MINI_MIN_ENERGY,
+) -> dict[str, Any]:
+    """Train 5 Science LoRAs (qwen35 + inkling2_loop + qwen4_35b_a3b) and distill or reuse 12 Pillar-9 KVTC Cartridges additively."""
+    reg_path = Path(datasets_registry)
+    return _run_additive_expansion(
+        expansion_name="train_science_expansion",
+        lora_specs=build_science_lora_specs(reg_path),
+        cartridge_specs=build_science_cartridge_specs(reg_path),
+        expected_pillar_id=9,
+        lora_count_key="science_loras",
+        cartridge_count_key="science_cartridges",
+        dry_run_plan_filename="science_dry_run_plan.json",
+        seed_offset=500,
+        datasets_registry=datasets_registry,
+        datasets_root=datasets_root,
+        qwen_gguf=qwen_gguf,
+        inkling_gguf=inkling_gguf,
+        output_dir=output_dir,
+        qwen4_gguf=qwen4_gguf,
+        swarm_index_path=swarm_index_path,
+        workers=workers,
+        max_loras=max_loras,
+        max_cartridges=max_cartridges,
+        rank=rank,
+        alpha=alpha,
+        steps=steps,
+        lr=lr,
+        resume_if_valid=resume_if_valid,
+        dry_run=dry_run,
+        reuse_cartridges_dir=reuse_cartridges_dir,
+        redistill_qwen4_super_mini=redistill_qwen4_super_mini,
+        qwen4_min_energy=qwen4_min_energy,
+    )
+
+
+def train_code_polyglot_expansion(
+    datasets_registry: Path | str = "configs/commercial_datasets_v5.json",
+    datasets_root: Path | str = "datasets",
+    qwen_gguf: Path | str | None = None,
+    inkling_gguf: Path | str | None = None,
+    output_dir: Path | str = "artifacts/swarm",
+    *,
+    qwen4_gguf: Path | str | None = None,
+    swarm_index_path: Path | str | None = None,
+    workers: int = 16,
+    max_loras: int | None = None,
+    max_cartridges: int | None = None,
+    rank: int = 16,
+    alpha: float = 32.0,
+    steps: int = 24,
+    lr: float = 0.08,
+    resume_if_valid: bool = True,
+    dry_run: bool = False,
+    reuse_cartridges_dir: Path | str | None = None,
+    redistill_qwen4_super_mini: bool = False,
+    qwen4_min_energy: float = QWEN4_SUPER_MINI_MIN_ENERGY,
+) -> dict[str, Any]:
+    """Train 4 polyglot/diff LoRAs (qwen35 + inkling2_loop + qwen4_35b_a3b) and distill or reuse 6 Pillar-10 KVTC Cartridges additively."""
+    reg_path = Path(datasets_registry)
+    return _run_additive_expansion(
+        expansion_name="train_code_polyglot_expansion",
+        lora_specs=build_code_polyglot_lora_specs(reg_path),
+        cartridge_specs=build_code_polyglot_cartridge_specs(reg_path),
+        expected_pillar_id=10,
+        lora_count_key="code_polyglot_loras",
+        cartridge_count_key="code_polyglot_cartridges",
+        dry_run_plan_filename="code_polyglot_dry_run_plan.json",
+        seed_offset=700,
+        datasets_registry=datasets_registry,
+        datasets_root=datasets_root,
+        qwen_gguf=qwen_gguf,
+        inkling_gguf=inkling_gguf,
+        output_dir=output_dir,
+        qwen4_gguf=qwen4_gguf,
+        swarm_index_path=swarm_index_path,
+        workers=workers,
+        max_loras=max_loras,
+        max_cartridges=max_cartridges,
+        rank=rank,
+        alpha=alpha,
+        steps=steps,
+        lr=lr,
+        resume_if_valid=resume_if_valid,
+        dry_run=dry_run,
+        reuse_cartridges_dir=reuse_cartridges_dir,
+        redistill_qwen4_super_mini=redistill_qwen4_super_mini,
+        qwen4_min_energy=qwen4_min_energy,
+    )
+
+
 def _build_cli_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="python -m cartridge_forge.swarm_trainer",
@@ -2251,6 +2378,11 @@ def _build_cli_parser() -> argparse.ArgumentParser:
         "--science-expansion",
         action="store_true",
         help="Train 5 Science LoRAs and distill or reuse 12 Pillar-9 KVTC Cartridges additively",
+    )
+    parser.add_argument(
+        "--code-polyglot-expansion",
+        action="store_true",
+        help="Train 4 polyglot/diff LoRAs and distill or reuse 6 Pillar-10 KVTC Cartridges additively",
     )
     parser.add_argument("--datasets", default="configs/commercial_datasets_v5.json", help="Dataset registry JSON")
     parser.add_argument("--datasets-root", default="datasets", help="Datasets root directory")
@@ -2277,15 +2409,40 @@ def _build_cli_parser() -> argparse.ArgumentParser:
 def main(argv: Sequence[str] | None = None) -> int:
     arg_list = list(argv) if argv is not None else sys.argv[1:]
     force_science = False
+    force_polyglot = False
     if arg_list and arg_list[0] in ("train-science-expansion", "science-expansion"):
         force_science = True
+        arg_list = arg_list[1:]
+    elif arg_list and arg_list[0] in ("train-code-polyglot-expansion", "code-polyglot-expansion"):
+        force_polyglot = True
         arg_list = arg_list[1:]
 
     parser = _build_cli_parser()
     args = parser.parse_args(arg_list)
 
     try:
-        if force_science or args.science_expansion:
+        if force_polyglot or args.code_polyglot_expansion:
+            result = train_code_polyglot_expansion(
+                datasets_registry=args.datasets,
+                datasets_root=args.datasets_root,
+                qwen_gguf=args.qwen_gguf,
+                inkling_gguf=args.inkling_gguf,
+                qwen4_gguf=args.qwen4_gguf,
+                output_dir=args.output_dir,
+                swarm_index_path=args.swarm_index,
+                workers=int(args.workers),
+                max_loras=args.max_loras,
+                max_cartridges=args.max_cartridges,
+                rank=int(args.rank),
+                alpha=float(args.alpha),
+                steps=int(args.steps),
+                lr=float(args.lr),
+                resume_if_valid=not bool(args.no_resume),
+                dry_run=bool(args.dry_run),
+                reuse_cartridges_dir=args.reuse_cartridges_dir,
+                redistill_qwen4_super_mini=bool(args.distill_super_mini),
+            )
+        elif force_science or args.science_expansion:
             result = train_science_expansion(
                 datasets_registry=args.datasets,
                 datasets_root=args.datasets_root,
@@ -2345,6 +2502,7 @@ __all__ = [
     "main",
     "synthesize_memo_reflection_qa",
     "train_all_swarm",
+    "train_code_polyglot_expansion",
     "train_science_expansion",
     "verify_and_reuse_kvtc_cartridge",
 ]

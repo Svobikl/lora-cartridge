@@ -56,6 +56,41 @@ HOTPOOL_LORA_IDS: tuple[str, ...] = (
     "lora-sci-lean4-formal",
     "lora-sci-bio-chem",
 )
+if len(HOTPOOL_LORA_IDS) > 16:
+    raise ValueError(f"HOTPOOL_LORA_IDS exceeds max 16 budget: {len(HOTPOOL_LORA_IDS)}")
+
+CODE_POLYGLOT_ROUTING_KEYWORDS: tuple[str, ...] = (
+    "cmake",
+    "googletest",
+    "cargo",
+    "borrow",
+    "cobra",
+    "tsconfig",
+    "mockito",
+    "jackson",
+    "clang",
+    "gitdiff",
+)
+_CODE_POLYGLOT_KEYWORD_RE = re.compile(
+    r"\b(?:" + "|".join(re.escape(kw) for kw in CODE_POLYGLOT_ROUTING_KEYWORDS + ("udiff", "multihunk")) + r")\b"
+    + r"|\bunified\s+diff\b",
+    re.IGNORECASE,
+)
+_CODE_POLYGLOT_KEYWORD_TO_LORAS: dict[str, tuple[str, ...]] = {
+    "cmake": ("lora-code-polyglot-systems", "lora-code-concise-diff-apply"),
+    "googletest": ("lora-code-polyglot-systems", "lora-code-concise-diff-apply"),
+    "cargo": ("lora-code-polyglot-systems", "lora-code-concise-diff-apply"),
+    "borrow": ("lora-code-polyglot-systems", "lora-code-concise-diff-apply"),
+    "cobra": ("lora-code-polyglot-systems", "lora-code-concise-diff-apply"),
+    "clang": ("lora-code-polyglot-systems", "lora-code-concise-diff-apply"),
+    "tsconfig": ("lora-code-polyglot-web-jvm", "lora-code-concise-diff-apply"),
+    "mockito": ("lora-code-polyglot-web-jvm", "lora-code-concise-diff-apply"),
+    "jackson": ("lora-code-polyglot-web-jvm", "lora-code-concise-diff-apply"),
+    "gitdiff": ("lora-code-concise-diff-apply", "lora-code-polyglot-systems"),
+    "udiff": ("lora-code-concise-diff-apply",),
+    "unified diff": ("lora-code-concise-diff-apply",),
+    "multihunk": ("lora-code-python-multihunk", "lora-code-concise-diff-apply"),
+}
 ULTRATERMINALS_ROUTING_KEYWORDS: tuple[str, ...] = (
     "terminal",
     "bash",
@@ -267,7 +302,7 @@ class SwarmGateway:
         datasets_path: str | Path | None = None,
         transport: httpx.BaseTransport | httpx.AsyncBaseTransport | None = None,
         lora_timeout_s: float = 30.0,
-        request_timeout_s: float = 360.0,
+        request_timeout_s: float = 720.0,
         default_lora_scale: float = 1.0,
         inject_text_anchors: bool = True,
         cartridge_lru_capacity: int = 16,
@@ -653,6 +688,11 @@ class SwarmGateway:
                     else:
                         kw_key = matched_low
                     for lid in _SCIENCE_KEYWORD_TO_LORAS.get(kw_key, ()):
+                        if _is_lora_available(lid) and lid not in sci_boost:
+                            sci_boost.append(lid)
+                for match in _CODE_POLYGLOT_KEYWORD_RE.finditer(user_prompt_text):
+                    matched_low = re.sub(r"\s+", " ", match.group(0).lower().strip())
+                    for lid in _CODE_POLYGLOT_KEYWORD_TO_LORAS.get(matched_low, ()):
                         if _is_lora_available(lid) and lid not in sci_boost:
                             sci_boost.append(lid)
                 if sci_boost:
@@ -1322,6 +1362,7 @@ class SwarmGateway:
 
 
 __all__ = [
+    "CODE_POLYGLOT_ROUTING_KEYWORDS",
     "HOTPOOL_LORA_IDS",
     "QWEN4_ALLOWED_REASONING_EFFORTS",
     "SCIENCE_ROUTING_KEYWORDS",

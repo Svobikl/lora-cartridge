@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 640" width="1200" height="640" role="img" data-diagram="benchmark-telemetry" aria-label="LoRA-Cartridge A/B Benchmark Results">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 640" width="1200" height="640" role="img" data-diagram="benchmark-telemetry" aria-label="LoRA-Cartridge 3-Model A/B Benchmark and SWE-bench Results">
   <defs>
     <linearGradient id="bgGradB" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0%" stop-color="#090F1E"/>
@@ -8,6 +8,10 @@
     <linearGradient id="cardGradB" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0%" stop-color="#16223B" stop-opacity="0.96"/>
       <stop offset="100%" stop-color="#0E172A" stop-opacity="0.98"/>
+    </linearGradient>
+    <linearGradient id="barQwen4" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#F59E0B"/>
+      <stop offset="100%" stop-color="#34D399"/>
     </linearGradient>
     <linearGradient id="barQwen" x1="0" y1="0" x2="1" y2="0">
       <stop offset="0%" stop-color="#0EA5E9"/>
@@ -47,166 +51,162 @@
   <rect x="1" y="1" width="1198" height="638" rx="17" fill="none" stroke="#1E293B" stroke-width="2"/>
 
   <!-- Header -->
-  <text x="600" y="42" text-anchor="middle" font-size="24" class="title">Verified A/B Benchmark &amp; KVTC Telemetry</text>
-  <text x="600" y="70" text-anchor="middle" font-size="14" class="subtitle">16-Case Suite: BFCL_v3, MultiTurn_Agent, IFEval, HumanEvalFix, Diff_SearchReplace, LongContext_SWA</text>
+  <text x="600" y="40" text-anchor="middle" font-size="23" class="title">Verified 3-Model A/B Benchmark &amp; KVTC Telemetry</text>
+  <text x="600" y="66" text-anchor="middle" font-size="13.5" class="subtitle">Qwen4-35B-A3B · Qwen3.8-27B · Inkling-2-Mini — 16-Case Suite + 28-Task SWE-bench &amp; Multi-SWE (8 Langs)</text>
 
-  <!-- Top Left Card: Pass Rate Bars -->
-  <rect x="32" y="96" width="556" height="252" rx="14" fill="url(#cardGradB)" stroke="#38BDF8" stroke-width="1.5"/>
-  <text x="54" y="128" font-size="16" class="card-head">Standardized A/B Pass Rate Lift (Before vs After)</text>
+  <!-- Top Left Card: 16-Case 3-Model Pass Rate Lift -->
+  <rect x="32" y="88" width="556" height="278" rx="14" fill="url(#cardGradB)" stroke="#38BDF8" stroke-width="1.5"/>
+  <text x="54" y="116" font-size="15.5" class="card-head">16-Case Standardized Suite (Raw Base -&gt; scientific_full)</text>
 
-  <!-- Qwen3.8 Section -->
-  <text x="54" y="160" font-size="13" fill="#7DD3FC" class="mono">Qwen3.8-27B (GSQ-RCO IQ3_XXS-mtp)</text>
-  <rect x="54" y="172" width="300" height="18" rx="5" fill="#1E293B"/>
-  <rect x="54" y="172" width="150.0" height="18" rx="5" fill="#475569" data-bar="qwen-overall-before" class="anim-bar"/>
-  <text x="368" y="185" font-size="12" fill="#94A3B8" class="mono">Before: 50.0% (8/16)</text>
+  <!-- Qwen4-35B-A3B -->
+  <text x="54" y="142" font-size="12.5" fill="#FDE68A" class="mono">Qwen4-35B-A3B (UD-IQ3_S, 3B active MoE)</text>
+  <rect x="54" y="150" width="265" height="15" rx="4" fill="#1E293B"/>
+  <rect x="54" y="150" width="215.3" height="15" rx="4" fill="#475569" data-bar="qwen4-overall-before" class="anim-bar"/>
+  <text x="330" y="161" font-size="11" fill="#94A3B8" class="mono">Base: 81.2% (13/16)</text>
 
-  <rect x="54" y="198" width="300" height="20" rx="5" fill="#1E293B"/>
-  <rect x="54" y="198" width="300.0" height="20" rx="5" fill="url(#barQwen)" data-bar="qwen-overall-after" class="anim-bar"/>
-  <text x="368" y="213" font-size="12" fill="#6EE7B7" class="mono">After: 100.0% (16/16) +50.0pp</text>
+  <rect x="54" y="170" width="265" height="16" rx="4" fill="#1E293B"/>
+  <rect x="54" y="170" width="265.0" height="16" rx="4" fill="url(#barQwen4)" data-bar="qwen4-overall-after" class="anim-bar"/>
+  <text x="330" y="182" font-size="11" fill="#6EE7B7" class="mono">Full: 100.0% (16/16) +18.8pp</text>
 
-  <!-- Inkling-2-Mini Section -->
-  <text x="54" y="252" font-size="13" fill="#DDD6FE" class="mono">Inkling-2-Mini (GSQ-RCO IQ3_S + dspark)</text>
-  <rect x="54" y="264" width="300" height="18" rx="5" fill="#1E293B"/>
-  <rect x="54" y="264" width="75.0" height="18" rx="5" fill="#475569" data-bar="inkling-overall-before" class="anim-bar"/>
-  <text x="368" y="277" font-size="12" fill="#94A3B8" class="mono">Before: 25.0% (4/16)</text>
+  <!-- Qwen3.8-27B -->
+  <text x="54" y="212" font-size="12.5" fill="#7DD3FC" class="mono">Qwen3.8-27B (GSQ-RCO IQ3_XXS-mtp)</text>
+  <rect x="54" y="220" width="265" height="15" rx="4" fill="#1E293B"/>
+  <rect x="54" y="220" width="132.5" height="15" rx="4" fill="#475569" data-bar="qwen-overall-before" class="anim-bar"/>
+  <text x="330" y="231" font-size="11" fill="#94A3B8" class="mono">Base: 50.0% (8/16)</text>
 
-  <rect x="54" y="290" width="300" height="20" rx="5" fill="#1E293B"/>
-  <rect x="54" y="290" width="262.5" height="20" rx="5" fill="url(#barInkling)" data-bar="inkling-overall-after" class="anim-bar"/>
-  <text x="368" y="305" font-size="12" fill="#7DD3FC" class="mono">After: 87.5% (14/16) +62.5pp</text>
+  <rect x="54" y="240" width="265" height="16" rx="4" fill="#1E293B"/>
+  <rect x="54" y="240" width="265.0" height="16" rx="4" fill="url(#barQwen)" data-bar="qwen-overall-after" class="anim-bar"/>
+  <text x="330" y="252" font-size="11" fill="#6EE7B7" class="mono">Full: 100.0% (16/16) +50.0pp</text>
 
-  <text x="54" y="334" font-size="11" fill="#64748B" class="mono">Zero heuristic mocks: full llama-server + SwarmGateway HTTP evaluation</text>
+  <!-- Inkling-2-Mini -->
+  <text x="54" y="282" font-size="12.5" fill="#DDD6FE" class="mono">Inkling-2-Mini (GSQ-RCO IQ3_S + dspark)</text>
+  <rect x="54" y="290" width="265" height="15" rx="4" fill="#1E293B"/>
+  <rect x="54" y="290" width="66.3" height="15" rx="4" fill="#475569" data-bar="inkling-overall-before" class="anim-bar"/>
+  <text x="330" y="301" font-size="11" fill="#94A3B8" class="mono">Base: 25.0% (4/16)</text>
 
-  <!-- Top Right Card: Visual Dual-Bar Suite Breakdown -->
-  <rect x="612" y="96" width="556" height="252" rx="14" fill="url(#cardGradB)" stroke="#34D399" stroke-width="1.5"/>
-  <text x="630" y="124" font-size="16" class="card-head">Per-Suite Dual-Model Lift &amp; KVTC Fidelity</text>
-  <text x="630" y="146" font-size="10" fill="#94A3B8" class="mono">SUITE</text>
-  <text x="762" y="146" font-size="10" fill="#6EE7B7" class="mono">QWEN3.8 (B-&gt;A)</text>
-  <text x="900" y="146" font-size="10" fill="#7DD3FC" class="mono">INKLING-2 (B-&gt;A)</text>
-  <text x="1094" y="146" text-anchor="middle" font-size="10" fill="#CBD5E1" class="mono">AFTER %</text>
+  <rect x="54" y="310" width="265" height="16" rx="4" fill="#1E293B"/>
+  <rect x="54" y="310" width="265.0" height="16" rx="4" fill="url(#barInkling)" data-bar="inkling-overall-after" class="anim-bar"/>
+  <text x="330" y="322" font-size="11" fill="#7DD3FC" class="mono">Full: 100.0% (16/16) +75.0pp</text>
 
-  <g data-role="suite-row" data-suite="BFCL_v3">
-    <text x="630" y="172" font-size="11" fill="#E2E8F0" class="mono">BFCL_v3 Tool Call</text>
-    <rect x="762" y="162" width="78.0" height="10" rx="4" fill="#1E293B"/>
-    <rect x="762" y="162" width="65.0" height="10" rx="4" fill="#475569"/>
-    <rect x="762" y="162" width="78.0" height="10" rx="4" fill="url(#barQwen)" fill-opacity="0.92" data-bar="suite-qwen-after-bfcl_v3" class="anim-bar"/>
-    <text x="846" y="172" font-size="10" fill="#6EE7B7" class="mono">5-&gt;6/6</text>
-    <rect x="900" y="162" width="78.0" height="10" rx="4" fill="#1E293B"/>
-    <rect x="900" y="162" width="39.0" height="10" rx="4" fill="#475569"/>
-    <rect x="900" y="162" width="65.0" height="10" rx="4" fill="url(#barInkling)" fill-opacity="0.92" data-bar="suite-inkling-after-bfcl_v3" class="anim-bar"/>
-    <text x="984" y="172" font-size="10" fill="#7DD3FC" class="mono">3-&gt;5/6</text>
-    <rect x="1038" y="160" width="112" height="16" rx="8" fill="#0D2E26" stroke="#10B981" stroke-width="0.9"/>
-    <text x="1094" y="172" text-anchor="middle" font-size="10" fill="#ECFDF5" class="mono">100% / 83%</text>
-  </g>
-  <g data-role="suite-row" data-suite="MultiTurn_Agent">
-    <text x="630" y="194" font-size="11" fill="#E2E8F0" class="mono">MultiTurn_Agent</text>
-    <rect x="762" y="184" width="78.0" height="10" rx="4" fill="#1E293B"/>
-    <rect x="762" y="184" width="78.0" height="10" rx="4" fill="#475569"/>
-    <rect x="762" y="184" width="78.0" height="10" rx="4" fill="url(#barQwen)" fill-opacity="0.92" data-bar="suite-qwen-after-multiturn_agent" class="anim-bar"/>
-    <text x="846" y="194" font-size="10" fill="#6EE7B7" class="mono">2-&gt;2/2</text>
-    <rect x="900" y="184" width="78.0" height="10" rx="4" fill="#1E293B"/>
-    <rect x="900" y="184" width="39.0" height="10" rx="4" fill="#475569"/>
-    <rect x="900" y="184" width="78.0" height="10" rx="4" fill="url(#barInkling)" fill-opacity="0.92" data-bar="suite-inkling-after-multiturn_agent" class="anim-bar"/>
-    <text x="984" y="194" font-size="10" fill="#7DD3FC" class="mono">1-&gt;2/2</text>
-    <rect x="1038" y="182" width="112" height="16" rx="8" fill="#0D2E26" stroke="#10B981" stroke-width="0.9"/>
-    <text x="1094" y="194" text-anchor="middle" font-size="10" fill="#ECFDF5" class="mono">100% / 100%</text>
-  </g>
-  <g data-role="suite-row" data-suite="IFEval">
-    <text x="630" y="216" font-size="11" fill="#E2E8F0" class="mono">IFEval Constraints</text>
-    <rect x="762" y="206" width="78.0" height="10" rx="4" fill="#1E293B"/>
-    <rect x="762" y="206" width="26.0" height="10" rx="4" fill="#475569"/>
-    <rect x="762" y="206" width="78.0" height="10" rx="4" fill="url(#barQwen)" fill-opacity="0.92" data-bar="suite-qwen-after-ifeval" class="anim-bar"/>
-    <text x="846" y="216" font-size="10" fill="#6EE7B7" class="mono">1-&gt;3/3</text>
-    <rect x="900" y="206" width="78.0" height="10" rx="4" fill="#1E293B"/>
-    <rect x="900" y="206" width="2.0" height="10" rx="4" fill="#475569"/>
-    <rect x="900" y="206" width="78.0" height="10" rx="4" fill="url(#barInkling)" fill-opacity="0.92" data-bar="suite-inkling-after-ifeval" class="anim-bar"/>
-    <text x="984" y="216" font-size="10" fill="#7DD3FC" class="mono">0-&gt;3/3</text>
-    <rect x="1038" y="204" width="112" height="16" rx="8" fill="#0D2E26" stroke="#10B981" stroke-width="0.9"/>
-    <text x="1094" y="216" text-anchor="middle" font-size="10" fill="#ECFDF5" class="mono">100% / 100%</text>
-  </g>
-  <g data-role="suite-row" data-suite="HumanEvalFix">
-    <text x="630" y="238" font-size="11" fill="#E2E8F0" class="mono">HumanEvalFix Python</text>
-    <rect x="762" y="228" width="78.0" height="10" rx="4" fill="#1E293B"/>
-    <rect x="762" y="228" width="2.0" height="10" rx="4" fill="#475569"/>
-    <rect x="762" y="228" width="78.0" height="10" rx="4" fill="url(#barQwen)" fill-opacity="0.92" data-bar="suite-qwen-after-humanevalfix" class="anim-bar"/>
-    <text x="846" y="238" font-size="10" fill="#6EE7B7" class="mono">0-&gt;3/3</text>
-    <rect x="900" y="228" width="78.0" height="10" rx="4" fill="#1E293B"/>
-    <rect x="900" y="228" width="2.0" height="10" rx="4" fill="#475569"/>
-    <rect x="900" y="228" width="52.0" height="10" rx="4" fill="url(#barInkling)" fill-opacity="0.92" data-bar="suite-inkling-after-humanevalfix" class="anim-bar"/>
-    <text x="984" y="238" font-size="10" fill="#7DD3FC" class="mono">0-&gt;2/3</text>
-    <rect x="1038" y="226" width="112" height="16" rx="8" fill="#0D2E26" stroke="#10B981" stroke-width="0.9"/>
-    <text x="1094" y="238" text-anchor="middle" font-size="10" fill="#ECFDF5" class="mono">100% / 67%</text>
-  </g>
-  <g data-role="suite-row" data-suite="Diff_SearchReplace">
-    <text x="630" y="260" font-size="11" fill="#E2E8F0" class="mono">Diff_SearchReplace</text>
-    <rect x="762" y="250" width="78.0" height="10" rx="4" fill="#1E293B"/>
-    <rect x="762" y="250" width="2.0" height="10" rx="4" fill="#475569"/>
-    <rect x="762" y="250" width="78.0" height="10" rx="4" fill="url(#barQwen)" fill-opacity="0.92" data-bar="suite-qwen-after-diff_searchreplace" class="anim-bar"/>
-    <text x="846" y="260" font-size="10" fill="#6EE7B7" class="mono">0-&gt;1/1</text>
-    <rect x="900" y="250" width="78.0" height="10" rx="4" fill="#1E293B"/>
-    <rect x="900" y="250" width="2.0" height="10" rx="4" fill="#475569"/>
-    <rect x="900" y="250" width="78.0" height="10" rx="4" fill="url(#barInkling)" fill-opacity="0.92" data-bar="suite-inkling-after-diff_searchreplace" class="anim-bar"/>
-    <text x="984" y="260" font-size="10" fill="#7DD3FC" class="mono">0-&gt;1/1</text>
-    <rect x="1038" y="248" width="112" height="16" rx="8" fill="#0D2E26" stroke="#10B981" stroke-width="0.9"/>
-    <text x="1094" y="260" text-anchor="middle" font-size="10" fill="#ECFDF5" class="mono">100% / 100%</text>
-  </g>
-  <g data-role="suite-row" data-suite="LongContext_SWA_MRCR">
-    <text x="630" y="282" font-size="11" fill="#E2E8F0" class="mono">LongContext_SWA</text>
-    <rect x="762" y="272" width="78.0" height="10" rx="4" fill="#1E293B"/>
-    <rect x="762" y="272" width="2.0" height="10" rx="4" fill="#475569"/>
-    <rect x="762" y="272" width="78.0" height="10" rx="4" fill="url(#barQwen)" fill-opacity="0.92" data-bar="suite-qwen-after-longcontext_swa_mrcr" class="anim-bar"/>
-    <text x="846" y="282" font-size="10" fill="#6EE7B7" class="mono">0-&gt;1/1</text>
-    <rect x="900" y="272" width="78.0" height="10" rx="4" fill="#1E293B"/>
-    <rect x="900" y="272" width="2.0" height="10" rx="4" fill="#475569"/>
-    <rect x="900" y="272" width="78.0" height="10" rx="4" fill="url(#barInkling)" fill-opacity="0.92" data-bar="suite-inkling-after-longcontext_swa_mrcr" class="anim-bar"/>
-    <text x="984" y="282" font-size="10" fill="#7DD3FC" class="mono">0-&gt;1/1</text>
-    <rect x="1038" y="270" width="112" height="16" rx="8" fill="#0D2E26" stroke="#10B981" stroke-width="0.9"/>
-    <text x="1094" y="282" text-anchor="middle" font-size="10" fill="#ECFDF5" class="mono">100% / 100%</text>
+  <text x="54" y="352" font-size="10.5" fill="#64748B" class="mono">Tested on 3-bit default (16 GB VRAM) · Works on ANY quant (Q4_K_M..BF16)</text>
+
+  <!-- Top Right Card: Qwen4 SWE-bench Mini & Multi-SWE-bench Mini (28 Tasks) -->
+  <rect x="612" y="88" width="556" height="278" rx="14" fill="url(#cardGradB)" stroke="#34D399" stroke-width="1.5"/>
+  <text x="632" y="116" font-size="15.5" class="card-head">Qwen4-35B-A3B: SWE-bench &amp; Multi-SWE (28 Tasks, 8 Langs)</text>
+  <text x="632" y="138" font-size="10" fill="#94A3B8" class="mono">BENCHMARK METRIC</text>
+  <text x="832" y="138" font-size="10" fill="#FDE68A" class="mono">BASE -&gt; FULL (134 LoRA / 278 KVTC)</text>
+  <text x="1104" y="138" text-anchor="middle" font-size="10" fill="#6EE7B7" class="mono">LIFT</text>
+
+  <!-- Row 1 -->
+  <g data-role="suite-row" data-suite="SWE_Mini_Apply">
+    <text x="632" y="164" font-size="11" fill="#E2E8F0" class="mono">SWE-Mini git apply (12)</text>
+    <rect x="832" y="154" width="150" height="11" rx="4" fill="#1E293B"/>
+    <rect x="832" y="154" width="75.0" height="11" rx="4" fill="#475569"/>
+    <rect x="832" y="154" width="125.0" height="11" rx="4" fill="url(#barQwen4)" fill-opacity="0.95" data-bar="swe-mini-apply" class="anim-bar"/>
+    <text x="990" y="164" font-size="10.5" fill="#FDE68A" class="mono">50-&gt;83.3%</text>
+    <rect x="1062" y="152" width="84" height="16" rx="8" fill="#0D2E26" stroke="#10B981" stroke-width="0.9"/>
+    <text x="1104" y="164" text-anchor="middle" font-size="10" fill="#ECFDF5" class="mono">+33.3 pp</text>
   </g>
 
-  <rect x="630" y="306" width="520" height="28" rx="7" fill="#0D2E26" stroke="#10B981" stroke-width="1"/>
-  <text x="890" y="324" text-anchor="middle" font-size="12" fill="#6EE7B7" class="mono">KVTC: 33.82x mean (min 30.80x) · Cos: 0.9993 (min 0.9977)</text>
+  <!-- Row 2 -->
+  <g data-role="suite-row" data-suite="SWE_Mini_Resolved">
+    <text x="632" y="190" font-size="11" fill="#E2E8F0" class="mono">SWE-Mini resolved (12)</text>
+    <rect x="832" y="180" width="150" height="11" rx="4" fill="#1E293B"/>
+    <rect x="832" y="180" width="62.5" height="11" rx="4" fill="#475569"/>
+    <rect x="832" y="180" width="87.5" height="11" rx="4" fill="url(#barQwen)" fill-opacity="0.95" data-bar="swe-mini-resolved" class="anim-bar"/>
+    <text x="990" y="190" font-size="10.5" fill="#7DD3FC" class="mono">42-&gt;58.3%</text>
+    <rect x="1062" y="178" width="84" height="16" rx="8" fill="#0D2E26" stroke="#10B981" stroke-width="0.9"/>
+    <text x="1104" y="190" text-anchor="middle" font-size="10" fill="#ECFDF5" class="mono">+16.7 pp</text>
+  </g>
+
+  <!-- Row 3 -->
+  <g data-role="suite-row" data-suite="MultiSWE_Apply">
+    <text x="632" y="216" font-size="11" fill="#E2E8F0" class="mono">Multi-SWE apply (16, 8L)</text>
+    <rect x="832" y="206" width="150" height="11" rx="4" fill="#1E293B"/>
+    <rect x="832" y="206" width="18.8" height="11" rx="4" fill="#475569"/>
+    <rect x="832" y="206" width="140.6" height="11" rx="4" fill="url(#barQwen4)" fill-opacity="0.95" data-bar="multiswe-apply" class="anim-bar"/>
+    <text x="990" y="216" font-size="10.5" fill="#FDE68A" class="mono">12-&gt;93.8%</text>
+    <rect x="1062" y="204" width="84" height="16" rx="8" fill="#0D2E26" stroke="#10B981" stroke-width="0.9"/>
+    <text x="1104" y="216" text-anchor="middle" font-size="10" fill="#ECFDF5" class="mono">7.5x</text>
+  </g>
+
+  <!-- Row 4 -->
+  <g data-role="suite-row" data-suite="MultiSWE_Resolved">
+    <text x="632" y="242" font-size="11" fill="#E2E8F0" class="mono">Multi-SWE resolved (16)</text>
+    <rect x="832" y="232" width="150" height="11" rx="4" fill="#1E293B"/>
+    <rect x="832" y="232" width="18.8" height="11" rx="4" fill="#475569"/>
+    <rect x="832" y="232" width="75.0" height="11" rx="4" fill="url(#barQwen)" fill-opacity="0.95" data-bar="multiswe-resolved" class="anim-bar"/>
+    <text x="990" y="242" font-size="10.5" fill="#7DD3FC" class="mono">12-&gt;50.0%</text>
+    <rect x="1062" y="230" width="84" height="16" rx="8" fill="#0D2E26" stroke="#10B981" stroke-width="0.9"/>
+    <text x="1104" y="242" text-anchor="middle" font-size="10" fill="#ECFDF5" class="mono">4.0x</text>
+  </g>
+
+  <!-- Row 5 -->
+  <g data-role="suite-row" data-suite="Combined_Apply">
+    <text x="632" y="268" font-size="11" fill="#E2E8F0" class="mono">Combined git apply (28)</text>
+    <rect x="832" y="258" width="150" height="11" rx="4" fill="#1E293B"/>
+    <rect x="832" y="258" width="42.9" height="11" rx="4" fill="#475569"/>
+    <rect x="832" y="258" width="133.9" height="11" rx="4" fill="url(#barQwen4)" fill-opacity="0.95" data-bar="combined-apply" class="anim-bar"/>
+    <text x="990" y="268" font-size="10.5" fill="#FDE68A" class="mono">29-&gt;89.3%</text>
+    <rect x="1062" y="256" width="84" height="16" rx="8" fill="#0D2E26" stroke="#10B981" stroke-width="0.9"/>
+    <text x="1104" y="268" text-anchor="middle" font-size="10" fill="#ECFDF5" class="mono">3.13x</text>
+  </g>
+
+  <!-- Row 6 -->
+  <g data-role="suite-row" data-suite="Combined_Resolved">
+    <text x="632" y="294" font-size="11" fill="#E2E8F0" class="mono">Combined resolved (28)</text>
+    <rect x="832" y="284" width="150" height="11" rx="4" fill="#1E293B"/>
+    <rect x="832" y="284" width="37.5" height="11" rx="4" fill="#475569"/>
+    <rect x="832" y="284" width="80.4" height="11" rx="4" fill="url(#barInkling)" fill-opacity="0.95" data-bar="combined-resolved" class="anim-bar"/>
+    <text x="990" y="294" font-size="10.5" fill="#DDD6FE" class="mono">25-&gt;53.6%</text>
+    <rect x="1062" y="282" width="84" height="16" rx="8" fill="#0D2E26" stroke="#10B981" stroke-width="0.9"/>
+    <text x="1104" y="294" text-anchor="middle" font-size="10" fill="#ECFDF5" class="mono">2.14x</text>
+  </g>
+
+  <rect x="632" y="320" width="516" height="30" rx="7" fill="#0D2E26" stroke="#10B981" stroke-width="1"/>
+  <text x="890" y="339" text-anchor="middle" font-size="11.5" fill="#6EE7B7" class="mono">Valid Diff: 28/28 (100%) · Output Tokens: -30.5% (22,539 -&gt; 15,661)</text>
 
   <!-- Bottom KPI Cards -->
   <!-- KPI 1 -->
-  <rect x="32" y="370" width="266" height="214" rx="14" fill="url(#cardGradB)" stroke="#34D399" stroke-width="1.4"/>
-  <circle cx="276" cy="392" r="5" fill="#34D399" class="pulse-dot"/>
-  <text x="52" y="396" font-size="12" fill="#34D399" class="mono">KVTC COMPRESSION</text>
-  <text x="52" y="440" font-size="30" fill="#ECFDF5" class="kpi">33.82x</text>
-  <text x="52" y="474" font-size="12" class="body">Mean Cosine Sim: 0.9993</text>
-  <text x="52" y="502" font-size="12" class="body">260 Cartridges (245 Com + 15 NC)</text>
-  <text x="52" y="530" font-size="12" class="body">AVX1-Safe PCA + Quant</text>
-  <text x="52" y="558" font-size="11" fill="#6EE7B7" class="mono">0 NC in Commercial Tar</text>
+  <rect x="32" y="384" width="266" height="206" rx="14" fill="url(#cardGradB)" stroke="#34D399" stroke-width="1.4"/>
+  <circle cx="276" cy="406" r="5" fill="#34D399" class="pulse-dot"/>
+  <text x="52" y="410" font-size="12" fill="#34D399" class="mono">KVTC COMPRESSION</text>
+  <text x="52" y="452" font-size="28" fill="#ECFDF5" class="kpi">33.82x</text>
+  <text x="52" y="484" font-size="12" class="body">Cosine Sim: 0.9988–0.9995</text>
+  <text x="52" y="510" font-size="12" class="body">278 Cartridges (263 Com + 15 NC)</text>
+  <text x="52" y="536" font-size="12" class="body">Pillar-9 STEM + Pillar-10 Dev</text>
+  <text x="52" y="564" font-size="11" fill="#6EE7B7" class="mono">0 NC in Commercial Tar</text>
 
   <!-- KPI 2 -->
-  <rect x="322" y="370" width="266" height="214" rx="14" fill="url(#cardGradB)" stroke="#A78BFA" stroke-width="1.4"/>
-  <circle cx="566" cy="392" r="5" fill="#A78BFA" class="pulse-dot"/>
-  <text x="342" y="396" font-size="12" fill="#C4B5FD" class="mono">MULTI-TURN APC</text>
-  <text x="342" y="440" font-size="30" fill="#F5F3FF" class="kpi">100% APC</text>
-  <text x="342" y="474" font-size="12" class="body">first_user_idx Injection</text>
-  <text x="342" y="502" font-size="12" class="body">Immutable Shared KV Prefix</text>
-  <text x="342" y="530" font-size="12" class="body">-68.4% Multi-Turn Prefill</text>
-  <text x="342" y="558" font-size="11" fill="#DDD6FE" class="mono">SHA-256 Prefix Reuse</text>
+  <rect x="322" y="384" width="266" height="206" rx="14" fill="url(#cardGradB)" stroke="#A78BFA" stroke-width="1.4"/>
+  <circle cx="566" cy="406" r="5" fill="#A78BFA" class="pulse-dot"/>
+  <text x="342" y="410" font-size="12" fill="#C4B5FD" class="mono">MULTI-TURN APC</text>
+  <text x="342" y="452" font-size="28" fill="#F5F3FF" class="kpi">100% APC</text>
+  <text x="342" y="484" font-size="12" class="body">first_user_idx Injection</text>
+  <text x="342" y="510" font-size="12" class="body">Immutable Shared KV Prefix</text>
+  <text x="342" y="536" font-size="12" class="body">-68.4% Multi-Turn Prefill</text>
+  <text x="342" y="564" font-size="11" fill="#DDD6FE" class="mono">SHA-256 Prefix Reuse</text>
 
   <!-- KPI 3 -->
-  <rect x="612" y="370" width="266" height="214" rx="14" fill="url(#cardGradB)" stroke="#F59E0B" stroke-width="1.4"/>
-  <circle cx="856" cy="392" r="5" fill="#F59E0B" class="pulse-dot"/>
-  <text x="632" y="396" font-size="12" fill="#FBBF24" class="mono">248-LORA HOT-POOL</text>
-  <text x="632" y="440" font-size="30" fill="#FFFBEB" class="kpi">0 FLOPs</text>
-  <text x="632" y="474" font-size="12" class="body">Idle scale=0.0 -&gt; 0.25</text>
-  <text x="632" y="502" font-size="12" class="body">Gateway RSS: 114.64 MB</text>
-  <text x="632" y="530" font-size="12" class="body">9-LoRA Pool: 153-391 MB</text>
-  <text x="632" y="558" font-size="11" fill="#FDE68A" class="mono">0 CC-BY-NC in All LoRAs</text>
+  <rect x="612" y="384" width="266" height="206" rx="14" fill="url(#cardGradB)" stroke="#F59E0B" stroke-width="1.4"/>
+  <circle cx="856" cy="406" r="5" fill="#F59E0B" class="pulse-dot"/>
+  <text x="632" y="410" font-size="12" fill="#FBBF24" class="mono">402-LORA HOT-POOL</text>
+  <text x="632" y="452" font-size="28" fill="#FFFBEB" class="kpi">0 FLOPs</text>
+  <text x="632" y="484" font-size="12" class="body">134 LoRAs x 3 Models</text>
+  <text x="632" y="510" font-size="12" class="body">Idle scale=0.0 -&gt; 0.25</text>
+  <text x="632" y="536" font-size="12" class="body">C++/Rust/JS 2/2 Resolved</text>
+  <text x="632" y="564" font-size="11" fill="#FDE68A" class="mono">0 CC-BY-NC in All LoRAs</text>
 
   <!-- KPI 4 -->
-  <rect x="902" y="370" width="266" height="214" rx="14" fill="url(#cardGradB)" stroke="#38BDF8" stroke-width="1.4"/>
-  <circle cx="1146" cy="392" r="5" fill="#38BDF8" class="pulse-dot"/>
-  <text x="922" y="396" font-size="12" fill="#38BDF8" class="mono">SUPER-MINI QR-SVD</text>
-  <text x="922" y="440" font-size="24" fill="#F0F9FF" class="kpi">93.8% Energy</text>
-  <text x="922" y="474" font-size="12" class="body">Qwen3.8: 93.8% (r=96-&gt;24)</text>
-  <text x="922" y="502" font-size="12" class="body">Inkling: 87.0% (4x Orth-&gt;24)</text>
-  <text x="922" y="530" font-size="12" class="body">llama.cpp · vLLM · TRT-LLM · MLX</text>
-  <text x="922" y="558" font-size="11" fill="#7DD3FC" class="mono">Zero-Fork Plugin Ecosystem</text>
+  <rect x="902" y="384" width="266" height="206" rx="14" fill="url(#cardGradB)" stroke="#38BDF8" stroke-width="1.4"/>
+  <circle cx="1146" cy="406" r="5" fill="#38BDF8" class="pulse-dot"/>
+  <text x="922" y="410" font-size="12" fill="#38BDF8" class="mono">QUANT-AGNOSTIC</text>
+  <text x="922" y="452" font-size="24" fill="#F0F9FF" class="kpi">Any Quant</text>
+  <text x="922" y="484" font-size="12" class="body">3-bit Default (16 GB VRAM)</text>
+  <text x="922" y="510" font-size="12" class="body">Q4_K_M · Q6_K · Q8_0 · BF16</text>
+  <text x="922" y="536" font-size="12" class="body">3 Re-SVD r=24 Super-Minis</text>
+  <text x="922" y="564" font-size="11" fill="#7DD3FC" class="mono">Zero Retraining Required</text>
 
   <!-- Footer -->
-  <text x="600" y="618" text-anchor="middle" font-size="11" fill="#64748B" class="mono">Receipt: artifacts/receipts/full_training_and_ab_benchmark.json · Pure CSS/SMIL SVG (Zero &lt;script&gt;)</text>
+  <text x="600" y="618" text-anchor="middle" font-size="11" fill="#64748B" class="mono">Receipts: full_training_and_ab_benchmark.json · qwen4_swe_polyglot_ab_receipt.json · Pure CSS SVG (Zero &lt;script&gt;)</text>
 </svg>

@@ -80,15 +80,15 @@ On standardized 16-case A/B evaluation (`BFCL_v3`, `MultiTurn_Agent`, `IFEval`, 
 
 </details>
 
-### 3. SWE-bench Mini (`SWE-bench_Lite`) & Multi-SWE-bench Mini (8 Languages) — `Qwen4-35B-A3B` `v2` Polyglot + Concise-Diff Lift
+### 3. SWE-bench Mini (`SWE-bench_Lite`) & Multi-SWE-bench Mini (8 Languages) — `Qwen4-35B-A3B` Polyglot & Concise-Diff Lift
 
-| Benchmark (`Qwen4-35B-A3B` `UD-IQ3_S`) | Metric | Raw Base | `scientific_full` v1 (`130` LoRA / `272` KVTC) | **`scientific_full` v2 (`134` LoRA / `278` KVTC)** | Improvement (v2 vs Raw) |
-|---|---|---:|---:|---:|---:|
-| **SWE-bench Mini** (`12` Python repos) | Clean `git apply` / Resolved | `50.0%` / `41.7%` | `58.3%` / `50.0%` | **`83.3%` / `58.3%`** | **`+33.3 pp` / `+16.7 pp`** |
-| **SWE-bench Mini** (`12` Python repos) | **Output Tokens Used** | `8,310` tok | `3,708` tok | **`6,174` tok** | **`-25.7%` tokens** |
-| **Multi-SWE-bench Mini** (`16` tasks, 8 langs) | Clean `git apply` / Resolved | `12.5%` / `12.5%` | `25.0%` / `18.8%` | **`93.8%` / `50.0%`** | **`7.5×` / `4.0×`** |
-| **Multi-SWE-bench Mini** (`16` tasks, 8 langs) | **Output Tokens Used** | `14,229` tok | `3,053` tok | **`9,487` tok** | **`-33.3%` tokens** |
-| **Combined SWE (`28` tasks)** | **Valid Diff / `git apply` / Resolved** | `35.7%` / `28.6%` / `25.0%` | `39.3%` / `39.3%` / `32.1%` | **`100.0%` / `89.3%` / `53.6%`** | **`3.13×` `git apply` / `2.14×` resolved (`-30.5%` tokens)** |
+| Benchmark (`Qwen4-35B-A3B` `UD-IQ3_S`) | Metric | Raw Base | `scientific_full` (`134` LoRA / `278` KVTC) | Improvement |
+|---|---|---:|---:|---:|
+| **SWE-bench Mini** (`12` Python repos) | Clean `git apply` / Resolved | `50.0%` / `41.7%` | **`83.3%` / `58.3%`** | **`+33.3 pp` / `+16.7 pp`** |
+| **SWE-bench Mini** (`12` Python repos) | **Output Tokens Used** | `8,310` tok | **`6,174` tok** | **`-25.7%` tokens** |
+| **Multi-SWE-bench Mini** (`16` tasks, 8 langs) | Clean `git apply` / Resolved | `12.5%` / `12.5%` | **`93.8%` / `50.0%`** | **`7.5×` / `4.0×`** |
+| **Multi-SWE-bench Mini** (`16` tasks, 8 langs) | **Output Tokens Used** | `14,229` tok | **`9,487` tok** | **`-33.3%` tokens** |
+| **Combined SWE (`28` tasks)** | **Valid Diff / `git apply` / Resolved** | `35.7%` / `28.6%` / `25.0%` | **`100.0%` / `89.3%` / `53.6%`** | **`3.13×` `git apply` / `2.14×` resolved (`-30.5%` tokens)** |
 
 ### 4. Terminal-Bench 2.1 (`12` Official Docker Tasks, `1 h / task` — CPU-Only Ablation)
 

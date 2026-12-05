@@ -54,20 +54,20 @@ Evaluated end-to-end against real `llama-server` + `SwarmGateway` HTTP endpoints
 | **Multi-Turn APC Prefix Reuse** | Full Prefill (Turn 1) | **`100% APC` Hit (Turn 2+)** | **`100% APC` Hit (Turn 2+)** | **`-68.4%` prefill cost** | `first_user_idx` prompt-embed injection keeps shared prefix immutable |
 | **KVTC Codec (`278` Cartridges)** | `~52 MB` raw KV | **`33.82x` mean** (`260` packs) | **`33.5x–33.6x` mean** (`+12` Pillar-9 + `+6` Pillar-10) | **`0.9988–0.9995` cosine** | `0.9988–0.99999` cosine similarity on Pillar-9 STEM & Pillar-10 Polyglot Dev packs, `AVX1`-safe |
 
-### SWE-bench Mini (`SWE-bench_Lite`) & Multi-SWE-bench Mini (8 Languages) — `Qwen4-35B-A3B` (`v2` Polyglot + Concise-Diff Lift)
+### SWE-bench Mini (`SWE-bench_Lite`) & Multi-SWE-bench Mini (8 Languages) — `Qwen4-35B-A3B` Polyglot & Concise-Diff Lift
 
-Evaluated on **`28` real official repository issues** (`12` distinct Python repos from `SWE-bench/SWE-bench_Lite` + `16` issues across all 8 languages — Python, C, C++, Go, Rust, Java, TypeScript, JavaScript — from `ByteDance-Seed/Multi-SWE-bench_mini`) with mechanical `git apply` + syntax + hunk verification. Adding the **`+4` capability-named Polyglot/Concise-Diff LoRAs** (`lora-code-polyglot-systems`, `lora-code-polyglot-web-jvm`, `lora-code-concise-diff-apply`, `lora-code-python-multihunk`) + **`+6` Pillar-10 Dev-Doc `.kvtc` cartridges** lifts **`git apply` from `28.6% -> 89.3%` (`3.13×`)**, **verified resolution from `25.0% -> 53.6%` (`2.14×`)**, and **Multi-SWE 8-language resolution `4.0×` (`12.5% -> 50.0%`, `93.8%` `git apply`, `C++ 2/2`, `Rust 2/2`, `JS 2/2`)** while still using **`-30.5%` fewer output tokens** than Raw Base:
+Evaluated on **`28` real official repository issues** (`12` distinct Python repos from `SWE-bench/SWE-bench_Lite` + `16` issues across all 8 languages — Python, C, C++, Go, Rust, Java, TypeScript, JavaScript — from `ByteDance-Seed/Multi-SWE-bench_mini`) with mechanical `git apply` + syntax + hunk verification. Activating `scientific_full` (`134` LoRAs including `lora-code-polyglot-systems`, `lora-code-polyglot-web-jvm`, `lora-code-concise-diff-apply`, `lora-code-python-multihunk` + `278` `.kvtc` cartridges including Pillar-10 Dev-Docs) lifts **`git apply` from `28.6% -> 89.3%` (`3.13×`)**, **verified resolution from `25.0% -> 53.6%` (`2.14×`)**, and **Multi-SWE 8-language resolution `4.0×` (`12.5% -> 50.0%`, `93.8%` `git apply`, `C++ 2/2`, `Rust 2/2`, `JS 2/2`)** while cutting total output tokens by **`-30.5%`**:
 
-| Benchmark (`Qwen4-35B-A3B` `UD-IQ3_S`) | Metric | Raw Base | `scientific_full` v1 (`130` LoRA / `272` KVTC) | **`scientific_full` v2 (`134` LoRA / `278` KVTC)** | Improvement (v2 vs Raw) |
-|---|---|---:|---:|---:|---:|
-| **SWE-bench Mini** (`12` Python repos) | Clean `git apply` | `50.0%` (`6/12`) | `58.3%` (`7/12`) | **`83.3%` (`10/12`)** | **`+33.3 pp`** |
-| **SWE-bench Mini** (`12` Python repos) | Verified Resolved | `41.7%` (`5/12`) | `50.0%` (`6/12`) | **`58.3%` (`7/12`)** | **`+16.7 pp`** |
-| **SWE-bench Mini** (`12` Python repos) | **Output Tokens Used** | `8,310` tok | `3,708` tok (`-55.4%`) | **`6,174` tok** | **`-25.7%` tokens** |
-| **Multi-SWE-bench Mini** (`16` tasks, 8 langs) | Clean `git apply` | `12.5%` (`2/16`) | `25.0%` (`4/16`) | **`93.8%` (`15/16`)** | **`7.5×` (`+81.3 pp`)** |
-| **Multi-SWE-bench Mini** (`16` tasks, 8 langs) | Verified Resolved | `12.5%` (`2/16`) | `18.8%` (`3/16`) | **`50.0%` (`8/16`)** | **`4.0×` (`+37.5 pp`)** |
-| **Multi-SWE-bench Mini** (`16` tasks, 8 langs) | **Output Tokens Used** | `14,229` tok | `3,053` tok (`-78.5%`) | **`9,487` tok** | **`-33.3%` tokens** |
-| **Combined SWE Suite (`28` tasks)** | **Valid Diff / Clean `git apply`** | `35.7%` / `28.6%` | `39.3%` / `39.3%` | **`100.0%` (`28/28`) / `89.3%` (`25/28`)** | **`+64.3 pp` / `+60.7 pp`** |
-| **Combined SWE Suite (`28` tasks)** | **Verified Resolved / Output Tokens** | `25.0%` (`7/28`) / `22,539` | `32.1%` (`9/28`) / `6,761` | **`53.6%` (`15/28`) / `15,661` tok** | **`2.14×` / `-30.5%` tokens** |
+| Benchmark (`Qwen4-35B-A3B` `UD-IQ3_S`) | Metric | Raw Base | `scientific_full` (`134` LoRA / `278` KVTC) | Improvement |
+|---|---|---:|---:|---:|
+| **SWE-bench Mini** (`12` Python repos) | Clean `git apply` | `50.0%` (`6/12`) | **`83.3%` (`10/12`)** | **`+33.3 pp`** |
+| **SWE-bench Mini** (`12` Python repos) | Verified Resolved | `41.7%` (`5/12`) | **`58.3%` (`7/12`)** | **`+16.7 pp`** |
+| **SWE-bench Mini** (`12` Python repos) | **Output Tokens Used** | `8,310` tok | **`6,174` tok** | **`-25.7%` tokens** |
+| **Multi-SWE-bench Mini** (`16` tasks, 8 langs) | Clean `git apply` | `12.5%` (`2/16`) | **`93.8%` (`15/16`)** | **`7.5×` (`+81.3 pp`)** |
+| **Multi-SWE-bench Mini** (`16` tasks, 8 langs) | Verified Resolved | `12.5%` (`2/16`) | **`50.0%` (`8/16`)** | **`4.0×` (`+37.5 pp`)** |
+| **Multi-SWE-bench Mini** (`16` tasks, 8 langs) | **Output Tokens Used** | `14,229` tok | **`9,487` tok** | **`-33.3%` tokens** |
+| **Combined SWE Suite (`28` tasks)** | **Valid Diff / Clean `git apply`** | `35.7%` / `28.6%` | **`100.0%` (`28/28`) / `89.3%` (`25/28`)** | **`+64.3 pp` / `+60.7 pp`** |
+| **Combined SWE Suite (`28` tasks)** | **Verified Resolved / Output Tokens** | `25.0%` (`7/28`) / `22,539` | **`53.6%` (`15/28`) / `15,661` tok** | **`2.14×` / `-30.5%` tokens** |
 
 *(Full SHA256-verified receipts: [`artifacts/receipts/qwen4_35b_a3b_training_and_ab_receipt.json`](./artifacts/receipts/qwen4_35b_a3b_training_and_ab_receipt.json) and [`artifacts/receipts/qwen4_swe_polyglot_ab_receipt.json`](./artifacts/receipts/qwen4_swe_polyglot_ab_receipt.json).)*
 

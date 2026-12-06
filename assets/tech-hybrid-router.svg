@@ -1,0 +1,114 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 560" width="1200" height="560" role="img" aria-label="Two-Stage Sub-Millisecond Hybrid Router Architecture for LoRAs and KVTC Cartridges">
+  <defs>
+    <linearGradient id="bgR" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#090F1E"/>
+      <stop offset="100%" stop-color="#131C31"/>
+    </linearGradient>
+    <linearGradient id="cardR" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#16223B" stop-opacity="0.96"/>
+      <stop offset="100%" stop-color="#0E172A" stop-opacity="0.98"/>
+    </linearGradient>
+    <pattern id="gridR" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M 32 0 L 0 0 0 32" fill="none" stroke="#1E293B" stroke-width="0.7" stroke-opacity="0.4"/>
+    </pattern>
+  </defs>
+
+  <style>
+    .title { font-family: "Segoe UI", Inter, system-ui, sans-serif; font-weight: 700; fill: #F8FAFC; }
+    .sub { font-family: "Segoe UI", Inter, system-ui, sans-serif; font-weight: 500; fill: #94A3B8; }
+    .head { font-family: "Segoe UI", Inter, system-ui, sans-serif; font-weight: 700; fill: #F1F5F9; }
+    .body { font-family: "Segoe UI", Inter, system-ui, sans-serif; font-weight: 400; fill: #CBD5E1; }
+    .mono { font-family: "Consolas", "JetBrains Mono", monospace; font-weight: 600; }
+    @keyframes dashR { to { stroke-dashoffset: -28; } }
+    @keyframes pulseR { 0%,100% { opacity: 0.55; } 50% { opacity: 1.0; } }
+    .flow { stroke-dasharray: 7 7; animation: dashR 1.3s linear infinite; }
+    .glow { animation: pulseR 2.2s ease-in-out infinite; }
+  </style>
+
+  <rect x="0" y="0" width="1200" height="560" rx="18" fill="url(#bgR)"/>
+  <rect x="0" y="0" width="1200" height="560" rx="18" fill="url(#gridR)"/>
+  <rect x="1" y="1" width="1198" height="558" rx="17" fill="none" stroke="#1E293B" stroke-width="2"/>
+
+  <!-- Header -->
+  <text x="600" y="40" text-anchor="middle" font-size="22" class="title">Layer 3: Sub-Millisecond (&lt;1 ms) Two-Stage Hybrid Router</text>
+  <text x="600" y="66" text-anchor="middle" font-size="13.5" class="sub">Zero LLM router overhead: deterministic 1024-D centroid geometry + median noise guard + structural API/domain boosters</text>
+
+  <!-- Input Prompt Box -->
+  <rect x="28" y="110" width="210" height="390" rx="14" fill="url(#cardR)" stroke="#38BDF8" stroke-width="1.5"/>
+  <text x="46" y="140" font-size="14.5" class="head">Incoming Request</text>
+  <rect x="46" y="158" width="174" height="92" rx="8" fill="#0B1324" stroke="#334155" stroke-width="1"/>
+  <text x="58" y="180" font-size="10.5" fill="#7DD3FC" class="mono">POST /v1/chat/...</text>
+  <text x="58" y="200" font-size="10.5" class="body">"Fix Rust clap</text>
+  <text x="58" y="218" font-size="10.5" class="body">parser bug and</text>
+  <text x="58" y="236" font-size="10.5" class="body">return git diff"</text>
+
+  <rect x="46" y="268" width="174" height="84" rx="8" fill="#0B1324" stroke="#334155" stroke-width="1"/>
+  <text x="58" y="290" font-size="10.5" fill="#FDE68A" class="mono">_embed_text(1024)</text>
+  <text x="58" y="310" font-size="10.5" class="body">Unit vector q in R^1024</text>
+  <text x="58" y="328" font-size="10.5" class="body">+ normalized tokens</text>
+  <text x="58" y="344" font-size="10.5" fill="#6EE7B7" class="mono">Latency: &lt; 0.3 ms</text>
+
+  <rect x="46" y="370" width="174" height="110" rx="8" fill="#0D2E26" stroke="#10B981" stroke-width="1"/>
+  <text x="58" y="392" font-size="10.5" fill="#6EE7B7" class="mono">No LLM Classifier!</text>
+  <text x="58" y="414" font-size="10.5" class="body">Pure NumPy dot</text>
+  <text x="58" y="432" font-size="10.5" class="body">products + regex.</text>
+  <text x="58" y="450" font-size="10.5" class="body">100% deterministic</text>
+  <text x="58" y="468" font-size="10.5" class="body">&amp; reproducible.</text>
+
+  <!-- Arrows from Input to Stage 1 Top & Bottom -->
+  <line x1="242" y1="215" x2="286" y2="215" stroke="#38BDF8" stroke-width="2.5" class="flow"/>
+  <polygon points="292,215 282,209 282,221" fill="#38BDF8"/>
+  <line x1="242" y1="395" x2="286" y2="395" stroke="#A78BFA" stroke-width="2.5" class="flow"/>
+  <polygon points="292,395 282,389 282,401" fill="#A78BFA"/>
+
+  <!-- Stage 1 Top: LoRA Centroid Ranking -->
+  <rect x="296" y="110" width="380" height="184" rx="14" fill="url(#cardR)" stroke="#34D399" stroke-width="1.5"/>
+  <text x="316" y="138" font-size="14.5" class="head">Stage 1A: 134-LoRA Centroid Ranking</text>
+  <text x="316" y="160" font-size="11" fill="#6EE7B7" class="mono">sim_i = dot( q , centroid_i )  for i in 1..134</text>
+  <text x="316" y="184" font-size="11.5" class="body">· Ranks all 134 LoRA skill centroids in one pass</text>
+  <text x="316" y="206" font-size="11.5" class="body">· Enforces family orthogonality (no clashing skills)</text>
+  <text x="316" y="228" font-size="11.5" class="body">· Caps active set strictly at k &lt;= 3 modules</text>
+  <rect x="316" y="246" width="340" height="32" rx="6" fill="#0B1324" stroke="#34D399" stroke-width="1"/>
+  <text x="486" y="266" text-anchor="middle" font-size="11" fill="#ECFDF5" class="mono">Candidates: polyglot-systems, concise-diff</text>
+
+  <!-- Stage 1 Bottom: Cartridge Median-Margin Gate -->
+  <rect x="296" y="312" width="380" height="188" rx="14" fill="url(#cardR)" stroke="#A78BFA" stroke-width="1.5"/>
+  <text x="316" y="340" font-size="14.5" class="head">Stage 1B: 278-Cartridge Median-Margin Gate</text>
+  <text x="316" y="362" font-size="11" fill="#DDD6FE" class="mono">score = dot(q, c_i) + min(0.45, 0.30 * domain_hits)</text>
+  <text x="316" y="386" font-size="11.5" class="body">· Computes baseline = max(floor, median(all_scores))</text>
+  <text x="316" y="408" font-size="11.5" class="body">· Fires ONLY if top_margin = score_0 - baseline &gt; thr</text>
+  <text x="316" y="430" font-size="11.5" class="body">· Prevents false context pollution on casual chat</text>
+  <rect x="316" y="448" width="340" height="34" rx="6" fill="#2E1065" stroke="#A78BFA" stroke-width="1"/>
+  <text x="486" y="469" text-anchor="middle" font-size="11" fill="#F5F3FF" class="mono">Selected: cart-p10-dev-002-rust-cargo.kvtc</text>
+
+  <!-- Arrows Stage 1 -> Stage 2 -->
+  <line x1="680" y1="202" x2="722" y2="202" stroke="#34D399" stroke-width="2.5" class="flow"/>
+  <polygon points="728,202 718,196 718,208" fill="#34D399"/>
+  <line x1="680" y1="406" x2="722" y2="406" stroke="#A78BFA" stroke-width="2.5" class="flow"/>
+  <polygon points="728,406 718,400 718,412" fill="#A78BFA"/>
+
+  <!-- Stage 2: Structural & Domain Boosters + Execution -->
+  <rect x="732" y="110" width="440" height="390" rx="14" fill="url(#cardR)" stroke="#F59E0B" stroke-width="1.5"/>
+  <circle cx="1150" cy="132" r="5" fill="#F59E0B" class="glow"/>
+  <text x="752" y="140" font-size="14.5" class="head">Stage 2: Structural Guards &amp; Live Dispatch</text>
+
+  <rect x="752" y="158" width="400" height="58" rx="8" fill="#0B1324" stroke="#38BDF8" stroke-width="1.1"/>
+  <text x="768" y="180" font-size="11.5" fill="#7DD3FC" class="mono">1. Tool-Schema Detector (payload["tools"])</text>
+  <text x="768" y="200" font-size="11" class="body">Guarantees xml-json-function-calling (+ parallel if &gt;=2)</text>
+
+  <rect x="752" y="226" width="400" height="58" rx="8" fill="#0B1324" stroke="#34D399" stroke-width="1.1"/>
+  <text x="768" y="248" font-size="11.5" fill="#6EE7B7" class="mono">2. Polyglot / Science / Terminal Regex Boost</text>
+  <text x="768" y="268" font-size="11" class="body">Exact triggers for Rust/C++/Go/TS/Java, diff, STEM, CLI</text>
+
+  <rect x="752" y="294" width="400" height="58" rx="8" fill="#0B1324" stroke="#F59E0B" stroke-width="1.1"/>
+  <text x="768" y="316" font-size="11.5" fill="#FDE68A" class="mono">3. Strict Budget Cap (max_k &lt;= 3, Pool &lt;= 16)</text>
+  <text x="768" y="336" font-size="11" class="body">Active chips -&gt; scale=0.25 · Dormant chips -&gt; scale=0.0</text>
+
+  <rect x="752" y="370" width="400" height="110" rx="10" fill="#0D2E26" stroke="#10B981" stroke-width="1.4"/>
+  <text x="952" y="396" text-anchor="middle" font-size="12.5" fill="#ECFDF5" class="mono">Dispatched to llama-server / vLLM</text>
+  <text x="952" y="420" text-anchor="middle" font-size="11.5" fill="#6EE7B7" class="mono">POST /lora-adapters (top k &lt;= 3 @ 0.25)</text>
+  <text x="952" y="442" text-anchor="middle" font-size="11.5" fill="#DDD6FE" class="mono">+ Decompressed .kvtc @ first_user_idx</text>
+  <text x="952" y="464" text-anchor="middle" font-size="11" fill="#CBD5E1" class="mono">Total routing overhead: &lt; 1 ms on CPU</text>
+
+  <text x="600" y="540" text-anchor="middle" font-size="11" fill="#64748B" class="mono">Source: src/cartridge_forge/vllm_orchestrator.py &amp; swarm_gateway.py · Pure CSS SVG (Zero &lt;script&gt;)</text>
+</svg>

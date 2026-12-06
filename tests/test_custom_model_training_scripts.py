@@ -333,7 +333,7 @@ class TestTrainCustomModelCLI:
 
 class TestTrainYourOwnModelDoc:
     def test_train_your_own_model_doc_contains_all_dataset_urls(self) -> None:
-        doc_path = REPO_ROOT / "docs" / "TRAIN_YOUR_OWN_MODEL.md"
+        doc_path = REPO_ROOT / "docs" / "en" / "TRAIN_YOUR_OWN_MODEL.md"
         assert doc_path.is_file()
         content = doc_path.read_text(encoding="utf-8")
         assert "scripts/fetch_all_datasets.py" in content

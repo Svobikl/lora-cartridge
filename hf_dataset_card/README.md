@@ -32,7 +32,7 @@ size_categories:
 [![Backends: llama.cpp | vLLM | TensorRT-LLM | MLX](https://img.shields.io/badge/Plugins-llama.cpp_%7C_vLLM_%7C_TRT--LLM_%7C_MLX-38BDF8.svg)](https://github.com/Svobikl/lora-cartridge#pluggable-multi-engine-architecture-llamacpp-vllm-tensorrt-llm-apple-silicon-mlx)
 [![Commercial Clean](https://img.shields.io/badge/Commercial_Clean-402_LoRAs_%2B_263_Carts-8B5CF6.svg)](#bundle-contents--strict-license-split)
 
-> **Source Code, Standalone Installers (`--model qwen4|inkling|qwen|both`, `--profile basic|scientific_full`) & DIY Custom-Model Training Scripts:** **[https://github.com/Svobikl/lora-cartridge](https://github.com/Svobikl/lora-cartridge)**
+> **Source Code, Visual Technical Architecture ([`docs/en/TECHNICAL_ARCHITECTURE.md`](https://github.com/Svobikl/lora-cartridge/blob/main/docs/en/TECHNICAL_ARCHITECTURE.md)), Standalone Installers (`--model qwen4|inkling|qwen|both`, `--quant`) & DIY Custom-Model Training Scripts:** **[https://github.com/Svobikl/lora-cartridge](https://github.com/Svobikl/lora-cartridge)**
 
 ### Design Philosophy: 3-Bit Tested Default (16 GB VRAM), Works on ANY Quantization (`Q4_K_M`, `Q8_0`, `BF16`, …)
 
@@ -190,7 +190,7 @@ python install.py --profile scientific_full --model qwen4
 python install.py --profile scientific_full --model inkling
 python install.py --profile basic --model qwen
 
-# Or train LoRAs + Cartridges on ANY GGUF model (all dataset URLs in docs/TRAIN_YOUR_OWN_MODEL.md):
+# Or train LoRAs + Cartridges on ANY GGUF model (all dataset URLs in docs/en/TRAIN_YOUR_OWN_MODEL.md):
 python scripts/fetch_all_datasets.py --profile scientific_full --list-urls
 python scripts/train_custom_model.py --base-gguf /path/to/model.gguf --profile scientific_full --distill-super-mini
 

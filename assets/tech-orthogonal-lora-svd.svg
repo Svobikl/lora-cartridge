@@ -1,0 +1,150 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 560" width="1200" height="560" role="img" aria-label="Orthogonal Multi-LoRA Hot-Plug and r=24 Super-Mini QR-SVD Visual Explainer">
+  <defs>
+    <linearGradient id="bgL" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#090F1E"/>
+      <stop offset="100%" stop-color="#131C31"/>
+    </linearGradient>
+    <linearGradient id="cardL" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#16223B" stop-opacity="0.96"/>
+      <stop offset="100%" stop-color="#0E172A" stop-opacity="0.98"/>
+    </linearGradient>
+    <linearGradient id="activeChip" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#0EA5E9"/>
+      <stop offset="100%" stop-color="#34D399"/>
+    </linearGradient>
+    <linearGradient id="svdGrad" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#F59E0B"/>
+      <stop offset="100%" stop-color="#34D399"/>
+    </linearGradient>
+    <pattern id="gridL" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M 32 0 L 0 0 0 32" fill="none" stroke="#1E293B" stroke-width="0.7" stroke-opacity="0.4"/>
+    </pattern>
+  </defs>
+
+  <style>
+    .title { font-family: "Segoe UI", Inter, system-ui, sans-serif; font-weight: 700; fill: #F8FAFC; }
+    .sub { font-family: "Segoe UI", Inter, system-ui, sans-serif; font-weight: 500; fill: #94A3B8; }
+    .head { font-family: "Segoe UI", Inter, system-ui, sans-serif; font-weight: 700; fill: #F1F5F9; }
+    .body { font-family: "Segoe UI", Inter, system-ui, sans-serif; font-weight: 400; fill: #CBD5E1; }
+    .mono { font-family: "Consolas", "JetBrains Mono", monospace; font-weight: 600; }
+    @keyframes pulseGlow { 0%,100% { opacity: 0.55; } 50% { opacity: 1.0; } }
+    @keyframes dashFlow { to { stroke-dashoffset: -28; } }
+    .glow { animation: pulseGlow 2.4s ease-in-out infinite; }
+    .flow { stroke-dasharray: 7 7; animation: dashFlow 1.4s linear infinite; }
+  </style>
+
+  <rect x="0" y="0" width="1200" height="560" rx="18" fill="url(#bgL)"/>
+  <rect x="0" y="0" width="1200" height="560" rx="18" fill="url(#gridL)"/>
+  <rect x="1" y="1" width="1198" height="558" rx="17" fill="none" stroke="#1E293B" stroke-width="2"/>
+
+  <!-- Header -->
+  <text x="600" y="40" text-anchor="middle" font-size="22" class="title">Layer 1: Orthogonal Multi-LoRA Hot-Plug (0 Idle FLOPs) &amp; QR-SVD Super-Mini</text>
+  <text x="600" y="66" text-anchor="middle" font-size="13.5" class="sub">Instead of one bloated fine-tune that forgets old skills, 134 orthogonal low-rank chips snap on top of frozen weights W0</text>
+
+  <!-- Panel 1: Orthogonal Subspaces Intuition -->
+  <rect x="28" y="90" width="356" height="420" rx="14" fill="url(#cardL)" stroke="#38BDF8" stroke-width="1.5"/>
+  <text x="48" y="120" font-size="15" class="head">1. Why Orthogonal Chips Do Not Clash</text>
+  <text x="48" y="142" font-size="11.5" class="body">In d = 4096 dimensions, rank-16 skills occupy</text>
+  <text x="48" y="160" font-size="11.5" class="body">nearly perpendicular axes (dot product ~ 0):</text>
+
+  <!-- 3D-style orthogonal axes -->
+  <g transform="translate(206, 285)">
+    <!-- Axis 1: Vertical (Coding / Diff) -->
+    <line x1="0" y1="0" x2="0" y2="-92" stroke="#34D399" stroke-width="3"/>
+    <polygon points="0,-100 -6,-88 6,-88" fill="#34D399"/>
+    <text x="10" y="-82" font-size="11" fill="#6EE7B7" class="mono">LoRA 1: Code Diff</text>
+
+    <!-- Axis 2: Right (Tool Calling) -->
+    <line x1="0" y1="0" x2="108" y2="28" stroke="#38BDF8" stroke-width="3"/>
+    <polygon points="116,30 103,33 107,21" fill="#38BDF8"/>
+    <text x="20" y="50" font-size="11" fill="#7DD3FC" class="mono">LoRA 2: Tool JSON</text>
+
+    <!-- Axis 3: Left-Down (Science / Law) -->
+    <line x1="0" y1="0" x2="-96" y2="44" stroke="#F59E0B" stroke-width="3"/>
+    <polygon points="-104,48 -96,37 -91,48" fill="#F59E0B"/>
+    <text x="-148" y="72" font-size="11" fill="#FDE68A" class="mono">LoRA 3: STEM / Law</text>
+
+    <!-- Right-angle markers -->
+    <path d="M 0,-18 L 16,-14 L 16,4" fill="none" stroke="#94A3B8" stroke-width="1.2"/>
+    <circle cx="0" cy="0" r="6" fill="#F8FAFC" class="glow"/>
+    <text x="-48" y="-12" font-size="10.5" fill="#E2E8F0" class="mono">Base W0</text>
+  </g>
+
+  <rect x="46" y="388" width="320" height="104" rx="10" fill="#0B1324" stroke="#1E293B" stroke-width="1.2"/>
+  <text x="62" y="412" font-size="11.5" fill="#7DD3FC" class="mono">W' = W0 + Sum( s_i * (a/r) * B_i A_i )</text>
+  <text x="62" y="436" font-size="11" class="body">· Frozen W0 works in ANY quant (IQ3..BF16)</text>
+  <text x="62" y="456" font-size="11" class="body">· >=15% general replay prevents forgetting</text>
+  <text x="62" y="476" font-size="11" class="body">· Inkling looped blk.6..17 use alpha / 3</text>
+
+  <!-- Panel 2: Hot-Plug Pool (0 Idle FLOPs) -->
+  <rect x="412" y="90" width="376" height="420" rx="14" fill="url(#cardL)" stroke="#34D399" stroke-width="1.5"/>
+  <text x="432" y="120" font-size="15" class="head">2. Hot-Plug Pool: Zero Idle Compute</text>
+  <text x="432" y="142" font-size="11.5" class="body">Adapters stay pinned in RAM at scale = 0.0.</text>
+  <text x="432" y="160" font-size="11.5" class="body">Only top k &lt;= 3 flip to 0.25 per request:</text>
+
+  <!-- Chip rows -->
+  <rect x="432" y="182" width="336" height="34" rx="8" fill="#0D2E26" stroke="#34D399" stroke-width="1.4"/>
+  <circle cx="450" cy="199" r="5" fill="#34D399" class="glow"/>
+  <text x="466" y="203" font-size="11.5" fill="#ECFDF5" class="mono">lora-code-polyglot-systems</text>
+  <text x="756" y="203" text-anchor="end" font-size="11" fill="#6EE7B7" class="mono">scale=0.25</text>
+
+  <rect x="432" y="226" width="336" height="34" rx="8" fill="#0D2E26" stroke="#34D399" stroke-width="1.4"/>
+  <circle cx="450" cy="243" r="5" fill="#34D399" class="glow"/>
+  <text x="466" y="247" font-size="11.5" fill="#ECFDF5" class="mono">lora-code-concise-diff-apply</text>
+  <text x="756" y="247" text-anchor="end" font-size="11" fill="#6EE7B7" class="mono">scale=0.25</text>
+
+  <rect x="432" y="270" width="336" height="34" rx="8" fill="#131E33" stroke="#334155" stroke-width="1"/>
+  <circle cx="450" cy="287" r="4" fill="#475569"/>
+  <text x="466" y="291" font-size="11.5" fill="#64748B" class="mono">lora-sci-bio-chem (dormant)</text>
+  <text x="756" y="291" text-anchor="end" font-size="11" fill="#64748B" class="mono">scale=0.00</text>
+
+  <rect x="432" y="314" width="336" height="34" rx="8" fill="#131E33" stroke="#334155" stroke-width="1"/>
+  <circle cx="450" cy="331" r="4" fill="#475569"/>
+  <text x="466" y="335" font-size="11.5" fill="#64748B" class="mono">lora-cs-eu-legal (dormant)</text>
+  <text x="756" y="335" text-anchor="end" font-size="11" fill="#64748B" class="mono">scale=0.00</text>
+
+  <!-- Animated flow arrow to llama-server -->
+  <line x1="600" y1="354" x2="600" y2="394" stroke="#34D399" stroke-width="2.5" class="flow"/>
+  <polygon points="600,400 594,390 606,390" fill="#34D399"/>
+
+  <rect x="432" y="404" width="336" height="88" rx="10" fill="#0B1324" stroke="#38BDF8" stroke-width="1.2"/>
+  <text x="600" y="428" text-anchor="middle" font-size="12" fill="#7DD3FC" class="mono">POST /lora-adapters (&lt;1 ms toggle)</text>
+  <text x="600" y="452" text-anchor="middle" font-size="11.5" class="body">0 disk reloads · 0 idle FLOPs on dormant chips</text>
+  <text x="600" y="474" text-anchor="middle" font-size="11" fill="#6EE7B7" class="mono">Qwen4: 73 safe pairs (no blk.40/MTP/router)</text>
+
+  <!-- Panel 3: Super-Mini QR-SVD Distillation -->
+  <rect x="816" y="90" width="356" height="420" rx="14" fill="url(#cardL)" stroke="#F59E0B" stroke-width="1.5"/>
+  <text x="836" y="120" font-size="15" class="head">3. Super-Mini QR-SVD (134 -&gt; 1 Chip)</text>
+  <text x="836" y="142" font-size="11.5" class="body">Need all 134 skills in one tiny adapter?</text>
+  <text x="836" y="160" font-size="11.5" class="body">Thin float64 QR-SVD keeps top 24 singular</text>
+  <text x="836" y="178" font-size="11.5" class="body">directions of the weighted skill sum:</text>
+
+  <!-- Visual stack of 134 LoRAs -> SVD funnel -> 1 r=24 chip -->
+  <rect x="844" y="198" width="110" height="22" rx="4" fill="#1E293B" stroke="#64748B" stroke-width="1"/>
+  <rect x="850" y="206" width="110" height="22" rx="4" fill="#1E293B" stroke="#64748B" stroke-width="1"/>
+  <rect x="856" y="214" width="110" height="26" rx="5" fill="#1E3A5F" stroke="#38BDF8" stroke-width="1.2"/>
+  <text x="911" y="231" text-anchor="middle" font-size="11" fill="#E0F2FE" class="mono">134 LoRAs</text>
+
+  <line x1="972" y1="227" x2="1018" y2="227" stroke="#F59E0B" stroke-width="2.5" class="flow"/>
+  <polygon points="1024,227 1014,221 1014,233" fill="#F59E0B"/>
+
+  <rect x="1030" y="202" width="122" height="50" rx="8" fill="#2A1F0B" stroke="#F59E0B" stroke-width="1.5"/>
+  <text x="1091" y="223" text-anchor="middle" font-size="11.5" fill="#FDE68A" class="mono">QR-SVD r=24</text>
+  <text x="1091" y="241" text-anchor="middle" font-size="10.5" fill="#CBD5E1" class="mono">28 MB GGUF</text>
+
+  <!-- Spectral energy bar -->
+  <text x="836" y="290" font-size="11.5" fill="#FDE68A" class="mono">Spectral Energy Retained (Qwen4):</text>
+  <rect x="836" y="302" width="316" height="20" rx="6" fill="#1E293B"/>
+  <rect x="836" y="302" width="315.3" height="20" rx="6" fill="url(#svdGrad)"/>
+  <text x="994" y="316" text-anchor="middle" font-size="11.5" fill="#090F1E" class="mono">99.78% Energy in Rank 24</text>
+
+  <rect x="836" y="346" width="316" height="146" rx="10" fill="#0B1324" stroke="#1E293B" stroke-width="1.2"/>
+  <text x="852" y="372" font-size="11.5" fill="#FDE68A" class="mono">Why it works for non-experts:</text>
+  <text x="852" y="396" font-size="11" class="body">Think of 134 LoRAs as 134 musical chords.</text>
+  <text x="852" y="416" font-size="11" class="body">QR-SVD finds the 24 pure notes that</text>
+  <text x="852" y="436" font-size="11" class="body">reconstruct 99.78% of the melody —</text>
+  <text x="852" y="456" font-size="11" class="body">giving a single always-on generalist chip</text>
+  <text x="852" y="476" font-size="11" class="body">with tiny RAM footprint (26–66 MB).</text>
+
+  <text x="600" y="540" text-anchor="middle" font-size="11" fill="#64748B" class="mono">Source: src/cartridge_forge/gguf_lora_trainer.py &amp; swarm_gateway.py · Pure CSS SVG (Zero &lt;script&gt;)</text>
+</svg>

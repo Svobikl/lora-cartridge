@@ -36,6 +36,8 @@ Fine-tuning one giant monolithic LoRA causes catastrophic forgetting and still b
   <img src="./assets/how-lora-cartridge-works.svg" alt="How LoRA-Cartridge Works: Animated Spatial Blueprint of Snap-In KVTC Memory Cartridges and Plug-In Skill LoRA Chips" width="100%"/>
 </p>
 
+> **Deep Technical & Visual Guide (Math + Animated Diagrams for All 3 Layers):** Read **[`docs/en/TECHNICAL_ARCHITECTURE.md`](./docs/en/TECHNICAL_ARCHITECTURE.md)** for a clear, illustrated walkthrough of Orthogonal Multi-LoRA (`0` idle FLOPs) & `r=24` QR-SVD, `33.8x` KVTC Compression (`SVD/PCA` + DP bit allocation + `100% APC`), and `<1 ms` Two-Stage Hybrid Routing (full bilingual index in [`docs/README.md`](./docs/README.md)).
+
 ---
 
 ## Live Hardware Benchmark Results
@@ -189,7 +191,7 @@ python scripts/train_custom_model.py \
   --workers 12
 ```
 
-See **[`docs/TRAIN_YOUR_OWN_MODEL.md`](./docs/TRAIN_YOUR_OWN_MODEL.md)** for the complete step-by-step guide and the full clickable URL catalog of every dataset used!
+See **[`docs/en/TRAIN_YOUR_OWN_MODEL.md`](./docs/en/TRAIN_YOUR_OWN_MODEL.md)** for the complete step-by-step guide and the full clickable URL catalog of every dataset used!
 
 ### Pluggable Multi-Engine Architecture (`llama.cpp`, `vLLM`, `TensorRT-LLM`, `Apple Silicon MLX`)
 

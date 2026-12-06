@@ -61,7 +61,9 @@ Implemented in pure NumPy (`AVX1`-safe, based on *KV-Cache Transform Coding*, `a
    - Projecting $Z = (X - \mu)V$ concentrates $> 99.9\%$ of total variance into the leading eigenvalues $\lambda_1 \gg \lambda_2 \gg \dots \gg \lambda_P$.
 2. **Dynamic-Programming Optimal Bit Allocation (`dp_allocate_bits`):**
    - Instead of uniform quantization, dynamic programming assigns each principal component $j$ a bit-width $b_j \in \{0, 2, 4, 8\}$ minimizing total squared reconstruction error under a tight average bit budget:
-     $$\min_{\{b_j \in \{0, 2, 4, 8\}\}} \sum_{j=1}^{P} \lambda_j \cdot 2^{-2 b_j} \quad \text{subject to} \quad \frac{1}{P}\sum_{j=1}^{P} b_j \le 1.0\text{ bit/dim}$$
+
+     $$\min_{b_j \in \{0, 2, 4, 8\}} \sum_{j=1}^{P} \lambda_j \cdot 2^{-2 b_j} \quad \text{subject to} \quad \frac{1}{P}\sum_{j=1}^{P} b_j \le 1.0\ \text{bit/dim}$$
+
    - Going from `32 bits/dim` (`float32`) to an average of `~1.0 bit/dim` already yields **`~32x` compression** while keeping cosine similarity around **`0.9993`**.
 3. **Tight Bit-Packing + Entropy Coding (`zlib`):**
    - `2`-bit and `4`-bit symbols pack tightly into bytes (4 values per byte for 2-bit), followed by `zlib` (Deflate/Huffman) compression that exploits zero-centered peaks — pushing real-world compression to **`33.5x–33.82x`**.
@@ -85,8 +87,8 @@ Using a second LLM to decide which adapter to load would add seconds of latency 
    - Embeds the incoming prompt into a unit vector $q \in \mathbb{R}^{1024}$ via `_embed_text(query, dim=1024)`.
    - Computes $\text{sim}_i = q \cdot c_i$ against all precomputed LoRA centroids in `swarm_index.json` and selects up to $k \le 3$ orthogonal skills.
 2. **Stage 1B — 278-Cartridge Median-Margin Gate (`_rank_cartridges`):**
-   - Scores each cartridge as $\text{score}_i = q \cdot c_i + \min(0.45,\ 0.30 \times \text{domain\_hits})$, with context-aware disambiguation (for example, the English word `"lean"` is ignored unless formal `Lean 4` / `Mathlib` context is present).
-   - Computes $\text{baseline} = \max(\text{floor},\ \text{median}(\text{all\_scores}))$ and activates the top cartridge **only** if $\text{score}_0 - \text{baseline}$ exceeds the margin threshold — guaranteeing casual prompts are never polluted with irrelevant domain docs.
+   - Scores each cartridge as $\text{score}_i = q \cdot c_i + \min(0.45,\ 0.30 \times \text{domain hits})$, with context-aware disambiguation (for example, the English word `"lean"` is ignored unless formal `Lean 4` / `Mathlib` context is present).
+   - Computes $\text{baseline} = \max(\text{floor},\ \text{median}(\text{all scores}))$ and activates the top cartridge **only** if $\text{score}_0 - \text{baseline}$ exceeds the margin threshold — guaranteeing casual prompts are never polluted with irrelevant domain docs.
 3. **Stage 2 — Structural & Domain Boosters (`_prepare_routed_request`):**
    - **OpenAI Tool Schema:** Non-empty `payload["tools"]` (with `tool_choice != "none"`) automatically guarantees `lora-agent-xml-json-function-calling` (plus `lora-agent-parallel-tool-dispatch` when `>= 2` tools are defined).
    - **Terminal / Science / Polyglot Signals:** Exact compiled regexes promote `lora-terminal-ultraterminals-agent`, `lora-sci-*`, and `lora-code-polyglot-*` / `lora-code-concise-diff-apply` while strictly enforcing `max_k <= 3` and hot-pool size `<= 16`.

@@ -198,6 +198,21 @@
     }
   },
   "ecosystem_plugins": {
+    "strata": {
+      "external_only": true,
+      "opt_in": false,
+      "repo_url": "https://github.com/Niko1221/Strata.git",
+      "commit": "7f7dda380ce302f21439c5ad7f94d854f6048afd",
+      "target_subdir": "integrations/strata",
+      "geometry": "q4_lite",
+      "overlay_package": "cartridge_forge.strata_lora",
+      "features": [
+        "gguf_lora_scaled_hot_swap",
+        "cuda_graph_safe_lora_scales",
+        "lora_adapters_http_endpoint",
+        "isa_floor_avx"
+      ]
+    },
     "llama.cpp": {
       "external_only": true,
       "opt_in": false,

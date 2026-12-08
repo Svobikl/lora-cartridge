@@ -1,6 +1,7 @@
 {
   "schema": "qwen4_swe_polyglot_ab_receipt.v2",
   "model": "unsloth/Qwen4-35B-A3B-GGUF (UD-IQ3_S, quantization-agnostic LoRAs & KVTC)",
+  "engine": "Strata 0.2.28-q4_lite AVX1 + SM86 CUDA (262144 ctx, q4_0 elastic KV, GPU MTP spec=2, Multi-LoRA + 278 KVTC)",
   "counts": {
     "loras_per_model": 134,
     "total_loras_all_3_models": 402,
@@ -25,13 +26,13 @@
   "arms": {
     "raw_base": {
       "total": 28,
-      "valid_diff": 10,
-      "git_apply_ok": 8,
-      "git_apply_rate": 0.2857,
-      "resolved_verified": 7,
-      "resolved_rate": 0.25,
-      "total_completion_tokens": 22539,
-      "avg_latency_s": 188.15
+      "valid_diff": 28,
+      "git_apply_ok": 24,
+      "git_apply_rate": 0.8571,
+      "resolved_verified": 17,
+      "resolved_rate": 0.6071,
+      "total_completion_tokens": 62810,
+      "avg_latency_s": 13.35
     },
     "full_v1_scientific": {
       "total": 28,
@@ -46,24 +47,24 @@
     "full_v2_polyglot": {
       "total": 28,
       "valid_diff": 28,
-      "git_apply_ok": 25,
-      "git_apply_rate": 0.8929,
-      "resolved_verified": 15,
-      "resolved_rate": 0.5357,
-      "total_completion_tokens": 15661,
-      "avg_latency_s": 355.86
+      "git_apply_ok": 26,
+      "git_apply_rate": 0.9286,
+      "resolved_verified": 18,
+      "resolved_rate": 0.6429,
+      "total_completion_tokens": 59170,
+      "avg_latency_s": 15.11
     }
   },
   "swe_bench_mini": {
     "raw_base": {
       "total": 12,
-      "valid_diff": 6,
-      "git_apply_ok": 6,
-      "git_apply_rate": 0.5,
-      "resolved_verified": 5,
-      "resolved_rate": 0.4167,
-      "total_completion_tokens": 8310,
-      "avg_latency_s": 174.62
+      "valid_diff": 12,
+      "git_apply_ok": 11,
+      "git_apply_rate": 0.9167,
+      "resolved_verified": 8,
+      "resolved_rate": 0.6667,
+      "total_completion_tokens": 20973,
+      "avg_latency_s": 10.4
     },
     "full_v1_scientific": {
       "total": 12,
@@ -78,24 +79,24 @@
     "full_v2_polyglot": {
       "total": 12,
       "valid_diff": 12,
-      "git_apply_ok": 10,
-      "git_apply_rate": 0.8333,
-      "resolved_verified": 7,
-      "resolved_rate": 0.5833,
-      "total_completion_tokens": 6174,
-      "avg_latency_s": 306.18
+      "git_apply_ok": 11,
+      "git_apply_rate": 0.9167,
+      "resolved_verified": 9,
+      "resolved_rate": 0.75,
+      "total_completion_tokens": 16661,
+      "avg_latency_s": 10.29
     }
   },
   "multi_swe_bench_mini": {
     "raw_base": {
       "total": 16,
-      "valid_diff": 4,
-      "git_apply_ok": 2,
-      "git_apply_rate": 0.125,
-      "resolved_verified": 2,
-      "resolved_rate": 0.125,
-      "total_completion_tokens": 14229,
-      "avg_latency_s": 198.29
+      "valid_diff": 16,
+      "git_apply_ok": 13,
+      "git_apply_rate": 0.8125,
+      "resolved_verified": 9,
+      "resolved_rate": 0.5625,
+      "total_completion_tokens": 41837,
+      "avg_latency_s": 15.56
     },
     "full_v1_scientific": {
       "total": 16,
@@ -112,10 +113,35 @@
       "valid_diff": 16,
       "git_apply_ok": 15,
       "git_apply_rate": 0.9375,
-      "resolved_verified": 8,
-      "resolved_rate": 0.5,
-      "total_completion_tokens": 9487,
-      "avg_latency_s": 393.12
+      "resolved_verified": 9,
+      "resolved_rate": 0.5625,
+      "total_completion_tokens": 42509,
+      "avg_latency_s": 18.72
+    }
+  },
+  "cpu_legacy_reference": {
+    "note": "Historical pure-CPU llama-server baseline before GPU Strata SM86 evaluation",
+    "arms": {
+      "raw_base": {
+        "total": 28,
+        "valid_diff": 10,
+        "git_apply_ok": 8,
+        "git_apply_rate": 0.2857,
+        "resolved_verified": 7,
+        "resolved_rate": 0.25,
+        "total_completion_tokens": 22539,
+        "avg_latency_s": 188.15
+      },
+      "full_v2_polyglot": {
+        "total": 28,
+        "valid_diff": 28,
+        "git_apply_ok": 25,
+        "git_apply_rate": 0.8929,
+        "resolved_verified": 15,
+        "resolved_rate": 0.5357,
+        "total_completion_tokens": 15661,
+        "avg_latency_s": 355.86
+      }
     }
   }
 }

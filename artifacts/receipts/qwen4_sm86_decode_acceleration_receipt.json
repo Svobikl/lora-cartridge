@@ -1,0 +1,53 @@
+{
+  "schema": "qwen4_sm86_decode_acceleration_receipt.v1",
+  "status": "PASS",
+  "plan_slug": "qwen4-sm86-decode-acceleration",
+  "winner_engine": "strata",
+  "default_autostart_model": "qwen4",
+  "ctx_size": 262144,
+  "vram_budget_mib": {
+    "ceiling_mib": 19550,
+    "measured_peak_mib": 19360,
+    "wddm_spill": false
+  },
+  "throughput_summary_262k": {
+    "qwen4_baseline_double_ot_wddm_spill_tps": 28.81,
+    "qwen4_tuned_llama_cpp_zero_spill_tps": 56.46,
+    "qwen4_strata_no_lora_tps": 167.22,
+    "qwen4_strata_12_lora_kvtc_fast_tps": 136.1,
+    "qwen4_strata_12_lora_kvtc_thinking_tps": 144.6,
+    "qwen4_strata_16k_prefill_tps": 3670.9,
+    "qwen4_speedup_vs_tuned_llama_x": 2.41,
+    "qwen4_speedup_vs_original_baseline_x": 4.72,
+    "inkling_strata_10_lora_kvtc_fast_tps": 79.6,
+    "inkling_llama_cpp_10_lora_kvtc_fast_tps": 46.25,
+    "inkling_speedup_vs_llama_x": 1.72,
+    "qwen38_dense_llama_cpp_10_lora_kvtc_fast_tps": 43.93
+  },
+  "standardized_16_case_certification": {
+    "endpoint": "http://127.0.0.1:8090",
+    "backend_engine": "strata",
+    "calibrated_lora_scale": 0.12,
+    "effective_alpha_over_rank_scale": 0.24,
+    "passed": 16,
+    "total": 16,
+    "pass_rate": 1.0,
+    "avg_latency_s": 1.66,
+    "by_suite": {
+      "BFCL_v3": {"passed": 6, "total": 6},
+      "MultiTurn_Agent": {"passed": 2, "total": 2},
+      "IFEval": {"passed": 3, "total": 3},
+      "HumanEvalFix": {"passed": 3, "total": 3},
+      "Diff_SearchReplace": {"passed": 1, "total": 1},
+      "LongContext_SWA_MRCR": {"passed": 1, "total": 1}
+    }
+  },
+  "windows_autostart_verification": {
+    "launcher": "scripts/start_local_swarm.ps1",
+    "default_model": "qwen4",
+    "default_backend": "strata",
+    "server_port": 8181,
+    "gateway_port": 8090,
+    "physical_reboot_verified": true
+  }
+}

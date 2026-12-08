@@ -1,0 +1,39 @@
+{
+  "schema": "local_sm86_engine_shootout_receipt.v1",
+  "gpu_profile": "20 GB VRAM Ampere SM86",
+  "context_size": 262144,
+  "winner_engine": "llama.cpp b13056 (Windows native CUDA 12.4) + SwarmGateway",
+  "models": {
+    "inkling-2-mini": {
+      "quant": "IQ3_S + dspark-Q8_0",
+      "winning_flags": "-ngl 99 -ctk q4_0 -ctv q4_0 -fa on --spec-draft-n-max 4 + 16 LoRAs + 278 KVTC",
+      "vram_peak_mib": 18016,
+      "boot_s": 10.14,
+      "turn1_ttft_ms": 1130.0,
+      "turn2_apc_ttft_ms": 280.9,
+      "turn2_apc_decode_tps": 66.5,
+      "prefill_5k7_tps": 1483.74
+    },
+    "qwen3.8-27b": {
+      "quant": "Swift-1.5-GSQ-RCO-IQ3_XXS-mtp",
+      "winning_flags": "-ngl 99 -ctk q4_0 -ctv q4_0 -fa on --spec-type draft-mtp --spec-draft-n-max 3 + 16 LoRAs + 278 KVTC",
+      "vram_peak_mib": 19061,
+      "boot_s": 9.34,
+      "turn1_ttft_ms": 1043.0,
+      "turn2_apc_ttft_ms": 395.4,
+      "turn2_apc_decode_tps": 58.9,
+      "prefill_6k3_tps": 1055.59
+    },
+    "qwen4-35b-a3b": {
+      "quant": "UD-IQ3_S (2 shards)",
+      "winning_flags": "-ngl 99 -ctk q4_0 -ctv q4_0 -fa on -ot per_layer_token_embd.*=CPU -ot blk\\.(3[2-9]|40)\\.ffn_.*_exps\\.=CPU --spec-type draft-mtp --spec-draft-n-max 3 + 16 LoRAs + 278 KVTC",
+      "vram_peak_mib": 19241,
+      "boot_s": 11.82,
+      "turn1_ttft_ms": 1097.5,
+      "turn2_apc_ttft_ms": 796.5,
+      "decode_tps": 28.81,
+      "prefill_6k3_tps": 830.41,
+      "notes": "blk33_mtp4 reached 909.37 prefill tps & 639.7 ms Turn 2 APC TTFT at 19,824 MiB VRAM; blk32_mtp selected as default for safer 1.24 GiB headroom below 20 GB WDDM spill boundary."
+    }
+  }
+}

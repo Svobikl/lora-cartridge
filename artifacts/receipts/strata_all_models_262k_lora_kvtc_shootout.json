@@ -1,0 +1,212 @@
+{
+  "benchmark": "All-3-Models 262K Context LoRA + KVTC Cartridges Engine Shootout (20 GB SM86 GPU + AVX1 Host CPU)",
+  "ctx_size": 262144,
+  "qwen4_llama_reference": {
+    "baseline_wddm_spill_decode_tps": 28.81,
+    "tuned_zero_spill_19539mib_decode_tps": 56.46,
+    "tuned_max_19916mib_decode_tps": 69.16,
+    "tuned_8k_prefill_tps": 1735.15
+  },
+  "qwen38_strata_probe": {
+    "supported_in_strata": false,
+    "gguf_general_architecture": "qwen35",
+    "exit_code": 2,
+    "reason": "Strata exclusively implements MoE families (qwen4exp, qwen35moe, hy_v4_flash, inkling2_loop, bailing_moe_v3); Swift-1.5-Qwen3.8-27B is a 65-layer dense qwen35 model (11.35 GiB) that already fits 100% in 20 GB VRAM under llama.cpp with zero CPU offload.",
+    "probe_excerpt": "strata: sm_86 (Ampere): 19 exact speed switches on by default (STRATA_SM86_PERF=0 turns them off; a switch you set is kept): ADAPT_LAG CPU_IQ_ALL_EXACT1 SIDE_MIXER ATTN_DAILY GR_UP75 GU_SWIGLU QSA_ROWS B6_MMVQ_ROWS DEQUANT_SIDE LFUSE PLE_COMPACT PLE_COPY_STREAM HC_UPMIX Q80_ROWS1 EXP_MODE PREFILL_CPU_SHARE_NT QFUSE SMA"
+  },
+  "inkling_strata": {
+    "engine": "strata-inkling (AVX1 + SM86, dspark drafter, FP8 elastic KV)",
+    "ctx_size": 262144,
+    "boot_s": 102.11,
+    "loaded_lora_count": 10,
+    "vram_idle_mib": 14254,
+    "vram_peak_mib": 14256,
+    "lora_ab_parity": {
+      "zero_exact_restored": true,
+      "active_scale_altered_trajectory": true
+    },
+    "swarm_gateway_lora_kvtc": {
+      "supports_runtime_lora": true,
+      "selected_loras": [],
+      "active_lora_scales": [
+        {
+          "id": 0,
+          "lora_id": "lora-super-mini-inkling2",
+          "scale": 0.28
+        }
+      ],
+      "selected_cartridges_count": 0,
+      "kvtc_decompressed": false,
+      "tool_call_verified": true,
+      "lora_hotswap_calls": 3,
+      "lora_hotswap_skipped": 0
+    },
+    "fast_decode_lora_kvtc": {
+      "ttft_ms": 24.82,
+      "decode_tps": 79.6,
+      "completion_tokens": 144
+    },
+    "thinking_decode_lora_kvtc": {
+      "ttft_ms": 167.68,
+      "decode_tps": 78.0,
+      "completion_tokens": 256
+    },
+    "long_8k_prefill_and_decode_lora_kvtc": {
+      "prompt_tokens": 15242,
+      "ttft_ms": 10089.42,
+      "prefill_tps": 1533.6,
+      "post_8k_decode_tps": 67.8
+    }
+  },
+  "qwen4_strata": {
+    "engine": "strata (q4_lite AVX1 + SM86, GPU MTP spec=2, q4_0 elastic KV, RAM PLE)",
+    "ctx_size": 262144,
+    "boot_s": 162.11,
+    "loaded_lora_count": 10,
+    "vram_idle_mib": 19229,
+    "vram_peak_mib": 19303,
+    "swarm_gateway_lora_kvtc": {
+      "supports_runtime_lora": true,
+      "selected_loras": [],
+      "active_lora_scales": [
+        {
+          "id": 0,
+          "lora_id": "lora-super-mini-qwen4-35b-a3b",
+          "scale": 0.28
+        }
+      ],
+      "selected_cartridges_count": 0
+    },
+    "fast_decode_lora_kvtc": {
+      "ttft_ms": 54.05,
+      "decode_tps": 136.1,
+      "completion_tokens": 256
+    },
+    "thinking_decode_lora_kvtc": {
+      "ttft_ms": 185.4,
+      "decode_tps": 144.6,
+      "completion_tokens": 256
+    },
+    "long_8k_prefill_and_decode_lora_kvtc": {
+      "prompt_tokens": 16799,
+      "ttft_ms": 4616.97,
+      "prefill_tps": 3670.9,
+      "post_8k_decode_tps": 145.2
+    }
+  },
+  "per_model_summary": {
+    "qwen4-35b-a3b": {
+      "winner_engine": "strata",
+      "strata_decode_tps": 136.1,
+      "llama_zero_spill_decode_tps": 56.46,
+      "speedup_vs_tuned_llama_x": 2.41,
+      "speedup_vs_original_28_81_baseline_x": 4.72
+    },
+    "inkling-2-mini": {
+      "winner_engine": "strata-inkling",
+      "strata_inkling_decode_tps": 79.6,
+      "llama_decode_tps": 46.25,
+      "ratio_strata_vs_llama_x": 1.72
+    },
+    "qwen3.8-27b": {
+      "winner_engine": "llama-cpp",
+      "strata_supported": false,
+      "llama_decode_tps": 43.93,
+      "note": "Dense qwen35 (11.35 GiB) fits 100% in 20 GB VRAM under llama.cpp with GPU MTP + q4_0 262K KV + Multi-LoRA."
+    }
+  },
+  "inkling_llama": {
+    "engine": "llama.cpp CUDA 12.4 (inkling 262K q4_0 KV + runtime LoRA + AD-37 graph cache)",
+    "ctx_size": 262144,
+    "boot_s": 48.23,
+    "loaded_lora_count": 10,
+    "vram_idle_mib": 18072,
+    "vram_peak_mib": 18219,
+    "swarm_gateway_lora_kvtc": {
+      "supports_runtime_lora": true,
+      "selected_loras": [
+        "lora-code-polyglot-systems",
+        "lora-code-concise-diff-apply"
+      ],
+      "active_lora_scales": [
+        {
+          "id": 0,
+          "lora_id": "lora-super-mini-inkling2",
+          "scale": 0.14
+        },
+        {
+          "id": 1,
+          "lora_id": "lora-code-polyglot-systems",
+          "scale": 0.2475
+        },
+        {
+          "id": 3,
+          "lora_id": "lora-code-concise-diff-apply",
+          "scale": 0.2475
+        }
+      ],
+      "selected_cartridges_count": 1,
+      "kvtc_decompressed": true,
+      "lora_hotswap_calls": 1,
+      "lora_hotswap_skipped": 1
+    },
+    "fast_decode_lora_kvtc": {
+      "ttft_ms": 214.5,
+      "decode_tps": 46.25,
+      "completion_tokens": 153
+    },
+    "long_8k_prefill_and_decode_lora_kvtc": {
+      "prompt_tokens": 15245,
+      "ttft_ms": 12010.36,
+      "prefill_tps": 1272.09,
+      "post_8k_decode_tps": 48.0
+    }
+  },
+  "qwen38_llama": {
+    "engine": "llama.cpp CUDA 12.4 (qwen38 262K q4_0 KV + runtime LoRA + AD-37 graph cache)",
+    "ctx_size": 262144,
+    "boot_s": 41.65,
+    "loaded_lora_count": 10,
+    "vram_idle_mib": 18818,
+    "vram_peak_mib": 19089,
+    "swarm_gateway_lora_kvtc": {
+      "supports_runtime_lora": true,
+      "selected_loras": [
+        "lora-code-polyglot-systems",
+        "lora-code-concise-diff-apply"
+      ],
+      "active_lora_scales": [
+        {
+          "id": 0,
+          "lora_id": "lora-super-mini-qwen35",
+          "scale": 0.14
+        },
+        {
+          "id": 1,
+          "lora_id": "lora-code-polyglot-systems",
+          "scale": 0.2475
+        },
+        {
+          "id": 3,
+          "lora_id": "lora-code-concise-diff-apply",
+          "scale": 0.2475
+        }
+      ],
+      "selected_cartridges_count": 1,
+      "kvtc_decompressed": true,
+      "lora_hotswap_calls": 1,
+      "lora_hotswap_skipped": 1
+    },
+    "fast_decode_lora_kvtc": {
+      "ttft_ms": 258.11,
+      "decode_tps": 43.93,
+      "completion_tokens": 244
+    },
+    "long_8k_prefill_and_decode_lora_kvtc": {
+      "prompt_tokens": 16788,
+      "ttft_ms": 16758.08,
+      "prefill_tps": 1006.44,
+      "post_8k_decode_tps": 53.57
+    }
+  }
+}

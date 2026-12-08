@@ -1,0 +1,338 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 680" width="1200" height="680" role="img" data-diagram="engine-shootout-262k" aria-label="262K Multi-LoRA and KVTC Cartridges Engine Shootout: Strata vs tuned llama.cpp">
+  <defs>
+    <linearGradient id="bgGradS" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#060B16"/>
+      <stop offset="55%" stop-color="#0B1324"/>
+      <stop offset="100%" stop-color="#101B32"/>
+    </linearGradient>
+    <linearGradient id="cardGradS" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#15223C" stop-opacity="0.97"/>
+      <stop offset="100%" stop-color="#0C1426" stop-opacity="0.99"/>
+    </linearGradient>
+    <linearGradient id="barStrataEmerald" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#059669"/>
+      <stop offset="100%" stop-color="#34D399"/>
+    </linearGradient>
+    <linearGradient id="barStrataCyan" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#0284C7"/>
+      <stop offset="100%" stop-color="#38BDF8"/>
+    </linearGradient>
+    <linearGradient id="barLlamaViolet" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#7C3AED"/>
+      <stop offset="100%" stop-color="#A78BFA"/>
+    </linearGradient>
+    <linearGradient id="barLlamaMuted" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#475569"/>
+      <stop offset="100%" stop-color="#64748B"/>
+    </linearGradient>
+    <pattern id="gridPatS" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M 32 0 L 0 0 0 32" fill="none" stroke="#1E293B" stroke-width="0.7" stroke-opacity="0.4"/>
+    </pattern>
+    <filter id="cardHoverGlow" x="-10%" y="-10%" width="120%" height="120%">
+      <feGaussianBlur stdDeviation="5" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+
+  <style>
+    .title { font-family: "Segoe UI", Inter, system-ui, sans-serif; font-weight: 700; fill: #F8FAFC; }
+    .subtitle { font-family: "Segoe UI", Inter, system-ui, sans-serif; font-weight: 500; fill: #94A3B8; }
+    .card-head { font-family: "Segoe UI", Inter, system-ui, sans-serif; font-weight: 700; fill: #F1F5F9; }
+    .body { font-family: "Segoe UI", Inter, system-ui, sans-serif; font-weight: 400; fill: #CBD5E1; }
+    .mono { font-family: "Consolas", "JetBrains Mono", monospace; font-weight: 600; }
+    .kpi { font-family: "Segoe UI", Inter, system-ui, sans-serif; font-weight: 800; }
+    .engine-card {
+      transition: transform 0.22s ease, filter 0.22s ease;
+      cursor: pointer;
+      transform-box: fill-box;
+      transform-origin: center center;
+    }
+    .engine-card:hover {
+      transform: translateY(-4px);
+      filter: url(#cardHoverGlow);
+    }
+    .engine-card:hover .card-border {
+      stroke-opacity: 1;
+      stroke-width: 2.2;
+    }
+    .bar-group {
+      transition: transform 0.18s ease, opacity 0.18s ease;
+      cursor: pointer;
+      transform-box: fill-box;
+      transform-origin: left center;
+    }
+    .bar-group:hover {
+      transform: scaleX(1.015);
+      opacity: 1;
+    }
+    .bar-group:hover .bar-label {
+      fill: #FFFFFF;
+    }
+    .bar-group:hover .bar-track {
+      stroke: #94A3B8;
+      stroke-opacity: 0.75;
+    }
+    @keyframes barReveal {
+      from { transform: scaleX(0.08); }
+      to { transform: scaleX(1.0); }
+    }
+    @keyframes railRun {
+      to { stroke-dashoffset: -28; }
+    }
+    .anim-bar { transform-box: fill-box; transform-origin: left center; animation: barReveal 1.0s ease-out 1; }
+    .rail-dash { stroke-dasharray: 8 6; animation: railRun 1.4s linear infinite; }
+  </style>
+
+  <!-- Canvas & Grid -->
+  <rect x="0" y="0" width="1200" height="680" rx="18" fill="url(#bgGradS)"/>
+  <rect x="0" y="0" width="1200" height="680" rx="18" fill="url(#gridPatS)"/>
+  <rect x="1" y="1" width="1198" height="678" rx="17" fill="none" stroke="#1E293B" stroke-width="2"/>
+
+  <!-- Header -->
+  <text x="600" y="36" text-anchor="middle" font-size="22" class="title">262K Multi-LoRA + KVTC Cartridges Engine Shootout</text>
+  <text x="600" y="60" text-anchor="middle" font-size="12" class="subtitle">20 GB SM86 GPU + AVX1 Host CPU · 262,144 Context · 10 Loaded LoRAs · Strata vs Tuned llama.cpp (AD-36/37)</text>
+
+  <!-- ==================== CARD 1: Qwen4-35B-A3B ==================== -->
+  <g class="engine-card" data-model="qwen4-35b-a3b">
+    <rect x="32" y="82" width="364" height="274" rx="14" fill="url(#cardGradS)" stroke="#10B981" stroke-opacity="0.65" stroke-width="1.5" class="card-border"/>
+    <text x="52" y="110" font-size="16" class="card-head">Qwen4-35B-A3B</text>
+    <text x="52" y="130" font-size="11" fill="#94A3B8" class="mono">3B active MoE · 10 LoRAs · 262K</text>
+
+    <rect x="266" y="94" width="112" height="24" rx="12" fill="#064E3B" stroke="#34D399" stroke-width="1.1"/>
+    <circle cx="282" cy="106" r="4" fill="#34D399">
+      <animate attributeName="opacity" values="0.35;1.0;0.35" dur="1.8s" repeatCount="indefinite"/>
+      <animateTransform attributeName="transform" type="scale" values="1;1.28;1" dur="1.8s" additive="sum" repeatCount="indefinite"/>
+    </circle>
+    <text x="330" y="110" text-anchor="middle" font-size="11" fill="#A7F3D0" class="mono">Strata 2.41x</text>
+
+    <text x="52" y="172" font-size="28" fill="#6EE7B7" class="kpi">136.1 tps</text>
+    <text x="220" y="162" font-size="11" fill="#34D399" class="mono">4.72x vs 28.8 tps</text>
+    <text x="220" y="178" font-size="10" fill="#94A3B8" class="body">WDDM spill baseline</text>
+
+    <!-- Bar 1 -->
+    <g class="bar-group" data-bar-row="qwen4-strata">
+      <text x="52" y="205" font-size="11" fill="#E2E8F0" class="mono bar-label">Strata AVX1+SM86 (MTP+PLE)</text>
+      <rect x="52" y="213" width="205" height="15" rx="4" fill="#1E293B" stroke="#334155" stroke-width="0.8" class="bar-track"/>
+      <rect x="52" y="213" width="186.0" height="15" rx="4" fill="url(#barStrataEmerald)" data-bar="qwen4-strata" class="anim-bar"/>
+      <text x="268" y="225" font-size="11" fill="#6EE7B7" class="mono bar-label">136.1 tps</text>
+    </g>
+
+    <!-- Bar 2 -->
+    <g class="bar-group" data-bar-row="qwen4-llama-tuned">
+      <text x="52" y="249" font-size="11" fill="#CBD5E1" class="mono bar-label">llama.cpp Tuned (AD-36/37)</text>
+      <rect x="52" y="257" width="205" height="15" rx="4" fill="#1E293B" stroke="#334155" stroke-width="0.8" class="bar-track"/>
+      <rect x="52" y="257" width="77.2" height="15" rx="4" fill="url(#barLlamaViolet)" data-bar="qwen4-llama-tuned" class="anim-bar"/>
+      <text x="268" y="269" font-size="11" fill="#DDD6FE" class="mono bar-label">56.5 tps</text>
+    </g>
+
+    <!-- Bar 3 -->
+    <g class="bar-group" data-bar-row="qwen4-llama-baseline">
+      <text x="52" y="293" font-size="11" fill="#94A3B8" class="mono bar-label">llama.cpp Baseline (spill)</text>
+      <rect x="52" y="301" width="205" height="14" rx="4" fill="#1E293B" stroke="#334155" stroke-width="0.8" class="bar-track"/>
+      <rect x="52" y="301" width="39.4" height="14" rx="4" fill="url(#barLlamaMuted)" data-bar="qwen4-llama-baseline" class="anim-bar"/>
+      <text x="268" y="312" font-size="11" fill="#94A3B8" class="mono bar-label">28.8 tps</text>
+    </g>
+
+    <text x="52" y="340" font-size="10" fill="#A7F3D0" class="mono">54.1 ms TTFT · 145.2 tps &gt;16.8K · 19303 MiB</text>
+  </g>
+
+  <!-- ==================== CARD 2: Inkling-2-Mini ==================== -->
+  <g class="engine-card" data-model="inkling-2-mini">
+    <rect x="418" y="82" width="364" height="274" rx="14" fill="url(#cardGradS)" stroke="#38BDF8" stroke-opacity="0.65" stroke-width="1.5" class="card-border"/>
+    <text x="438" y="110" font-size="16" class="card-head">Inkling-2-Mini</text>
+    <text x="438" y="130" font-size="11" fill="#94A3B8" class="mono">Looped MoE · dspark · FP8 KV</text>
+
+    <rect x="646" y="94" width="118" height="24" rx="12" fill="#0C2D48" stroke="#38BDF8" stroke-width="1.1"/>
+    <circle cx="662" cy="106" r="4" fill="#38BDF8">
+      <animate attributeName="opacity" values="0.35;1.0;0.35" dur="1.8s" begin="0.3s" repeatCount="indefinite"/>
+      <animateTransform attributeName="transform" type="scale" values="1;1.28;1" dur="1.8s" begin="0.3s" additive="sum" repeatCount="indefinite"/>
+    </circle>
+    <text x="713" y="110" text-anchor="middle" font-size="11" fill="#BAE6FD" class="mono">Strata 1.72x</text>
+
+    <text x="438" y="172" font-size="28" fill="#7DD3FC" class="kpi">79.6 tps</text>
+    <text x="598" y="162" font-size="11" fill="#38BDF8" class="mono">24.8 ms TTFT</text>
+    <text x="598" y="178" font-size="10" fill="#94A3B8" class="body">3963 MiB VRAM saved</text>
+
+    <!-- Bar 1 -->
+    <g class="bar-group" data-bar-row="inkling-strata">
+      <text x="438" y="205" font-size="11" fill="#E2E8F0" class="mono bar-label">strata-inkling (FP8 KV)</text>
+      <rect x="438" y="213" width="205" height="15" rx="4" fill="#1E293B" stroke="#334155" stroke-width="0.8" class="bar-track"/>
+      <rect x="438" y="213" width="108.8" height="15" rx="4" fill="url(#barStrataCyan)" data-bar="inkling-strata" class="anim-bar"/>
+      <text x="654" y="225" font-size="11" fill="#7DD3FC" class="mono bar-label">79.6 tps</text>
+    </g>
+
+    <!-- Bar 2 -->
+    <g class="bar-group" data-bar-row="inkling-llama">
+      <text x="438" y="249" font-size="11" fill="#CBD5E1" class="mono bar-label">llama.cpp CUDA (AD-37)</text>
+      <rect x="438" y="257" width="205" height="15" rx="4" fill="#1E293B" stroke="#334155" stroke-width="0.8" class="bar-track"/>
+      <rect x="438" y="257" width="63.2" height="15" rx="4" fill="url(#barLlamaViolet)" data-bar="inkling-llama" class="anim-bar"/>
+      <text x="654" y="269" font-size="11" fill="#DDD6FE" class="mono bar-label">46.2 tps</text>
+    </g>
+
+    <!-- Bar 3 -->
+    <g class="bar-group" data-bar-row="inkling-post15k">
+      <text x="438" y="293" font-size="11" fill="#94A3B8" class="mono bar-label">strata-inkling (&gt;15K ctx)</text>
+      <rect x="438" y="301" width="205" height="14" rx="4" fill="#1E293B" stroke="#334155" stroke-width="0.8" class="bar-track"/>
+      <rect x="438" y="301" width="92.7" height="14" rx="4" fill="#0EA5E9" fill-opacity="0.72" data-bar="inkling-post15k" class="anim-bar"/>
+      <text x="654" y="312" font-size="11" fill="#BAE6FD" class="mono bar-label">67.8 tps</text>
+    </g>
+
+    <text x="438" y="340" font-size="10" fill="#BAE6FD" class="mono">1533.6 tps prefill · 14256 vs 18219 MiB</text>
+  </g>
+
+  <!-- ==================== CARD 3: Qwen3.8-27B ==================== -->
+  <g class="engine-card" data-model="qwen3.8-27b">
+    <rect x="804" y="82" width="364" height="274" rx="14" fill="url(#cardGradS)" stroke="#A78BFA" stroke-opacity="0.65" stroke-width="1.5" class="card-border"/>
+    <text x="824" y="110" font-size="16" class="card-head">Qwen3.8-27B</text>
+    <text x="824" y="130" font-size="11" fill="#94A3B8" class="mono">Dense qwen35 · 100% VRAM</text>
+
+    <rect x="1032" y="94" width="118" height="24" rx="12" fill="#2E1065" stroke="#A78BFA" stroke-width="1.1"/>
+    <circle cx="1048" cy="106" r="4" fill="#A78BFA">
+      <animate attributeName="opacity" values="0.35;1.0;0.35" dur="1.8s" begin="0.6s" repeatCount="indefinite"/>
+      <animateTransform attributeName="transform" type="scale" values="1;1.28;1" dur="1.8s" begin="0.6s" additive="sum" repeatCount="indefinite"/>
+    </circle>
+    <text x="1100" y="110" text-anchor="middle" font-size="11" fill="#EDE9FE" class="mono">llama.cpp</text>
+
+    <text x="824" y="172" font-size="28" fill="#DDD6FE" class="kpi">43.9 tps</text>
+    <text x="984" y="162" font-size="11" fill="#C4B5FD" class="mono">53.6 tps &gt;16.8K</text>
+    <text x="984" y="178" font-size="10" fill="#94A3B8" class="body">GPU MTP + q4_0 KV</text>
+
+    <!-- Bar 1 -->
+    <g class="bar-group" data-bar-row="qwen38-llama-fast">
+      <text x="824" y="205" font-size="11" fill="#E2E8F0" class="mono bar-label">llama.cpp 100% VRAM MTP</text>
+      <rect x="824" y="213" width="205" height="15" rx="4" fill="#1E293B" stroke="#334155" stroke-width="0.8" class="bar-track"/>
+      <rect x="824" y="213" width="60.0" height="15" rx="4" fill="url(#barLlamaViolet)" data-bar="qwen38-llama-fast" class="anim-bar"/>
+      <text x="1040" y="225" font-size="11" fill="#DDD6FE" class="mono bar-label">43.9 tps</text>
+    </g>
+
+    <!-- Bar 2 -->
+    <g class="bar-group" data-bar-row="qwen38-llama-post16k">
+      <text x="824" y="249" font-size="11" fill="#CBD5E1" class="mono bar-label">llama.cpp (&gt;16.8K ctx)</text>
+      <rect x="824" y="257" width="205" height="15" rx="4" fill="#1E293B" stroke="#334155" stroke-width="0.8" class="bar-track"/>
+      <rect x="824" y="257" width="73.2" height="15" rx="4" fill="#8B5CF6" fill-opacity="0.85" data-bar="qwen38-llama-post16k" class="anim-bar"/>
+      <text x="1040" y="269" font-size="11" fill="#EDE9FE" class="mono bar-label">53.6 tps</text>
+    </g>
+
+    <!-- Bar 3 (Architecture Guard) -->
+    <g class="bar-group" data-bar-row="qwen38-strata-guard">
+      <text x="824" y="293" font-size="11" fill="#94A3B8" class="mono bar-label">Strata (MoE-only guard)</text>
+      <rect x="824" y="301" width="205" height="14" rx="4" fill="#0F172A" stroke="#475569" stroke-dasharray="4 3" stroke-width="1" class="bar-track"/>
+      <text x="1040" y="312" font-size="11" fill="#94A3B8" class="mono bar-label">exit 2 (dense)</text>
+    </g>
+
+    <text x="824" y="340" font-size="10" fill="#DDD6FE" class="mono">258.1 ms TTFT · 1006.4 tps prefill · 19089 MiB</text>
+  </g>
+
+  <!-- ==================== BOTTOM LEFT: TELEMETRY MATRIX ==================== -->
+  <rect x="32" y="376" width="688" height="260" rx="14" fill="url(#cardGradS)" stroke="#334155" stroke-width="1.4"/>
+  <text x="52" y="404" font-size="15" class="card-head">262K Multi-LoRA + KVTC Telemetry Matrix</text>
+  <circle cx="696" cy="398" r="4" fill="#34D399">
+    <animate attributeName="opacity" values="0.3;1.0;0.3" dur="2.2s" repeatCount="indefinite"/>
+  </circle>
+
+  <!-- Column headers -->
+  <text x="52" y="430" font-size="10" fill="#94A3B8" class="mono">MODEL &amp; ENGINE</text>
+  <text x="250" y="430" font-size="10" fill="#94A3B8" class="mono">DECODE</text>
+  <text x="345" y="430" font-size="10" fill="#94A3B8" class="mono">POST-16K</text>
+  <text x="445" y="430" font-size="10" fill="#94A3B8" class="mono">PREFILL</text>
+  <text x="545" y="430" font-size="10" fill="#94A3B8" class="mono">TTFT</text>
+  <text x="632" y="430" font-size="10" fill="#94A3B8" class="mono">PEAK VRAM</text>
+
+  <!-- Matrix Rows (zero pipe separators; each cell positioned cleanly) -->
+  <g class="bar-group" data-row="qwen4-strata">
+    <rect x="46" y="440" width="660" height="28" rx="6" fill="#0B241E" fill-opacity="0.72" class="bar-track"/>
+    <text x="54" y="458" font-size="11" fill="#6EE7B7" class="mono bar-label">Qwen4 · Strata</text>
+    <text x="250" y="458" font-size="11" fill="#ECFDF5" class="mono">136.1 tps</text>
+    <text x="345" y="458" font-size="11" fill="#6EE7B7" class="mono">145.2 tps</text>
+    <text x="445" y="458" font-size="11" fill="#A7F3D0" class="mono">3670.9 tps</text>
+    <text x="545" y="458" font-size="11" fill="#CBD5E1" class="mono">54.1 ms</text>
+    <text x="632" y="458" font-size="11" fill="#CBD5E1" class="mono">19303 MiB</text>
+  </g>
+
+  <g class="bar-group" data-row="qwen4-llama">
+    <rect x="46" y="474" width="660" height="28" rx="6" fill="#131D33" fill-opacity="0.72" class="bar-track"/>
+    <text x="54" y="492" font-size="11" fill="#CBD5E1" class="mono bar-label">Qwen4 · llama.cpp</text>
+    <text x="250" y="492" font-size="11" fill="#E2E8F0" class="mono">56.5 tps</text>
+    <text x="345" y="492" font-size="11" fill="#94A3B8" class="mono">69.2 max</text>
+    <text x="445" y="492" font-size="11" fill="#94A3B8" class="mono">1735.2 tps</text>
+    <text x="545" y="492" font-size="11" fill="#94A3B8" class="mono">AD-36 tuned</text>
+    <text x="632" y="492" font-size="11" fill="#94A3B8" class="mono">19539 MiB</text>
+  </g>
+
+  <g class="bar-group" data-row="inkling-strata">
+    <rect x="46" y="508" width="660" height="28" rx="6" fill="#0B2239" fill-opacity="0.72" class="bar-track"/>
+    <text x="54" y="526" font-size="11" fill="#7DD3FC" class="mono bar-label">Inkling-2 · Strata</text>
+    <text x="250" y="526" font-size="11" fill="#F0F9FF" class="mono">79.6 tps</text>
+    <text x="345" y="526" font-size="11" fill="#7DD3FC" class="mono">67.8 tps</text>
+    <text x="445" y="526" font-size="11" fill="#BAE6FD" class="mono">1533.6 tps</text>
+    <text x="545" y="526" font-size="11" fill="#CBD5E1" class="mono">24.8 ms</text>
+    <text x="632" y="526" font-size="11" fill="#6EE7B7" class="mono">14256 MiB</text>
+  </g>
+
+  <g class="bar-group" data-row="inkling-llama">
+    <rect x="46" y="542" width="660" height="28" rx="6" fill="#131D33" fill-opacity="0.72" class="bar-track"/>
+    <text x="54" y="560" font-size="11" fill="#CBD5E1" class="mono bar-label">Inkling-2 · llama.cpp</text>
+    <text x="250" y="560" font-size="11" fill="#E2E8F0" class="mono">46.2 tps</text>
+    <text x="345" y="560" font-size="11" fill="#94A3B8" class="mono">48.0 tps</text>
+    <text x="445" y="560" font-size="11" fill="#94A3B8" class="mono">1272.1 tps</text>
+    <text x="545" y="560" font-size="11" fill="#94A3B8" class="mono">214.5 ms</text>
+    <text x="632" y="560" font-size="11" fill="#94A3B8" class="mono">18219 MiB</text>
+  </g>
+
+  <g class="bar-group" data-row="qwen38-llama">
+    <rect x="46" y="576" width="660" height="28" rx="6" fill="#1B1638" fill-opacity="0.72" class="bar-track"/>
+    <text x="54" y="594" font-size="11" fill="#DDD6FE" class="mono bar-label">Qwen3.8 · llama.cpp</text>
+    <text x="250" y="594" font-size="11" fill="#F5F3FF" class="mono">43.9 tps</text>
+    <text x="345" y="594" font-size="11" fill="#C4B5FD" class="mono">53.6 tps</text>
+    <text x="445" y="594" font-size="11" fill="#C4B5FD" class="mono">1006.4 tps</text>
+    <text x="545" y="594" font-size="11" fill="#CBD5E1" class="mono">258.1 ms</text>
+    <text x="632" y="594" font-size="11" fill="#CBD5E1" class="mono">19089 MiB</text>
+  </g>
+
+  <text x="52" y="622" font-size="10" fill="#64748B" class="mono">All runs verified at 262,144 ctx with 10 loaded LoRAs + .kvtc cartridges over SwarmGateway</text>
+
+  <!-- ==================== BOTTOM RIGHT: PREFILL &amp; ENGINE AUTO POLICY ==================== -->
+  <rect x="740" y="376" width="428" height="260" rx="14" fill="url(#cardGradS)" stroke="#38BDF8" stroke-opacity="0.55" stroke-width="1.4"/>
+  <text x="760" y="404" font-size="15" class="card-head">Prefill Speedup &amp; --engine auto Policy</text>
+
+  <!-- Prefill bars -->
+  <g class="bar-group" data-bar-row="prefill-qwen4">
+    <text x="760" y="432" font-size="11" fill="#6EE7B7" class="mono bar-label">Qwen4 Prefill · 2.12x</text>
+    <rect x="760" y="440" width="260" height="12" rx="4" fill="#1E293B" class="bar-track"/>
+    <rect x="760" y="440" width="238.6" height="12" rx="4" fill="url(#barStrataEmerald)" class="anim-bar"/>
+    <text x="1030" y="450" font-size="11" fill="#6EE7B7" class="mono bar-label">3670.9 tps</text>
+    <rect x="760" y="456" width="260" height="10" rx="3" fill="#1E293B"/>
+    <rect x="760" y="456" width="112.8" height="10" rx="3" fill="#64748B" class="anim-bar"/>
+    <text x="1030" y="465" font-size="10" fill="#94A3B8" class="mono">1735.2 tps</text>
+  </g>
+
+  <g class="bar-group" data-bar-row="prefill-inkling">
+    <text x="760" y="492" font-size="11" fill="#7DD3FC" class="mono bar-label">Inkling Prefill · 1.21x</text>
+    <rect x="760" y="500" width="260" height="12" rx="4" fill="#1E293B" class="bar-track"/>
+    <rect x="760" y="500" width="99.7" height="12" rx="4" fill="url(#barStrataCyan)" class="anim-bar"/>
+    <text x="1030" y="510" font-size="11" fill="#7DD3FC" class="mono bar-label">1533.6 tps</text>
+    <rect x="760" y="516" width="260" height="10" rx="3" fill="#1E293B"/>
+    <rect x="760" y="516" width="82.7" height="10" rx="3" fill="#64748B" class="anim-bar"/>
+    <text x="1030" y="525" font-size="10" fill="#94A3B8" class="mono">1272.1 tps</text>
+  </g>
+
+  <!-- Routing policy boxes -->
+  <path d="M 760,552 L 1148,552" fill="none" stroke="#334155" stroke-width="1.5" class="rail-dash"/>
+  <circle cy="552" r="3.5" fill="#34D399">
+    <animate attributeName="cx" values="765;1143;765" dur="4.2s" repeatCount="indefinite"/>
+  </circle>
+
+  <rect x="760" y="566" width="186" height="54" rx="9" fill="#08241E" stroke="#10B981" stroke-width="1"/>
+  <text x="772" y="586" font-size="11" fill="#34D399" class="mono">MoE (qwen4 / inkling)</text>
+  <text x="772" y="605" font-size="10" fill="#CBD5E1" class="mono">-&gt; Strata AVX1+SM86</text>
+
+  <rect x="962" y="566" width="186" height="54" rx="9" fill="#1E143B" stroke="#A78BFA" stroke-width="1"/>
+  <text x="974" y="586" font-size="11" fill="#C4B5FD" class="mono">Dense (qwen35 / 27B)</text>
+  <text x="974" y="605" font-size="10" fill="#CBD5E1" class="mono">-&gt; llama.cpp 100% VRAM</text>
+
+  <!-- Footer -->
+  <text x="600" y="662" text-anchor="middle" font-size="11" fill="#64748B" class="mono">Receipt: artifacts/receipts/strata_all_models_262k_lora_kvtc_shootout.json · Pure CSS/SMIL SVG (Zero &lt;script&gt;)</text>
+</svg>

@@ -1,6 +1,8 @@
 # Agent harness & local planning control plane (never push to public GitHub)
 .antigravity/
 .asw/
+.agents/
+.memlog.md
 
 # Datasets, model weights, external runtimes, and binary archives (never push to GitHub)
 datasets/
@@ -8,6 +10,8 @@ models/
 vendor/
 llama.cpp/
 integrations/
+runtime_engines/
+runtime_swarm/
 server_backup/
 *.gguf
 *.kvtc

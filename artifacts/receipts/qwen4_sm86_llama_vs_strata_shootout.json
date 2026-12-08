@@ -1,0 +1,115 @@
+{
+  "receipt_type": "qwen4_sm86_262k_engine_shootout",
+  "plan_slug": "qwen4-sm86-decode-acceleration",
+  "host_profile": "20 GB VRAM SM86 GPU + AVX1 host CPU (Windows + WSL2 CUDA 12.6)",
+  "model": "Qwen4-35B-A3B-UD-IQ3_S",
+  "ctx_size": 262144,
+  "vram_ceiling_mib": 19550,
+  "baseline_before_tuning": {
+    "engine": "llama.cpp",
+    "issues_diagnosed": [
+      "duplicate -ot flags dropped first per_layer_token_embd override warning and regex blk.(3[2-9]|40) offloaded blk.40 MTP drafter plus 8 MoE layers onto AVX1 CPU",
+      "redundant POST /lora-adapters on unchanged adapter selections invalidated llama.cpp CUDA Graphs",
+      "static 262144 KV allocation prevented 40/40 MoE residency without WDDM shared memory spill"
+    ],
+    "decode_tps": 28.81,
+    "prefill_tps": 830.1,
+    "ttft_ms": 910.4
+  },
+  "tuned_llama_cpp_candidates": {
+    "strict_vram_cap_winner": {
+      "name": "swarm_6lora_blk38_ngram8",
+      "engine": "llama.cpp (b13056-cu124)",
+      "gpu_moe_layers": "38/40 (blk.0..37 on GPU, blk.38..39 MoE on CPU, blk.40 on GPU)",
+      "ot_count": 1,
+      "deprecated_ot_warnings": 0,
+      "lora_hotpool_count": 6,
+      "spec_type": "ngram-mod (n=8)",
+      "vram_idle_mib": 19459,
+      "vram_peak_mib": 19539,
+      "fast_decode_tps": 56.46,
+      "standard_thinking_tps": 50.41,
+      "prefill_8k_tps": 1358.12,
+      "ttft_fast_ms": 250.03,
+      "boot_s": 8.11
+    },
+    "extended_vram_probe": {
+      "name": "swarm_6lora_blk39_ngram8",
+      "engine": "llama.cpp (b13056-cu124)",
+      "gpu_moe_layers": "39/40 (blk.0..38 on GPU, blk.39 MoE on CPU, blk.40 on GPU)",
+      "ot_count": 1,
+      "deprecated_ot_warnings": 0,
+      "lora_hotpool_count": 6,
+      "spec_type": "ngram-mod (n=8)",
+      "vram_idle_mib": 19810,
+      "vram_peak_mib": 19916,
+      "fast_decode_tps": 69.16,
+      "standard_thinking_tps": 59.4,
+      "prefill_8k_tps": 1580.65,
+      "ttft_fast_ms": 161.69,
+      "boot_s": 7.36
+    },
+    "gpu_mtp_draft_probe": {
+      "name": "swarm_8lora_blk33_gpu_mtp3",
+      "engine": "llama.cpp (b13056-cu124)",
+      "gpu_moe_layers": "33/40 (second 262K draft KV context consumed 1.15 GiB VRAM)",
+      "draft_acceptance": 0.46316,
+      "draft_mean_len": 2.353,
+      "vram_peak_mib": 19370,
+      "fast_decode_tps": 39.38,
+      "prefill_8k_tps": 1136.58
+    }
+  },
+  "compiled_strata_candidates": {
+    "build_target": "runtime_engines/strata-q4-lite-avx-sm86/strata",
+    "cmake_flags": [
+      "-DSTRATA_GEOMETRY=q4_lite",
+      "-DSTRATA_ISA_FLOOR=avx",
+      "-DCMAKE_CUDA_ARCHITECTURES=86",
+      "-DSTRATA_ENABLE_CUDA=ON",
+      "-DSTRATA_NATIVE_EXPERTS=ON"
+    ],
+    "elf_postprocess": "objcopy --remove-section=.note.gnu.property (allows dynamic runtime CPUID dispatch on AVX1 host without ld.so x86-64-v3 rejection)",
+    "q4_0_kv": {
+      "name": "strata_qwen4_262k_q4_0",
+      "status": "OK",
+      "gpu_moe_residency": "10240/10240 experts (100% 40/40 layers in VRAM via elastic --kv-grow)",
+      "cuda_graph": "100% VRAM resident zero-doorbell CUDA Graph (verify windows 1,2,3,4,12)",
+      "vram_idle_mib": 19239,
+      "vram_peak_mib": 19323,
+      "fast_decode_tps": 167.22,
+      "standard_thinking_tps": 163.06,
+      "prefill_8k_tps": 3903.49,
+      "prefill_8k_decode_tps": 162.99,
+      "gateway_kvtc_e2e_tps": 94.66,
+      "ttft_fast_ms": 157.72,
+      "ttft_standard_ms": 181.92
+    },
+    "int8_kv": {
+      "name": "strata_qwen4_262k_int8",
+      "status": "OK",
+      "vram_idle_mib": 19268,
+      "vram_peak_mib": 19446,
+      "fast_decode_tps": 147.93,
+      "standard_thinking_tps": 158.26,
+      "prefill_8k_tps": 3976.34,
+      "prefill_8k_decode_tps": 175.6,
+      "gateway_kvtc_e2e_tps": 78.45,
+      "ttft_fast_ms": 168.04,
+      "ttft_standard_ms": 191.85
+    }
+  },
+  "ad38_decision_gate": {
+    "winner_engine": "strata",
+    "winner_profile": "strata_qwen4_262k_q4_0",
+    "strata_fast_decode_tps": 167.22,
+    "llama_strict_cap_decode_tps": 56.46,
+    "llama_extended_cap_decode_tps": 69.16,
+    "gain_vs_strict_llama_pct": 196.18,
+    "gain_vs_extended_llama_pct": 141.79,
+    "speedup_vs_original_28_81_baseline_x": 5.8,
+    "prefill_speedup_vs_original_830_1_baseline_x": 4.7,
+    "ad38_threshold_pct": 10.0,
+    "require_strata_runtime_gguf_lora_implementation": true
+  }
+}

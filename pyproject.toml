@@ -26,6 +26,13 @@ lora-cartridge = "cartridge_forge.cli:main"
 where = ["src"]
 include = ["cartridge_forge*"]
 
+[tool.setuptools.package-data]
+cartridge_forge = [
+    "strata_lora/*.hpp",
+    "strata_lora/*.cu",
+    "strata_lora/*.patch",
+]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]

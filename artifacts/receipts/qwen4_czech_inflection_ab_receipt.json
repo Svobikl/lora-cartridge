@@ -1,0 +1,148 @@
+{
+  "dry_run": true,
+  "model": "qwen4-35b-a3b",
+  "counts": {
+    "cs": 20,
+    "en": 5,
+    "total": 25
+  },
+  "categories": [
+    "agreement",
+    "cases",
+    "en_code",
+    "en_constraint",
+    "en_diff",
+    "en_sql",
+    "en_tool",
+    "numerals",
+    "register_gec",
+    "tech_no_anglicisms"
+  ],
+  "cases": [
+    {
+      "id": "cs_case_genitive_pl",
+      "lang": "cs",
+      "category": "cases"
+    },
+    {
+      "id": "cs_case_dative",
+      "lang": "cs",
+      "category": "cases"
+    },
+    {
+      "id": "cs_case_accusative_animacy",
+      "lang": "cs",
+      "category": "cases"
+    },
+    {
+      "id": "cs_case_vocative",
+      "lang": "cs",
+      "category": "cases"
+    },
+    {
+      "id": "cs_case_locative",
+      "lang": "cs",
+      "category": "cases"
+    },
+    {
+      "id": "cs_case_instrumental",
+      "lang": "cs",
+      "category": "cases"
+    },
+    {
+      "id": "cs_case_all_7_paradigm",
+      "lang": "cs",
+      "category": "cases"
+    },
+    {
+      "id": "cs_agree_mixed_subjects",
+      "lang": "cs",
+      "category": "agreement"
+    },
+    {
+      "id": "cs_agree_compound_masculine_animate",
+      "lang": "cs",
+      "category": "agreement"
+    },
+    {
+      "id": "cs_agree_neuter_plural",
+      "lang": "cs",
+      "category": "agreement"
+    },
+    {
+      "id": "cs_agree_body_parts_dual",
+      "lang": "cs",
+      "category": "agreement"
+    },
+    {
+      "id": "cs_numerals_3_vs_5",
+      "lang": "cs",
+      "category": "numerals"
+    },
+    {
+      "id": "cs_numerals_dve_fem_neut",
+      "lang": "cs",
+      "category": "numerals"
+    },
+    {
+      "id": "cs_numerals_instrumental_4_5",
+      "lang": "cs",
+      "category": "numerals"
+    },
+    {
+      "id": "cs_tech_translate_no_anglicism",
+      "lang": "cs",
+      "category": "tech_no_anglicisms"
+    },
+    {
+      "id": "cs_tech_explain_quant_lora",
+      "lang": "cs",
+      "category": "tech_no_anglicisms"
+    },
+    {
+      "id": "cs_tech_rewrite_pr_pipeline",
+      "lang": "cs",
+      "category": "tech_no_anglicisms"
+    },
+    {
+      "id": "cs_register_formal_vykani",
+      "lang": "cs",
+      "category": "register_gec"
+    },
+    {
+      "id": "cs_register_informal_tykani",
+      "lang": "cs",
+      "category": "register_gec"
+    },
+    {
+      "id": "cs_gec_multi_error_sentence",
+      "lang": "cs",
+      "category": "register_gec"
+    },
+    {
+      "id": "en_code_python_dedup",
+      "lang": "en",
+      "category": "en_code"
+    },
+    {
+      "id": "en_unified_diff_timeout",
+      "lang": "en",
+      "category": "en_diff"
+    },
+    {
+      "id": "en_json_tool_weather",
+      "lang": "en",
+      "category": "en_tool"
+    },
+    {
+      "id": "en_sql_users_query",
+      "lang": "en",
+      "category": "en_sql"
+    },
+    {
+      "id": "en_reasoning_no_commas",
+      "lang": "en",
+      "category": "en_constraint"
+    }
+  ]
+}

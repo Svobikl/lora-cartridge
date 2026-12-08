@@ -14,12 +14,15 @@ if str(_SRC_DIR) not in sys.path:
     sys.path.insert(0, str(_SRC_DIR))
 
 from cartridge_forge.installer import (
+    INSTALL_ENGINES,
     INSTALL_MODELS,
     INSTALL_PROFILES,
     MODEL_QUANT_CATALOGS,
     InstallerError,
     detect_hardware_profile,
+    resolve_install_engine,
     resolve_llama_cmake_flags,
+    resolve_strata_cmake_flags,
     resolve_vllm_launch_spec,
     run_install,
 )
@@ -59,6 +62,38 @@ def _prompt_quant_for_model(model_key: str) -> str:
     return choice
 
 
+def _prompt_engine_for_model(model_key: str, hw_profile: dict) -> str:
+    """Interactively prompt the user to pick the inference engine (Enter = Recommended default)."""
+    recommended, _ = resolve_install_engine("auto", model_key, hw_profile)
+    if recommended == "strata":
+        options = ["strata", "llama-cpp", "auto"]
+    else:
+        options = ["llama-cpp", "strata", "auto"]
+    descriptions = {
+        "strata": "Strata (CUDA SM80+ MoE Qwen4/Inkling + GGUF Multi-LoRA + 262K KV)",
+        "llama-cpp": "llama.cpp (Universal CPU / Metal / CUDA GGUF server)",
+        "auto": "Automatic per-model routing (Strata for CUDA MoE, llama-cpp otherwise)",
+    }
+    print(f"\nSelect inference engine for model '{model_key}':", file=sys.stderr)
+    for idx, eng in enumerate(options, start=1):
+        rec = " [Recommended default]" if eng == recommended else ""
+        print(f"  [{idx}] {eng:10s}{rec} — {descriptions[eng]}", file=sys.stderr)
+    try:
+        choice = input(f"Enter choice [1-{len(options)}] or engine name (default 1 = {recommended}): ").strip()
+    except EOFError:
+        return recommended
+    if not choice:
+        return recommended
+    if choice.isdigit():
+        num = int(choice)
+        if 1 <= num <= len(options):
+            return options[num - 1]
+    norm = choice.lower()
+    if norm in {"llama.cpp", "llama_cpp", "llamacpp"}:
+        return "llama-cpp"
+    return norm
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="install.py",
@@ -95,9 +130,20 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Skip interactive quantization prompt and use the Recommended 3-bit default(s).",
     )
+    parser.add_argument(
+        "--engine",
+        choices=INSTALL_ENGINES,
+        default=None,
+        help=(
+            "Inference engine: 'auto' (Strata for MoE Qwen4/Inkling on CUDA SM80+, llama-cpp for Qwen3.8/CPU/Metal), "
+            "'strata', or 'llama-cpp'. Omit in an interactive terminal to choose from the engine menu."
+        ),
+    )
     parser.add_argument("--include-homelab", action="store_true", help="Include 15 CC-BY-NC homelab cartridges")
     parser.add_argument("--dry-run", action="store_true", help="Print resolved hardware & download plan without I/O")
     parser.add_argument("--build-llama-cpp", action="store_true", help="Clone & build pinned llama.cpp")
+    parser.add_argument("--build-strata", action="store_true", help="Clone, apply GGUF LoRA overlay, and build pinned Strata")
+    parser.add_argument("--build-engine", action="store_true", help="Build the selected engine (Strata or llama.cpp)")
     parser.add_argument(
         "--with-mlx",
         action="store_true",
@@ -118,19 +164,24 @@ def main(argv: list[str] | None = None) -> int:
                 "status": "OK",
                 "hardware_profile": hw,
                 "llama_cmake_flags": resolve_llama_cmake_flags(hw),
+                "strata_cmake_flags": resolve_strata_cmake_flags(hw),
                 "vllm_launch_spec": resolve_vllm_launch_spec(hw, "qwen3.8-27b") if hw.get("vllm_ready") else None,
             }
         else:
             qwen_q = args.qwen_quant
             inkling_q = args.inkling_quant
             qwen4_q = args.qwen4_quant
-            interactive_ok = (
+            hw_override = None
+            eff_engine = args.engine if args.engine is not None else "auto"
+            interactive_tty = (
                 not args.dry_run
                 and not args.non_interactive
-                and args.quant is None
                 and sys.stdin.isatty()
             )
-            if interactive_ok:
+            if interactive_tty and args.engine is None:
+                hw_override = detect_hardware_profile()
+                eff_engine = _prompt_engine_for_model(str(args.model), hw_override)
+            if interactive_tty and args.quant is None:
                 m_sel = str(args.model)
                 if m_sel in {"both", "all", "qwen"} and qwen_q is None:
                     qwen_q = _prompt_quant_for_model("qwen")
@@ -139,19 +190,25 @@ def main(argv: list[str] | None = None) -> int:
                 if m_sel in {"all", "qwen4"} and qwen4_q is None:
                     qwen4_q = _prompt_quant_for_model("qwen4")
 
-            payload = run_install(
-                install_dir=Path(args.install_dir),
-                profile=str(args.profile),
-                model=str(args.model),
-                quant=args.quant,
-                qwen_quant=qwen_q,
-                inkling_quant=inkling_q,
-                qwen4_quant=qwen4_q,
-                include_homelab=bool(args.include_homelab),
-                dry_run=bool(args.dry_run),
-                build_llama_cpp=bool(args.build_llama_cpp),
-                with_mlx=bool(args.with_mlx),
-            )
+            install_kwargs = {
+                "install_dir": Path(args.install_dir),
+                "profile": str(args.profile),
+                "model": str(args.model),
+                "quant": args.quant,
+                "qwen_quant": qwen_q,
+                "inkling_quant": inkling_q,
+                "qwen4_quant": qwen4_q,
+                "engine": str(eff_engine),
+                "include_homelab": bool(args.include_homelab),
+                "dry_run": bool(args.dry_run),
+                "build_llama_cpp": bool(args.build_llama_cpp),
+                "build_strata": bool(args.build_strata),
+                "build_engine": bool(args.build_engine),
+                "with_mlx": bool(args.with_mlx),
+            }
+            if hw_override is not None:
+                install_kwargs["hw_profile"] = hw_override
+            payload = run_install(**install_kwargs)
     except (InstallerError, OSError, ValueError) as exc:
         print(json.dumps({"status": "ERROR", "error": str(exc)}), file=sys.stderr)
         return 1

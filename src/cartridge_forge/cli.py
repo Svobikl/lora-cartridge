@@ -28,6 +28,9 @@ from cartridge_forge.swarm_trainer import (
     train_all_swarm,
 )
 from cartridge_forge.installer import (
+    INSTALL_ENGINES,
+    INSTALL_MODELS,
+    INSTALL_PROFILES,
     detect_hardware_profile,
     resolve_llama_cmake_flags,
     resolve_vllm_launch_spec,
@@ -424,6 +427,8 @@ def _create_gateway_http_server(
     inkling_url: str = "http://127.0.0.1:8081",
     lora_scale: float = 0.35,
     cartridge_lru_capacity: int = 16,
+    qwen4_url: str | None = None,
+    backend_engine: str = "llama-cpp",
 ) -> ThreadingHTTPServer:
     gateway = load_swarm_gateway_from_index(
         swarm_index_path=swarm_index_path,
@@ -432,6 +437,10 @@ def _create_gateway_http_server(
         lazy_cartridges=True,
         default_lora_scale=lora_scale,
         cartridge_lru_capacity=cartridge_lru_capacity,
+    )
+    gateway.configure_backend(
+        backend_engine=backend_engine,
+        qwen4_backend_url=qwen4_url,
     )
 
     class _GatewayHandler(BaseHTTPRequestHandler):
@@ -454,7 +463,10 @@ def _create_gateway_http_server(
                     {
                         "status": "ok",
                         "qwen_backend_url": gateway.qwen_backend_url,
+                        "qwen4_backend_url": gateway.qwen4_backend_url,
                         "inkling_backend_url": gateway.inkling_backend_url,
+                        "backend_engine": gateway.backend_engine,
+                        "supports_runtime_lora": gateway.supports_runtime_lora,
                         "indexed_loras": gateway.orchestrator.lora_manager.indexed_lora_count,
                         "indexed_cartridges": gateway.orchestrator.indexed_cartridge_count,
                         "kvtc_cartridges": len(gateway._kvtc_cartridges),
@@ -570,7 +582,18 @@ def _build_parser() -> argparse.ArgumentParser:
     p_serve.add_argument("--host", default="127.0.0.1", help="Bind host (default: 127.0.0.1)")
     p_serve.add_argument("--port", type=int, default=8090, help="Bind port (default: 8090)")
     p_serve.add_argument("--qwen-url", default="http://127.0.0.1:8080", help="Upstream Qwen backend URL")
+    p_serve.add_argument(
+        "--qwen4-url",
+        default=None,
+        help="Upstream Qwen4-35B-A3B backend URL (defaults to --qwen-url)",
+    )
     p_serve.add_argument("--inkling-url", default="http://127.0.0.1:8081", help="Upstream Inkling backend URL")
+    p_serve.add_argument(
+        "--backend-engine",
+        default="llama-cpp",
+        choices=["llama-cpp", "llama.cpp", "vllm", "strata", "sglang"],
+        help="Upstream inference backend engine (default: llama-cpp)",
+    )
     p_serve.add_argument("--lora-scale", type=float, default=0.35, help="Active LoRA adapter scale (default: 0.35)")
     p_serve.add_argument("--cartridge-lru", type=int, default=16, help="Max decompressed KVTC Cartridges in RAM (default: 16)")
 
@@ -584,9 +607,23 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Download upstream GGUFs + Svobikl/lora-cartridge HF bundle, patch Jinja & swarm_index",
     )
     p_install.add_argument("--install-dir", default=".", help="Destination install directory (default: .)")
+    p_install.add_argument("--profile", choices=INSTALL_PROFILES, default="basic", help="Bundle profile")
+    p_install.add_argument("-m", "--model", choices=INSTALL_MODELS, default="both", help="Model selection")
+    p_install.add_argument("--quant", default=None, help="Base GGUF quantization")
+    p_install.add_argument("--qwen-quant", default=None, help="Override quantization for Qwen3.8-27B")
+    p_install.add_argument("--inkling-quant", default=None, help="Override quantization for Inkling-2-Mini")
+    p_install.add_argument("--qwen4-quant", default=None, help="Override quantization for Qwen4-35B-A3B")
+    p_install.add_argument(
+        "--engine",
+        choices=INSTALL_ENGINES,
+        default="auto",
+        help="Inference engine (auto|strata|llama-cpp)",
+    )
     p_install.add_argument("--include-homelab", action="store_true", help="Also download 15 CC-BY-NC homelab cartridges")
     p_install.add_argument("--dry-run", action="store_true", help="Resolve hardware & download plan without network I/O")
     p_install.add_argument("--build-llama-cpp", action="store_true", help="Clone & build pinned llama.cpp with ISA-safe flags")
+    p_install.add_argument("--build-strata", action="store_true", help="Clone, apply GGUF LoRA overlay, and build pinned Strata")
+    p_install.add_argument("--build-engine", action="store_true", help="Build whichever engine is selected")
     p_install.add_argument(
         "--with-mlx",
         action="store_true",
@@ -643,6 +680,8 @@ def main(argv: list[str] | None = None) -> int:
                 inkling_url=str(args.inkling_url),
                 lora_scale=float(args.lora_scale),
                 cartridge_lru_capacity=int(args.cartridge_lru),
+                qwen4_url=str(args.qwen4_url) if args.qwen4_url else None,
+                backend_engine=str(args.backend_engine),
             )
             print(
                 json.dumps(
@@ -650,6 +689,8 @@ def main(argv: list[str] | None = None) -> int:
                         "status": "SERVING",
                         "host": args.host,
                         "port": int(server.server_address[1]),
+                        "backend_engine": str(args.backend_engine),
+                        "qwen4_url": str(args.qwen4_url) if args.qwen4_url else str(args.qwen_url),
                         "swarm_index": Path(args.swarm_index).as_posix(),
                     }
                 ),
@@ -673,9 +714,18 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command == "install":
             result = run_install(
                 install_dir=Path(args.install_dir),
+                profile=str(args.profile),
+                model=str(args.model),
+                quant=args.quant,
+                qwen_quant=args.qwen_quant,
+                inkling_quant=args.inkling_quant,
+                qwen4_quant=args.qwen4_quant,
+                engine=str(args.engine),
                 include_homelab=bool(args.include_homelab),
                 dry_run=bool(args.dry_run),
                 build_llama_cpp=bool(args.build_llama_cpp),
+                build_strata=bool(args.build_strata),
+                build_engine=bool(args.build_engine),
                 with_mlx=bool(args.with_mlx),
             )
         else:

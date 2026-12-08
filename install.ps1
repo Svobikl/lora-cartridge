@@ -7,10 +7,13 @@ param(
     [string]$QwenQuant = "",
     [string]$InklingQuant = "",
     [string]$Qwen4Quant = "",
+    [string]$Engine = "",
     [switch]$NonInteractive,
     [switch]$IncludeHomelab,
     [switch]$DryRun,
     [switch]$BuildLlamaCpp,
+    [switch]$BuildStrata,
+    [switch]$BuildEngine,
     [switch]$WithMlx,
     [switch]$DetectOnly
 )
@@ -43,10 +46,13 @@ if ($Quant) { $ForwardArgs += @("--quant", $Quant) }
 if ($QwenQuant) { $ForwardArgs += @("--qwen-quant", $QwenQuant) }
 if ($InklingQuant) { $ForwardArgs += @("--inkling-quant", $InklingQuant) }
 if ($Qwen4Quant) { $ForwardArgs += @("--qwen4-quant", $Qwen4Quant) }
+if ($Engine) { $ForwardArgs += @("--engine", $Engine) }
 if ($NonInteractive) { $ForwardArgs += "--non-interactive" }
 if ($IncludeHomelab) { $ForwardArgs += "--include-homelab" }
 if ($DryRun) { $ForwardArgs += "--dry-run" }
 if ($BuildLlamaCpp) { $ForwardArgs += "--build-llama-cpp" }
+if ($BuildStrata) { $ForwardArgs += "--build-strata" }
+if ($BuildEngine) { $ForwardArgs += "--build-engine" }
 if ($WithMlx) { $ForwardArgs += "--with-mlx" }
 if ($DetectOnly) { $ForwardArgs += "--detect-only" }
 

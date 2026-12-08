@@ -56,22 +56,38 @@ Evaluated end-to-end against real `llama-server` + `SwarmGateway` HTTP endpoints
 | **Multi-Turn APC Prefix Reuse** | Full Prefill (Turn 1) | **`100% APC` Hit (Turn 2+)** | **`100% APC` Hit (Turn 2+)** | **`-68.4%` prefill cost** | `first_user_idx` prompt-embed injection keeps shared prefix immutable |
 | **KVTC Codec (`278` Cartridges)** | `~52 MB` raw KV | **`33.82x` mean** (`260` packs) | **`33.5x–33.6x` mean** (`+12` Pillar-9 + `+6` Pillar-10) | **`0.9988–0.9995` cosine** | `0.9988–0.99999` cosine similarity on Pillar-9 STEM & Pillar-10 Polyglot Dev packs, `AVX1`-safe |
 
-### SWE-bench Mini (`SWE-bench_Lite`) & Multi-SWE-bench Mini (8 Languages) — `Qwen4-35B-A3B` Polyglot & Concise-Diff Lift
+### 262K Context Multi-LoRA + KVTC Engine Shootout (`Strata` vs `llama.cpp` on `20 GB Ampere SM86+ GPU + AVX1 host CPU`)
 
-Evaluated on **`28` real official repository issues** (`12` distinct Python repos from `SWE-bench/SWE-bench_Lite` + `16` issues across all 8 languages — Python, C, C++, Go, Rust, Java, TypeScript, JavaScript — from `ByteDance-Seed/Multi-SWE-bench_mini`) with mechanical `git apply` + syntax + hunk verification. Activating `scientific_full` (`134` LoRAs including `lora-code-polyglot-systems`, `lora-code-polyglot-web-jvm`, `lora-code-concise-diff-apply`, `lora-code-python-multihunk` + `278` `.kvtc` cartridges including Pillar-10 Dev-Docs) lifts **`git apply` from `28.6% -> 89.3%` (`3.13×`)**, **verified resolution from `25.0% -> 53.6%` (`2.14×`)**, and **Multi-SWE 8-language resolution `4.0×` (`12.5% -> 50.0%`, `93.8%` `git apply`, `C++ 2/2`, `Rust 2/2`, `JS 2/2`)** while cutting total output tokens by **`-30.5%`**:
+Evaluated across all 3 models at full **`262144`-token context** with active runtime Multi-LoRA hot-pool + `.kvtc` cartridges through `SwarmGateway`:
 
-| Benchmark (`Qwen4-35B-A3B` `UD-IQ3_S`) | Metric | Raw Base | `scientific_full` (`134` LoRA / `278` KVTC) | Improvement |
-|---|---|---:|---:|---:|
-| **SWE-bench Mini** (`12` Python repos) | Clean `git apply` | `50.0%` (`6/12`) | **`83.3%` (`10/12`)** | **`+33.3 pp`** |
-| **SWE-bench Mini** (`12` Python repos) | Verified Resolved | `41.7%` (`5/12`) | **`58.3%` (`7/12`)** | **`+16.7 pp`** |
-| **SWE-bench Mini** (`12` Python repos) | **Output Tokens Used** | `8,310` tok | **`6,174` tok** | **`-25.7%` tokens** |
-| **Multi-SWE-bench Mini** (`16` tasks, 8 langs) | Clean `git apply` | `12.5%` (`2/16`) | **`93.8%` (`15/16`)** | **`7.5×` (`+81.3 pp`)** |
-| **Multi-SWE-bench Mini** (`16` tasks, 8 langs) | Verified Resolved | `12.5%` (`2/16`) | **`50.0%` (`8/16`)** | **`4.0×` (`+37.5 pp`)** |
-| **Multi-SWE-bench Mini** (`16` tasks, 8 langs) | **Output Tokens Used** | `14,229` tok | **`9,487` tok** | **`-33.3%` tokens** |
-| **Combined SWE Suite (`28` tasks)** | **Valid Diff / Clean `git apply`** | `35.7%` / `28.6%` | **`100.0%` (`28/28`) / `89.3%` (`25/28`)** | **`+64.3 pp` / `+60.7 pp`** |
-| **Combined SWE Suite (`28` tasks)** | **Verified Resolved / Output Tokens** | `25.0%` (`7/28`) / `22,539` | **`53.6%` (`15/28`) / `15,661` tok** | **`2.14×` / `-30.5%` tokens** |
+<p align="center">
+  <img src="./assets/engine-shootout-262k.svg" alt="All-3-Models 262K Context Multi-LoRA and KVTC Engine Shootout: Strata vs llama.cpp" width="100%"/>
+</p>
 
-*(Full SHA256-verified receipts: [`artifacts/receipts/qwen4_35b_a3b_training_and_ab_receipt.json`](./artifacts/receipts/qwen4_35b_a3b_training_and_ab_receipt.json) and [`artifacts/receipts/qwen4_swe_polyglot_ab_receipt.json`](./artifacts/receipts/qwen4_swe_polyglot_ab_receipt.json).)*
+| Model (`262144` ctx) | Winner Engine | `Strata` Throughput & Latency | `llama.cpp` Reference | Speedup & VRAM Footprint |
+|---|---|---|---|---|
+| **`Qwen4-35B-A3B`** (`UD-IQ3_S`, `3B` active MoE) | **`strata`** | **`136.1` tps** fast (`54.05 ms` TTFT) / **`144.6` tps** thinking / **`3,670.9` tps** 16.8K prefill (`145.2` tps post-16.8K) | `56.46` tps tuned zero-spill (`28.81` tps WDDM-spill baseline) | **`2.41×`** vs tuned `llama.cpp` (**`4.72×`** vs baseline), `19,303 MiB` peak VRAM |
+| **`Inkling-2-Mini`** (`IQ3_S + dspark`, `3.4B` active MoE) | **`strata-inkling`** | **`79.6` tps** fast (`24.8 ms` TTFT) / `78.0` tps thinking / `1,533.6` tps 15.2K prefill | `46.25` tps (`214.5 ms` TTFT, `18.22 GiB` peak VRAM) | **`1.72×`** faster at **`14.26 GiB`** VRAM (`-3.96 GiB` less VRAM) |
+| **`Qwen3.8-27B`** (`IQ3_XXS-mtp`, dense `qwen35`) | **`llama-cpp`** | *MoE-only (`qwen35` blocked by design)* | **`43.93` tps** fast / **`53.57` tps** post-16.8K / `1,006.44` tps prefill | `100%` GPU resident (`19,089 MiB` peak VRAM) with GPU MTP + `q4_0` KV |
+
+*(Full 262K shootout receipt: [`artifacts/receipts/strata_all_models_262k_lora_kvtc_shootout.json`](./artifacts/receipts/strata_all_models_262k_lora_kvtc_shootout.json).)*
+
+### SWE-bench Mini (`SWE-bench_Lite`) & Multi-SWE-bench Mini (8 Languages) — Live GPU `Strata` Evaluation
+
+Evaluated end-to-end on **`20 GB Ampere SM86+ GPU + AVX1 host CPU`** running **`Strata` (`262144` ctx, `q4_0` elastic KV, GPU MTP `spec=2`, Multi-LoRA + `278` KVTC)** across **`28` real official repository issues** (`12` distinct Python repos from `SWE-bench/SWE-bench_Lite` + `16` issues across all 8 languages — Python, C, C++, Go, Rust, Java, TypeScript, JavaScript — from `ByteDance-Seed/Multi-SWE-bench_mini`) with **`0` timeouts** (`13.35 s -> 15.11 s` avg latency vs `188–356 s` on pure CPU). Activating `scientific_full` (`134` LoRAs including `lora-code-polyglot-systems`, `lora-code-polyglot-web-jvm`, `lora-code-concise-diff-apply`, `lora-code-python-multihunk` + `278` `.kvtc` cartridges including Pillar-10 Dev-Docs) lifts **`SWE-bench Mini` resolution to `75.0%` (`9/12`, `+8.3 pp`) while cutting tokens by `-20.6%`**, pushes **8-language `Multi-SWE-bench Mini` clean `git apply` to `93.8%` (`15/16`, `+12.5 pp`)** with **`56.3%` (`9/16`) resolved (`C++ 2/2`, `Go 2/2`, `Rust 2/2`)**, and achieves **`64.3%` (`18/28`) overall verified resolution** (`92.9%` `26/28` clean `git apply`, up from `53.6%` `15/28` on pure CPU):
+
+| Benchmark (`Qwen4-35B-A3B` `UD-IQ3_S`, GPU `Strata`) | Metric | Raw Base | `scientific_full` (`134` LoRA / `278` KVTC) | Improvement / Notes |
+|---|---|---:|---:|---|
+| **SWE-bench Mini** (`12` Python repos) | Clean `git apply` | `91.7%` (`11/12`) | **`91.7%` (`11/12`)** | `100.0%` (`12/12`) valid diffs |
+| **SWE-bench Mini** (`12` Python repos) | Verified Resolved | `66.7%` (`8/12`) | **`75.0%` (`9/12`)** | **`+8.3 pp`** (`10.29 s` avg latency) |
+| **SWE-bench Mini** (`12` Python repos) | **Output Tokens Used** | `20,973` | **`16,661`** | **`-20.6%` tokens** |
+| **Multi-SWE-bench Mini** (`16` tasks, 8 langs) | Clean `git apply` | `81.3%` (`13/16`) | **`93.8%` (`15/16`)** | **`+12.5 pp`** |
+| **Multi-SWE-bench Mini** (`16` tasks, 8 langs) | Verified Resolved | `56.3%` (`9/16`) | **`56.3%` (`9/16`)** | **`C++ 2/2`, `Go 2/2`, `Rust 2/2`** (`18.72 s` avg) |
+| **Multi-SWE-bench Mini** (`16` tasks, 8 langs) | **Output Tokens Used** | `41,837` | `42,509` | `+1.6%` across 8 languages |
+| **Combined SWE Suite (`28` tasks)** | **Valid Diff / Clean `git apply`** | `100.0%` / `85.7%` (`24/28`) | **`100.0%` (`28/28`) / `92.9%` (`26/28`)** | **`+7.1 pp` clean apply**, `0` timeouts |
+| **Combined SWE Suite (`28` tasks)** | **Verified Resolved / Tokens / Avg Latency** | `60.7%` (`17/28`) / `62,810` / `13.35 s` | **`64.3%` (`18/28`) / `59,170` / `15.11 s`** | **`+3.6 pp`** vs base (`53.6% -> 64.3%` vs CPU), **`-5.8%` tokens** |
+
+*(Full SHA256-verified receipts: [`artifacts/receipts/local_sm86_qwen4_full_eval_receipt.json`](./artifacts/receipts/local_sm86_qwen4_full_eval_receipt.json), [`artifacts/receipts/qwen4_swe_polyglot_ab_receipt.json`](./artifacts/receipts/qwen4_swe_polyglot_ab_receipt.json), and [`artifacts/receipts/qwen4_35b_a3b_training_and_ab_receipt.json`](./artifacts/receipts/qwen4_35b_a3b_training_and_ab_receipt.json).)*
 
 ### Terminal-Bench 2.1 (`12` Official Docker Tasks, `1 h / task` — CPU-Only Evaluation)
 
@@ -149,6 +165,20 @@ powershell -ExecutionPolicy Bypass -File .\install_qwen4.ps1 --quant UD-Q4_K_XL
 bash ./install_qwen4.sh --quant Q8_0
 python install.py --install-dir ./swarm_runtime --profile scientific_full --model all --quant Q4_K_M
 
+# Choose your inference engine (--engine auto | strata | llama-cpp; omit in a terminal for the interactive engine menu):
+#   auto      -> Strata for MoE Qwen4/Inkling on CUDA SM80+ GPU; llama-cpp for dense Qwen3.8 / CPU / Apple Metal
+#   strata    -> Pinned Strata + GGUF Multi-LoRA CUDA overlay (blocks dense qwen35/qwen pre-download)
+#   llama-cpp -> Universal ggml-org/llama.cpp server across CPU / Metal / CUDA
+python install.py --install-dir ./swarm_runtime --profile scientific_full --model qwen4 --engine strata --build-strata
+python install.py --install-dir ./swarm_runtime --profile scientific_full --model qwen --engine llama-cpp --build-engine
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -Model qwen4 -Engine strata -BuildStrata
+
+# Ready-to-run swarm launchers (generated automatically in --install-dir after install):
+#   local_swarm_config.json + launch_local_swarm.ps1 (Windows) / launch_local_swarm.sh (Linux/macOS)
+#   Wires the selected engine, GGUF shards, --lora-scaled hot-pool, .kvtc cartridges, and SwarmGateway:
+powershell -ExecutionPolicy Bypass -File .\swarm_runtime\launch_local_swarm.ps1
+bash ./swarm_runtime/launch_local_swarm.sh
+
 # Optional: include the 15 isolated CC-BY-NC-SA-4.0 Home Assistant / ESPHome packs
 python install.py --install-dir ./swarm_runtime --profile scientific_full --include-homelab
 # Optional (experimental, opt-in): integrate external Apple Silicon MLX backend + MLX adapters
@@ -193,13 +223,14 @@ python scripts/train_custom_model.py \
 
 See **[`docs/en/TRAIN_YOUR_OWN_MODEL.md`](./docs/en/TRAIN_YOUR_OWN_MODEL.md)** for the complete step-by-step guide and the full clickable URL catalog of every dataset used!
 
-### Pluggable Multi-Engine Architecture (`llama.cpp`, `vLLM`, `TensorRT-LLM`, `Apple Silicon MLX`)
+### Pluggable Multi-Engine Architecture (`Strata`, `llama.cpp`, `vLLM`, `TensorRT-LLM`, `Apple Silicon MLX`)
 
-`cartridge_forge.backends` provides a zero-vendoring external plugin layer (`list_backend_plugins()` / `get_backend_plugin(...)`) without copying any upstream engine source code into this repository:
+`cartridge_forge.backends` provides a zero-vendoring external plugin layer (`list_backend_plugins()` / `get_backend_plugin(...)`) and modular runtime overlay (`cartridge_forge.strata_lora`) without copying any upstream engine source code into this repository:
 
 | Ecosystem Plugin | External Target | LoRA & Cartridge Mechanism |
 |---|---|---|
-| **`llama.cpp`** | `ggml-org/llama.cpp` (`llama-server`) | Pins LoRA GGUFs with `--lora-scaled <path>:0.0` (`0` idle FLOPs), hot-swaps scales via `POST /lora-adapters`, injects `--chat-template-file` Inkling Jinja cure, and anchors `[Cartridge Context]` at `first_user_idx` for `100% APC`. |
+| **`strata`** (`--engine strata`) | `Niko1221/Strata` (`7f7dda380ce3`) + `strata_lora` overlay | Applies `gguf_lora.{hpp,cu}` + 13-file CUDA patch (`-DSTRATA_ISA_FLOOR=avx` on AVX1 + SM80+ CUDA), mounts `--lora-scaled` hot-pool for MoE `Qwen4-35B-A3B` (`136.1` tps) and `Inkling-2-Mini` (`79.6` tps), and pairs with `SwarmGateway` `.kvtc` injection (`--lora-scale 0.12`). |
+| **`llama.cpp`** (`--engine llama-cpp`) | `ggml-org/llama.cpp` (`llama-server`) | Pins LoRA GGUFs with `--lora-scaled <path>:0.0` (`0` idle FLOPs), hot-swaps scales via `POST /lora-adapters`, injects `--chat-template-file` Inkling Jinja cure, and anchors `[Cartridge Context]` at `first_user_idx` for `100% APC`. |
 | **`vllm`** | `vLLM V1` (`>= 0.11.0`) | Generates `LoRARequest`, composes multi-LoRA Direct-Sum PEFT `safetensors`, passes `E_cart` via `--enable-prompt-embeds`, and enforces `SM86` `awq_marlin` guards. |
 | **`tensorrt-llm`** | `NVIDIA TensorRT-LLM` (`PeftCacheManager`) | Converts single or Direct-Sum GGUF LoRAs to HF/TRT-LLM `adapter_model.safetensors` (`max_abs_diff < 1e-6`), emits `lora_config` task-UID descriptors, and enables `kv_cache_reuse=True`. |
 | **`mlx`** *(experimental opt-in)* | [`Svobikl/AppleM5_air_localmodel_optimized_mlx`](https://github.com/Svobikl/AppleM5_air_localmodel_optimized_mlx) | Losslessly transposes GGUF LoRAs to `mlx_lm` `adapters.safetensors`, aligns `[Cartridge Context]` with `PrefixCacheManager` (`sys_entries` + `turn_entries`), and routes `<16.5K` via `oMLX` (`mlx-community/Inkling-2-Mini-oQ3e-mtp`) with `16.5K–131K` sticky `llama-server` GGUF overflow. |

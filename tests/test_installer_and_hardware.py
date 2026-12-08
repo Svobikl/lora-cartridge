@@ -741,4 +741,484 @@ class TestQwen4InstallerPinAndShards:
         assert any("Q8_0/Qwen4-35B-A3B-Q8_0-00001-of-00002.gguf" == d["filename"] for d in payload["planned_downloads"])
 
 
+class TestEngineSelectorAndStrataLaunchers:
+    def test_resolve_install_engine_matrix_and_fail_closed_qwen_strata(self) -> None:
+        from cartridge_forge.installer import (
+            INSTALL_ENGINES,
+            resolve_install_engine,
+        )
+
+        assert INSTALL_ENGINES == ("auto", "strata", "llama-cpp")
+
+        hw_cuda = detect_hardware_profile(
+            os_name="linux",
+            machine="x86_64",
+            cpu_flags=["avx", "f16c", "avx2", "fma"],
+            gpu_name="NVIDIA Ampere SM86+ (>=16GB VRAM)",
+            gpu_compute_cap="8.6",
+            vram_gb=20.0,
+            probe_nvidia=False,
+        )
+        hw_cpu = detect_hardware_profile(
+            os_name="linux",
+            machine="x86_64",
+            cpu_flags=["avx"],
+            probe_nvidia=False,
+        )
+        hw_metal = detect_hardware_profile(
+            os_name="darwin",
+            machine="arm64",
+            cpu_flags=["asimd"],
+            probe_nvidia=False,
+        )
+
+        # M2 Fail-Closed: dense Qwen3.8-27B ('qwen') + strata raises InstallerError
+        with pytest.raises(InstallerError, match="qwen"):
+            resolve_install_engine("strata", "qwen", hw_cuda)
+
+        # Unknown engine fails closed
+        with pytest.raises(ValueError):
+            resolve_install_engine("unknown-engine", "qwen4", hw_cuda)
+
+        # auto routing
+        sel_qwen, map_qwen = resolve_install_engine("auto", "qwen", hw_cuda)
+        assert sel_qwen == "llama-cpp"
+        assert map_qwen == {"qwen": "llama-cpp"}
+
+        sel_q4_gpu, map_q4_gpu = resolve_install_engine("auto", "qwen4", hw_cuda)
+        assert sel_q4_gpu == "strata"
+        assert map_q4_gpu == {"qwen4": "strata"}
+
+        sel_ink_gpu, map_ink_gpu = resolve_install_engine("auto", "inkling", hw_cuda)
+        assert sel_ink_gpu == "strata"
+        assert map_ink_gpu == {"inkling": "strata"}
+
+        sel_q4_cpu, map_q4_cpu = resolve_install_engine("auto", "qwen4", hw_cpu)
+        assert sel_q4_cpu == "llama-cpp"
+        assert map_q4_cpu == {"qwen4": "llama-cpp"}
+
+        sel_ink_metal, map_ink_metal = resolve_install_engine("auto", "inkling", hw_metal)
+        assert sel_ink_metal == "llama-cpp"
+        assert map_ink_metal == {"inkling": "llama-cpp"}
+
+        sel_both_gpu, map_both_gpu = resolve_install_engine("auto", "both", hw_cuda)
+        assert sel_both_gpu == "strata"
+        assert map_both_gpu == {"qwen": "llama-cpp", "inkling": "strata"}
+
+        sel_all_gpu, map_all_gpu = resolve_install_engine("auto", "all", hw_cuda)
+        assert sel_all_gpu == "strata"
+        assert map_all_gpu == {"qwen": "llama-cpp", "inkling": "strata", "qwen4": "strata"}
+
+        # Explicit overrides
+        sel_exp_llama, map_exp_llama = resolve_install_engine("llama-cpp", "qwen4", hw_cuda)
+        assert sel_exp_llama == "llama-cpp"
+        assert map_exp_llama == {"qwen4": "llama-cpp"}
+
+        sel_exp_strata, map_exp_strata = resolve_install_engine("strata", "qwen4", hw_cpu)
+        assert sel_exp_strata == "strata"
+        assert map_exp_strata == {"qwen4": "strata"}
+
+    def test_interactive_engine_prompt_and_non_interactive_defaults(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        import install as root_install
+
+        hw_cuda = detect_hardware_profile(
+            os_name="linux",
+            machine="x86_64",
+            cpu_flags=["avx", "f16c", "avx2", "fma"],
+            gpu_name="NVIDIA Ampere SM86+ (>=16GB VRAM)",
+            gpu_compute_cap="8.6",
+            vram_gb=20.0,
+            probe_nvidia=False,
+        )
+        hw_cpu = detect_hardware_profile(
+            os_name="linux",
+            machine="x86_64",
+            cpu_flags=["avx"],
+            probe_nvidia=False,
+        )
+
+        # Enter defaults to Recommended: strata for qwen4/inkling on SM80+, llama-cpp otherwise
+        monkeypatch.setattr("builtins.input", lambda _prompt="": "")
+        assert root_install._prompt_engine_for_model("qwen4", hw_cuda) == "strata"
+        assert root_install._prompt_engine_for_model("inkling", hw_cuda) == "strata"
+        assert root_install._prompt_engine_for_model("qwen", hw_cuda) == "llama-cpp"
+        assert root_install._prompt_engine_for_model("qwen4", hw_cpu) == "llama-cpp"
+
+        # Explicit numeric/name selection
+        monkeypatch.setattr("builtins.input", lambda _prompt="": "llama-cpp")
+        assert root_install._prompt_engine_for_model("qwen4", hw_cuda) == "llama-cpp"
+
+        # Interactive TTY triggers _prompt_engine_for_model when --engine is omitted and not --dry-run/--non-interactive
+        captured: dict[str, Any] = {}
+
+        def fake_run_install(*args: Any, **kwargs: Any) -> dict[str, Any]:
+            captured["kwargs"] = kwargs
+            return {"status": "INSTALLED", "selected_engine": kwargs.get("engine")}
+
+        monkeypatch.setattr(root_install, "detect_hardware_profile", lambda: hw_cuda)
+        monkeypatch.setattr(root_install, "run_install", fake_run_install)
+        monkeypatch.setattr(root_install.sys.stdin, "isatty", lambda: True)
+        monkeypatch.setattr("builtins.input", lambda _prompt="": "")
+
+        rc = root_install.main(
+            [
+                "--install-dir",
+                str(tmp_path / "tty_inst"),
+                "--model",
+                "qwen4",
+                "--quant",
+                "UD-IQ3_S",
+            ]
+        )
+        assert rc == 0
+        assert captured["kwargs"]["engine"] == "strata"
+
+        # Non-interactive defaults to "auto" when --engine is omitted
+        rc_ni = root_install.main(
+            [
+                "--install-dir",
+                str(tmp_path / "ni_inst"),
+                "--model",
+                "qwen4",
+                "--quant",
+                "UD-IQ3_S",
+                "--non-interactive",
+            ]
+        )
+        assert rc_ni == 0
+        assert captured["kwargs"]["engine"] == "auto"
+
+    def test_run_install_strata_dry_run_build_overlay_and_launchers(self, tmp_path: Path) -> None:
+        from cartridge_forge.strata_lora import STRATA_OVERLAY_FILES, STRATA_PATCHED_FILES
+        from cartridge_forge.strata_lora.overlay import _parse_unified_patch
+
+        hw_cuda_avx1 = detect_hardware_profile(
+            os_name="linux",
+            machine="x86_64",
+            cpu_flags=["sse4_2", "avx"],
+            physical_cores=6,
+            logical_threads=12,
+            ram_gb=48.0,
+            gpu_name="NVIDIA Ampere SM86+ (>=16GB VRAM)",
+            gpu_compute_cap="8.6",
+            vram_gb=20.0,
+            probe_nvidia=False,
+        )
+
+        # Pre-download M2 guard via run_install even with download_fn
+        download_called = False
+
+        def fail_if_called(*_args: Any, **_kwargs: Any) -> Path:
+            nonlocal download_called
+            download_called = True
+            raise AssertionError("Download must not be called when qwen+strata fails closed")
+
+        with pytest.raises(InstallerError):
+            run_install(
+                tmp_path / "qwen_strata_fail",
+                model="qwen",
+                engine="strata",
+                dry_run=False,
+                download_fn=fail_if_called,
+                hw_profile=hw_cuda_avx1,
+            )
+        assert download_called is False
+
+        # dry_run=True returns selected_engine, resolved_model_engines, and strata plan
+        dry = run_install(
+            tmp_path / "dry_strata",
+            model="qwen4",
+            engine="strata",
+            build_strata=True,
+            dry_run=True,
+            hw_profile=hw_cuda_avx1,
+        )
+        assert dry["status"] == "DRY_RUN"
+        assert dry["selected_engine"] == "strata"
+        assert dry["resolved_model_engines"] == {"qwen4": "strata"}
+        strata_plan = dry["strata"]
+        assert strata_plan["repo_url"] == "https://github.com/Niko1221/Strata.git"
+        assert strata_plan["commit"] == "7f7dda380ce302f21439c5ad7f94d854f6048afd"
+        assert strata_plan["build_requested"] is True
+        assert "-DSTRATA_ISA_FLOOR=avx" in strata_plan["cmake_flags"]
+        assert "-DCMAKE_CUDA_ARCHITECTURES=86" in strata_plan["cmake_flags"]
+        assert set(strata_plan["overlay_files"]) == set(STRATA_OVERLAY_FILES) | set(STRATA_PATCHED_FILES)
+
+        # Mocked online install with build_engine=True + engine="strata": clones, overlays, builds, emits launchers
+        patch_path = REPO_ROOT / "src" / "cartridge_forge" / "strata_lora" / "strata_lora_overlay.patch"
+        file_patches = _parse_unified_patch(patch_path.read_text(encoding="utf-8"))
+
+        clone_calls: list[tuple[str, str, Path]] = []
+        build_calls: list[tuple[Path, list[str], list[str]]] = []
+
+        def fake_strata_clone(repo_url: str, commit: str, target_dir: Path) -> Path:
+            clone_calls.append((repo_url, commit, target_dir))
+            (target_dir / "engine" / "include" / "strata" / "kernels").mkdir(parents=True, exist_ok=True)
+            (target_dir / "engine" / "src" / "kernels" / "cuda").mkdir(parents=True, exist_ok=True)
+            for fp in file_patches:
+                target = target_dir / fp.rel_path
+                target.parent.mkdir(parents=True, exist_ok=True)
+                lines: list[str] = []
+                for idx, hunk in enumerate(fp.hunks):
+                    lines.append(f"// header {idx}")
+                    lines.extend(hunk.old_lines)
+                    lines.append(f"// footer {idx}")
+                target.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
+            return target_dir
+
+        def fake_strata_build(strata_dir: Path, cmake_flags: list[str], targets: list[str]) -> Path:
+            build_calls.append((strata_dir, cmake_flags, targets))
+            build_dir = strata_dir / "engine" / "build"
+            build_dir.mkdir(parents=True, exist_ok=True)
+            for tgt in targets:
+                (build_dir / tgt).write_bytes(b"ELF_STUB")
+            return build_dir
+
+        def fake_download(repo_id: str, repo_type: str, filename: str, dest_path: Path) -> Path:
+            dest_path.parent.mkdir(parents=True, exist_ok=True)
+            if filename.endswith(".gguf"):
+                dest_path.write_bytes(b"GGUF_STUB")
+                return dest_path
+            if filename in {"swarm_index.json", "swarm_index_qwen4.json"}:
+                dest_path.write_text(
+                    json.dumps(
+                        {
+                            "schema_version": "5.0.0",
+                            "qwen4_gguf": "/srv/models/Qwen4-35B-A3B-UD-IQ3_S-00001-of-00002.gguf",
+                            "loras": [
+                                {
+                                    "id": "lora-swe-python-backend",
+                                    "qwen4_35b_a3b_path": "/srv/loras_qwen4_35b_a3b/lora-swe-python-backend.gguf",
+                                }
+                            ],
+                            "cartridges": [],
+                        }
+                    ),
+                    encoding="utf-8",
+                )
+                return dest_path
+            if filename == "super_mini_qwen4.tar.gz":
+                return _make_tar_gz(dest_path, {"super_mini_adapters/lora-super-mini-qwen4-35b-a3b.gguf": b"sm"})
+            if filename == "loras_qwen4_124.tar.gz":
+                return _make_tar_gz(dest_path, {"loras_qwen4_35b_a3b/lora-swe-python-backend.gguf": b"lora"})
+            if filename.endswith(".tar.gz"):
+                return _make_tar_gz(dest_path, {f"{filename[:-7]}/ok.txt": b"ok"})
+            raise AssertionError(f"Unexpected download: {repo_id}/{filename}")
+
+        inst_dir = tmp_path / "inst_strata"
+        res = run_install(
+            inst_dir,
+            model="qwen4",
+            engine="strata",
+            build_engine=True,
+            dry_run=False,
+            download_fn=fake_download,
+            strata_clone_fn=fake_strata_clone,
+            strata_build_fn=fake_strata_build,
+            hw_profile=hw_cuda_avx1,
+        )
+        assert res["status"] == "INSTALLED"
+        assert res["selected_engine"] == "strata"
+        assert len(clone_calls) == 1
+        assert clone_calls[0][1] == "7f7dda380ce302f21439c5ad7f94d854f6048afd"
+        assert len(build_calls) == 1
+        assert build_calls[0][2] == ["strata"]
+        assert (inst_dir / "integrations" / "strata" / "engine" / "include" / "strata" / "kernels" / "gguf_lora.hpp").is_file()
+
+        # Verify M3 launchers and local_swarm_config.json
+        cfg_file = inst_dir / "local_swarm_config.json"
+        ps1_file = inst_dir / "launch_local_swarm.ps1"
+        sh_file = inst_dir / "launch_local_swarm.sh"
+        assert cfg_file.is_file()
+        assert ps1_file.is_file()
+        assert sh_file.is_file()
+
+        cfg_data = json.loads(cfg_file.read_text(encoding="utf-8"))
+        assert cfg_data["selected_engine"] == "strata"
+        assert cfg_data["resolved_model_engines"] == {"qwen4": "strata"}
+        assert cfg_data["server_port"] == 8181
+        assert cfg_data["gateway_port"] == 8090
+        assert cfg_data["swarm_index_path"] == "swarm_index.json"
+        assert any(item.endswith(":0.0") for item in cfg_data["lora_hotpool"]["qwen4"])
+        q4_llama_args = cfg_data["llama_cpp_args"]["qwen4"]
+        assert "--no-mmap" in q4_llama_args
+        ot_idx = q4_llama_args.index("-ot")
+        assert q4_llama_args[ot_idx + 1] == r"per_layer_token_embd.*=CPU,token_embd\.weight=CPU"
+        q4_strata_args = " ".join(cfg_data["strata_args"]["qwen4"])
+        assert "--max-context 262144" in q4_strata_args
+        assert "--kv q4_0" in q4_strata_args
+        assert "--ple-io ram" in q4_strata_args
+        assert "--lora-scaled" in q4_strata_args
+
+        sh_bytes = sh_file.read_bytes()
+        assert b"\r\n" not in sh_bytes
+        if os.name != "nt":
+            assert (sh_file.stat().st_mode & 0o111) != 0
+
+        ps1_text = ps1_file.read_text(encoding="utf-8")
+        sh_text = sh_bytes.decode("utf-8")
+        for script_txt in (ps1_text, sh_text):
+            assert "serve-gateway" in script_txt
+            assert "--backend-engine" in script_txt
+            assert "local_swarm_config.json" in script_txt
+            assert "--export-tokenizer" in script_txt
+            assert "--tokenizer" in script_txt
+            assert "connect_ex" in script_txt
+            for forbidden in ("rtx" + " 3080", "dl" + "580", "396" + "0x", "sandy" + "bridge", "tok" + "/s", "c:\\" + "users\\"):
+                assert forbidden not in script_txt.lower()
+
+        # Offline mocked install with engine="auto" (resolving to "strata") and build_strata=False must NOT invoke clone
+        def fake_all_download(_r: str, _t: str, f: str, d: Path) -> Path:
+            raw_ink_tpl = "<|message_user|>{{ message.content }}<|content_image|>"
+            d.parent.mkdir(parents=True, exist_ok=True)
+            if f == "Inkling-2-Mini-GSQ-RCO-IQ3_S.gguf":
+                return _write_minimal_gguf_with_template(d, raw_ink_tpl)
+            if f == "swarm_index.json":
+                d.write_text(
+                    json.dumps(
+                        {
+                            "schema_version": "5.0.0",
+                            "qwen_gguf": "/srv/models/Swift-1.5-Qwen3.8-27B-GSQ-RCO-IQ3_XXS-mtp.gguf",
+                            "inkling_gguf": "/srv/models/Inkling-2-Mini-GSQ-RCO-IQ3_S.gguf",
+                            "dspark_gguf": "/srv/models/dspark-Inkling-2-Mini-Q8_0.gguf",
+                            "qwen4_gguf": "/srv/models/Qwen4-35B-A3B-UD-IQ3_S-00001-of-00002.gguf",
+                            "loras": [],
+                            "cartridges": [],
+                        }
+                    ),
+                    encoding="utf-8",
+                )
+                return d
+            if f == "inkling_cured.jinja":
+                d.write_text(raw_ink_tpl, encoding="utf-8")
+                return d
+            if f.endswith(".tar.gz"):
+                return _make_tar_gz(d, {f"{f[:-7]}/ok.txt": b"ok"})
+            d.write_bytes(b"GGUF")
+            return d
+
+        inst_offline = tmp_path / "inst_strata_offline"
+        res_off = run_install(
+            inst_offline,
+            model="all",
+            engine="auto",
+            dry_run=False,
+            download_fn=fake_all_download,
+            hw_profile=hw_cuda_avx1,
+        )
+        assert res_off["selected_engine"] == "strata"
+        assert res_off["resolved_model_engines"] == {"qwen": "llama-cpp", "inkling": "strata", "qwen4": "strata"}
+        off_cfg = json.loads((inst_offline / "local_swarm_config.json").read_text(encoding="utf-8"))
+        ink_strata = " ".join(off_cfg["strata_args"]["inkling"])
+        assert "strata-inkling" in ink_strata
+        assert "--max-context 262144" in ink_strata
+        assert "--dspark" in ink_strata
+        assert "--lora-scaled" in ink_strata
+
+        # build_engine=True with engine="llama-cpp" triggers llama.cpp build_requested
+        dry_llama_build = run_install(
+            tmp_path / "dry_llama_build",
+            model="qwen4",
+            engine="llama-cpp",
+            build_engine=True,
+            dry_run=True,
+            hw_profile=hw_cuda_avx1,
+        )
+        assert dry_llama_build["selected_engine"] == "llama-cpp"
+        assert dry_llama_build["llama_cpp"]["build_requested"] is True
+        assert dry_llama_build["strata"]["build_requested"] is False
+
+    def test_cli_wrappers_and_ps1_engine_flags(self, tmp_path: Path) -> None:
+        env = os.environ.copy()
+        src_path = str(REPO_ROOT / "src")
+        existing = env.get("PYTHONPATH", "")
+        env["PYTHONPATH"] = f"{src_path}{os.pathsep}{existing}" if existing else src_path
+
+        # install.py --model qwen4 --engine strata --dry-run succeeds
+        res_ok = subprocess.run(
+            [
+                sys.executable,
+                str(REPO_ROOT / "install.py"),
+                "--install-dir",
+                str(tmp_path / "ok_q4_strata"),
+                "--model",
+                "qwen4",
+                "--engine",
+                "strata",
+                "--dry-run",
+            ],
+            cwd=str(REPO_ROOT),
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        assert res_ok.returncode == 0, res_ok.stderr
+        ok_data = json.loads(res_ok.stdout)
+        assert ok_data["selected_engine"] == "strata"
+        assert ok_data["strata"]["commit"] == "7f7dda380ce302f21439c5ad7f94d854f6048afd"
+
+        # install.py --model qwen --engine strata --dry-run fails closed (exit 1)
+        res_bad = subprocess.run(
+            [
+                sys.executable,
+                str(REPO_ROOT / "install.py"),
+                "--install-dir",
+                str(tmp_path / "bad_qwen_strata"),
+                "--model",
+                "qwen",
+                "--engine",
+                "strata",
+                "--dry-run",
+            ],
+            cwd=str(REPO_ROOT),
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        assert res_bad.returncode == 1
+        err_data = json.loads(res_bad.stderr)
+        assert err_data["status"] == "ERROR"
+
+        # python -m cartridge_forge.cli install --model qwen4 --engine strata --build-strata --dry-run
+        res_cli = subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "cartridge_forge.cli",
+                "install",
+                "--install-dir",
+                str(tmp_path / "cli_q4_strata"),
+                "--model",
+                "qwen4",
+                "--engine",
+                "strata",
+                "--build-strata",
+                "--dry-run",
+            ],
+            cwd=str(REPO_ROOT),
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        assert res_cli.returncode == 0, res_cli.stderr
+        cli_data = json.loads(res_cli.stdout)
+        assert cli_data["selected_engine"] == "strata"
+        assert cli_data["strata"]["build_requested"] is True
+
+        # install.ps1 exposes -Engine, -BuildStrata, -BuildEngine
+        ps1_text = (REPO_ROOT / "install.ps1").read_text(encoding="utf-8")
+        assert "$Engine" in ps1_text
+        assert "$BuildStrata" in ps1_text
+        assert "$BuildEngine" in ps1_text
+        assert "--engine" in ps1_text
+        assert "--build-strata" in ps1_text
+        assert "--build-engine" in ps1_text
+
+
+
 

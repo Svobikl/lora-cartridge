@@ -36,9 +36,150 @@ from cartridge_forge.vllm_orchestrator import (
 )
 
 _TOOL_CALL_BLOCK_RE = re.compile(r"<tool_call\b[^>]*>.*?</tool_call>", re.DOTALL)
+_LORA_SCALE_MATCH_TOL = 1e-6
 QWEN4_ALLOWED_REASONING_EFFORTS: tuple[str, ...] = ("xhigh", "high", "low", "off")
+SUPPORTED_GATEWAY_ENGINES: tuple[str, ...] = ("llama-cpp", "vllm", "strata", "sglang")
+_GATEWAY_ENGINE_ALIASES: dict[str, str] = {
+    "llama-cpp": "llama-cpp",
+    "llama.cpp": "llama-cpp",
+    "llama_cpp": "llama-cpp",
+    "llamacpp": "llama-cpp",
+    "vllm": "vllm",
+    "strata": "strata",
+    "sglang": "sglang",
+}
 
 ULTRATERMINALS_LORA_ID = "lora-terminal-ultraterminals-agent"
+CZECH_LORA_ID = "lora-lang-cs"
+DEFAULT_CZECH_LORA_SCALE = 0.45
+_CZECH_DISTINCTIVE_DIACRITICS_RE = re.compile(r"[ěščřžůťďňĚŠČŘŽŮŤĎŇ]")
+_CZECH_FOLD_MAP = str.maketrans(
+    "ěščřžýáíéůúťďňĚŠČŘŽÝÁÍÉŮÚŤĎŇ",
+    "escrzyaieuutdnESCRZYAIEUUTDN",
+)
+_CZECH_WORD_RE = re.compile(r"[a-z]+")
+_CZECH_STRONG_WORDS: frozenset[str] = frozenset(
+    {
+        "ahoj",
+        "cestina",
+        "cestine",
+        "cestiny",
+        "ceskeho",
+        "dekuji",
+        "dekuju",
+        "funguje",
+        "jaka",
+        "jake",
+        "jaky",
+        "jsem",
+        "jsme",
+        "jsou",
+        "jste",
+        "kolik",
+        "ktera",
+        "ktere",
+        "kteri",
+        "ktereho",
+        "kteremu",
+        "kterou",
+        "ktery",
+        "muzeme",
+        "muzes",
+        "muzete",
+        "napiste",
+        "nefunguje",
+        "nejsou",
+        "nekdy",
+        "nemuzu",
+        "nemuzete",
+        "nikdy",
+        "odkud",
+        "opravte",
+        "potrebuji",
+        "potrebuju",
+        "preloz",
+        "prelozte",
+        "prosim",
+        "protoze",
+        "sklonovani",
+        "takze",
+        "tento",
+        "tohle",
+        "udelat",
+        "udelej",
+        "udelejte",
+        "vsechno",
+        "vysvetli",
+        "vysvetlete",
+        "zdravim",
+        "zkontroluj",
+    }
+)
+_CZECH_BIGRAMS: frozenset[str] = frozenset(
+    {
+        "aby se",
+        "chtel bych",
+        "chtela bych",
+        "co je",
+        "co to",
+        "co znamena",
+        "dekuji za",
+        "dekuju za",
+        "do cestiny",
+        "dobre rano",
+        "dobry den",
+        "dobry vecer",
+        "jak je",
+        "jak se",
+        "jak to",
+        "jak udelat",
+        "jaka je",
+        "jake je",
+        "jaky je",
+        "je to",
+        "kdyz se",
+        "ktera se",
+        "ktere se",
+        "ktery se",
+        "muzes mi",
+        "muzete mi",
+        "muzu se",
+        "neni to",
+        "proc je",
+        "proc se",
+        "proc to",
+        "prosim o",
+        "prosim te",
+        "prosim vas",
+        "rad bych",
+        "rada bych",
+        "to je",
+        "to neni",
+        "v cestine",
+        "v pythonu",
+        "z cestiny",
+    }
+)
+
+
+def detect_czech_prompt(text: str) -> bool:
+    """Detect Czech prompts via distinctive Czech diacritics or ASCII-folded Czech cues."""
+    if not isinstance(text, str) or not text.strip():
+        return False
+    if _CZECH_DISTINCTIVE_DIACRITICS_RE.search(text) is not None:
+        return True
+    folded = text.translate(_CZECH_FOLD_MAP).lower()
+    words = _CZECH_WORD_RE.findall(folded)
+    if not words:
+        return False
+    if any(word in _CZECH_STRONG_WORDS for word in words):
+        return True
+    for idx in range(len(words) - 1):
+        if f"{words[idx]} {words[idx + 1]}" in _CZECH_BIGRAMS:
+            return True
+    return False
+
+
 HOTPOOL_LORA_IDS: tuple[str, ...] = (
     "lora-agent-xml-json-function-calling",
     "lora-agent-parallel-tool-dispatch",
@@ -73,7 +214,15 @@ CODE_POLYGLOT_ROUTING_KEYWORDS: tuple[str, ...] = (
 )
 _CODE_POLYGLOT_KEYWORD_RE = re.compile(
     r"\b(?:" + "|".join(re.escape(kw) for kw in CODE_POLYGLOT_ROUTING_KEYWORDS + ("udiff", "multihunk")) + r")\b"
-    + r"|\bunified\s+diff\b",
+    + r"|\bunified\s+(?:git\s+)?diff\b",
+    re.IGNORECASE,
+)
+_UNIFIED_DIFF_SWE_RE = re.compile(
+    r"\bunified\s+(?:git\s+)?diff\b|```(?:diff|patch)\b|\bgit\s+diff\b",
+    re.IGNORECASE,
+)
+_TERMINAL_STRICT_CUE_RE = re.compile(
+    r"\b(?:tmux|harbor|dockerfile|chmod|chown|systemctl|journalctl|apt-get)\b",
     re.IGNORECASE,
 )
 _CODE_POLYGLOT_KEYWORD_TO_LORAS: dict[str, tuple[str, ...]] = {
@@ -289,6 +438,10 @@ def _normalize_qwen4_request(payload: dict[str, Any]) -> tuple[dict[str, Any], s
     return prepared, qwen4_effort, qwen4_enable_thinking
 
 
+class _LoraAdapterGatewayError(RuntimeError):
+    """Internal fail-closed error raised when backend /lora-adapters returns HTTP >= 400."""
+
+
 class SwarmGateway:
     """ASGI gateway + sync/async chat handler fronting :8080 Qwen3.8 and :8081 Inkling-2-Mini."""
 
@@ -306,6 +459,10 @@ class SwarmGateway:
         default_lora_scale: float = 1.0,
         inject_text_anchors: bool = True,
         cartridge_lru_capacity: int = 16,
+        qwen4_backend_url: str | None = None,
+        backend_engine: str = "llama-cpp",
+        supports_runtime_lora: bool | None = None,
+        czech_lora_scale: float = DEFAULT_CZECH_LORA_SCALE,
     ) -> None:
         self.qwen_backend_url = (
             qwen_backend_url
@@ -317,6 +474,18 @@ class SwarmGateway:
             or os.environ.get("INKLING_BACKEND_URL")
             or "http://127.0.0.1:8081"
         ).rstrip("/")
+        self.qwen4_backend_url = self.qwen_backend_url
+        self.backend_engine = "llama-cpp"
+        self.supports_runtime_lora = True
+        self._state_lock = threading.RLock()
+        self._last_applied_lora_scales: dict[str, dict[int, float]] = {}
+        self.lora_hotswap_calls = 0
+        self.lora_hotswap_skipped = 0
+        self.configure_backend(
+            backend_engine=backend_engine,
+            qwen4_backend_url=qwen4_backend_url or os.environ.get("QWEN4_BACKEND_URL"),
+            supports_runtime_lora=supports_runtime_lora,
+        )
         self.orchestrator = (
             orchestrator
             if orchestrator is not None
@@ -330,16 +499,16 @@ class SwarmGateway:
         self.lora_timeout_s = float(lora_timeout_s)
         self.request_timeout_s = float(request_timeout_s)
         self.default_lora_scale = float(default_lora_scale)
+        czech_scale_val = float(czech_lora_scale)
+        if czech_scale_val < 0.0:
+            raise ValueError(f"czech_lora_scale must be >= 0.0, got {czech_lora_scale!r}.")
+        self.czech_lora_scale = czech_scale_val
         self.inject_text_anchors = bool(inject_text_anchors)
         self.cartridge_lru_capacity = max(1, int(cartridge_lru_capacity))
         self._kvtc_cartridges: dict[str, dict[str, Any]] = {}
         self._decompressed_cartridge_lru: OrderedDict[str, tuple[np.ndarray, str | None]] = OrderedDict()
         self.cartridge_lru_hits = 0
         self.cartridge_lru_misses = 0
-        self._last_lora_updates: dict[str, list[dict[str, Any]]] = {}
-        self.lora_hotswap_calls = 0
-        self.lora_hotswap_skipped = 0
-        self._state_lock = threading.RLock()
 
     def register_kvtc_cartridge(
         self,
@@ -418,12 +587,202 @@ class SwarmGateway:
             self._decompressed_cartridge_lru[cid] = (bf16_arr, anchor)
         return bf16_arr, anchor
 
+    @staticmethod
+    def _normalize_backend_engine(backend_engine: str) -> str:
+        key = str(backend_engine or "").strip().lower()
+        canonical = _GATEWAY_ENGINE_ALIASES.get(key)
+        if canonical is None:
+            raise ValueError(
+                f"Unsupported backend_engine {backend_engine!r}. "
+                f"Supported: {', '.join(SUPPORTED_GATEWAY_ENGINES)}."
+            )
+        return canonical
+
+    def configure_backend(
+        self,
+        *,
+        backend_engine: str | None = None,
+        qwen4_backend_url: str | None = None,
+        supports_runtime_lora: bool | None = None,
+    ) -> None:
+        """Configure upstream backend engine, Qwen4 URL override, and runtime LoRA capability."""
+        if backend_engine is not None:
+            self.backend_engine = self._normalize_backend_engine(backend_engine)
+        if qwen4_backend_url is not None and str(qwen4_backend_url).strip():
+            self.qwen4_backend_url = str(qwen4_backend_url).strip().rstrip("/")
+        if supports_runtime_lora is not None:
+            self.supports_runtime_lora = bool(supports_runtime_lora)
+        else:
+            self.supports_runtime_lora = self.backend_engine in {"llama-cpp", "strata"}
+        self.invalidate_lora_scale_cache()
+
+    @staticmethod
+    def _normalize_backend_url_key(backend_url: str) -> str:
+        return str(backend_url).strip().rstrip("/")
+
+    @staticmethod
+    def _updates_to_scale_map(updates: list[dict[str, Any]]) -> dict[int, float]:
+        return {int(item["id"]): float(item["scale"]) for item in updates}
+
+    @staticmethod
+    def _scales_match(
+        cached: dict[int, float] | None,
+        target: dict[int, float],
+        tol: float = _LORA_SCALE_MATCH_TOL,
+    ) -> bool:
+        if cached is None or cached.keys() != target.keys():
+            return False
+        return all(abs(float(cached[aid]) - float(target[aid])) <= tol for aid in target)
+
+    def invalidate_lora_scale_cache(self, backend_url: str | None = None) -> None:
+        """Clear cached LoRA scales for one backend URL or all backends (fail-closed)."""
+        with self._state_lock:
+            if backend_url is None:
+                self._last_applied_lora_scales.clear()
+            else:
+                self._last_applied_lora_scales.pop(
+                    self._normalize_backend_url_key(backend_url),
+                    None,
+                )
+
+    def _try_mark_lora_scale_cache_hit(
+        self,
+        backend_key: str,
+        target_scales: dict[int, float],
+    ) -> bool:
+        with self._state_lock:
+            if self._scales_match(self._last_applied_lora_scales.get(backend_key), target_scales):
+                self.lora_hotswap_skipped += 1
+                return True
+        return False
+
+    def _record_lora_scale_applied(
+        self,
+        backend_key: str,
+        target_scales: dict[int, float],
+    ) -> None:
+        with self._state_lock:
+            self._last_applied_lora_scales[backend_key] = dict(target_scales)
+            self.lora_hotswap_calls += 1
+
+    def _apply_lora_scales(
+        self,
+        client: httpx.Client,
+        backend_url: str,
+        selected_loras: list[str],
+        *,
+        czech_detected: bool = False,
+    ) -> list[dict[str, Any]]:
+        """Apply LoRA scales synchronously, skipping POST /lora-adapters on cache hit (AD-37)."""
+        backend_key = self._normalize_backend_url_key(backend_url)
+        try:
+            lora_get = client.get(
+                f"{backend_key}/lora-adapters",
+                timeout=self.lora_timeout_s,
+            )
+        except Exception:
+            self.invalidate_lora_scale_cache(backend_key)
+            raise
+        if lora_get.status_code >= 400:
+            self.invalidate_lora_scale_cache(backend_key)
+            raise _LoraAdapterGatewayError(
+                f"Backend GET /lora-adapters failed with HTTP {lora_get.status_code}."
+            )
+        try:
+            updates, active_scales = self._build_lora_scale_updates(
+                lora_get.json(),
+                selected_loras,
+                czech_detected=czech_detected,
+            )
+        except Exception:
+            self.invalidate_lora_scale_cache(backend_key)
+            raise
+        if not updates:
+            return active_scales
+
+        target_scales = self._updates_to_scale_map(updates)
+        if self._try_mark_lora_scale_cache_hit(backend_key, target_scales):
+            return active_scales
+
+        try:
+            lora_post = client.post(
+                f"{backend_key}/lora-adapters",
+                json=updates,
+                timeout=self.lora_timeout_s,
+            )
+        except Exception:
+            self.invalidate_lora_scale_cache(backend_key)
+            raise
+        if lora_post.status_code >= 400:
+            self.invalidate_lora_scale_cache(backend_key)
+            raise _LoraAdapterGatewayError(
+                f"Backend POST /lora-adapters failed with HTTP {lora_post.status_code}."
+            )
+        self._record_lora_scale_applied(backend_key, target_scales)
+        return active_scales
+
+    async def _apply_lora_scales_async(
+        self,
+        client: httpx.AsyncClient,
+        backend_url: str,
+        selected_loras: list[str],
+        *,
+        czech_detected: bool = False,
+    ) -> list[dict[str, Any]]:
+        """Apply LoRA scales asynchronously, skipping POST /lora-adapters on cache hit (AD-37)."""
+        backend_key = self._normalize_backend_url_key(backend_url)
+        try:
+            lora_get = await client.get(
+                f"{backend_key}/lora-adapters",
+                timeout=self.lora_timeout_s,
+            )
+        except Exception:
+            self.invalidate_lora_scale_cache(backend_key)
+            raise
+        if lora_get.status_code >= 400:
+            self.invalidate_lora_scale_cache(backend_key)
+            raise _LoraAdapterGatewayError(
+                f"Backend GET /lora-adapters failed with HTTP {lora_get.status_code}."
+            )
+        try:
+            updates, active_scales = self._build_lora_scale_updates(
+                lora_get.json(),
+                selected_loras,
+                czech_detected=czech_detected,
+            )
+        except Exception:
+            self.invalidate_lora_scale_cache(backend_key)
+            raise
+        if not updates:
+            return active_scales
+
+        target_scales = self._updates_to_scale_map(updates)
+        if self._try_mark_lora_scale_cache_hit(backend_key, target_scales):
+            return active_scales
+
+        try:
+            lora_post = await client.post(
+                f"{backend_key}/lora-adapters",
+                json=updates,
+                timeout=self.lora_timeout_s,
+            )
+        except Exception:
+            self.invalidate_lora_scale_cache(backend_key)
+            raise
+        if lora_post.status_code >= 400:
+            self.invalidate_lora_scale_cache(backend_key)
+            raise _LoraAdapterGatewayError(
+                f"Backend POST /lora-adapters failed with HTTP {lora_post.status_code}."
+            )
+        self._record_lora_scale_applied(backend_key, target_scales)
+        return active_scales
+
     def _select_backend(self, model_name: Any) -> tuple[str, str]:
         model_str = str(model_name or "").strip().lower()
         if "inkling" in model_str:
             return "inkling", self.inkling_backend_url
         if "qwen4" in model_str or "qwen35moe" in model_str:
-            return "qwen4", self.qwen_backend_url
+            return "qwen4", self.qwen4_backend_url
         return "qwen3.8", self.qwen_backend_url
 
     def _apply_kvtc_decompression_if_registered(
@@ -661,10 +1020,19 @@ class SwarmGateway:
             def _is_lora_available(lid: str) -> bool:
                 return lid in host_loras and (idx_lora_ids is None or lid in idx_lora_ids)
 
+            is_unified_diff_swe = (
+                not has_tools_active
+                and bool(user_prompt_text)
+                and _UNIFIED_DIFF_SWE_RE.search(user_prompt_text) is not None
+            )
             ut_matched = (
                 _is_lora_available(ULTRATERMINALS_LORA_ID)
                 and bool(user_prompt_text)
                 and _ULTRATERMINALS_KEYWORD_RE.search(user_prompt_text) is not None
+                and (
+                    not is_unified_diff_swe
+                    or _TERMINAL_STRICT_CUE_RE.search(user_prompt_text) is not None
+                )
             )
             if ut_matched and ULTRATERMINALS_LORA_ID not in sel_loras:
                 if (
@@ -678,6 +1046,37 @@ class SwarmGateway:
                     sel_loras = [ULTRATERMINALS_LORA_ID, *sel_loras][:max_k]
 
             if user_prompt_text:
+                code_boost: list[str] = []
+                if is_unified_diff_swe:
+                    header_slice = user_prompt_text[:480]
+                    if re.search(r"\(\s*python\s*\)|\bpython\b|\.py\b|\bpytest\b", header_slice, re.IGNORECASE):
+                        for lid in ("lora-code-python-multihunk", "lora-code-concise-diff-apply"):
+                            if _is_lora_available(lid) and lid not in code_boost:
+                                code_boost.append(lid)
+                    elif re.search(
+                        r"\(\s*(?:java|ts|typescript|js|javascript)\s*\)|\b(?:mockito|jackson|tsconfig|axios|dayjs)\b|\.(?:java|ts|tsx|js|jsx)\b",
+                        header_slice,
+                        re.IGNORECASE,
+                    ):
+                        for lid in ("lora-code-polyglot-web-jvm", "lora-code-concise-diff-apply"):
+                            if _is_lora_available(lid) and lid not in code_boost:
+                                code_boost.append(lid)
+                    elif re.search(
+                        r"\(\s*(?:c|c\+\+|cpp|rust|go|golang)\s*\)|\b(?:cargo|cmake|clang|cobra|googletest)\b|\.(?:rs|c|cc|cpp|h|hpp|go)\b",
+                        header_slice,
+                        re.IGNORECASE,
+                    ):
+                        for lid in ("lora-code-polyglot-systems", "lora-code-concise-diff-apply"):
+                            if _is_lora_available(lid) and lid not in code_boost:
+                                code_boost.append(lid)
+                for match in _CODE_POLYGLOT_KEYWORD_RE.finditer(user_prompt_text):
+                    matched_low = re.sub(r"\s+", " ", match.group(0).lower().strip())
+                    if matched_low == "unified git diff":
+                        matched_low = "unified diff"
+                    for lid in _CODE_POLYGLOT_KEYWORD_TO_LORAS.get(matched_low, ()):
+                        if _is_lora_available(lid) and lid not in code_boost:
+                            code_boost.append(lid)
+
                 sci_boost: list[str] = []
                 for match in _SCIENCE_KEYWORD_RE.finditer(user_prompt_text):
                     matched_low = match.group(0).lower()
@@ -690,12 +1089,13 @@ class SwarmGateway:
                     for lid in _SCIENCE_KEYWORD_TO_LORAS.get(kw_key, ()):
                         if _is_lora_available(lid) and lid not in sci_boost:
                             sci_boost.append(lid)
-                for match in _CODE_POLYGLOT_KEYWORD_RE.finditer(user_prompt_text):
-                    matched_low = re.sub(r"\s+", " ", match.group(0).lower().strip())
-                    for lid in _CODE_POLYGLOT_KEYWORD_TO_LORAS.get(matched_low, ()):
-                        if _is_lora_available(lid) and lid not in sci_boost:
-                            sci_boost.append(lid)
-                if sci_boost:
+
+                combined_boost = (
+                    code_boost + [x for x in sci_boost if x not in code_boost]
+                    if is_unified_diff_swe
+                    else sci_boost + [x for x in code_boost if x not in sci_boost]
+                )
+                if combined_boost:
                     prefix: list[str] = []
                     if (
                         has_tools_active
@@ -709,13 +1109,37 @@ class SwarmGateway:
                         and len(prefix) + 1 < max_k
                     ):
                         prefix.append(ULTRATERMINALS_LORA_ID)
-                    sci_to_add = [lid for lid in sci_boost if lid not in prefix]
+                    boost_to_add = [lid for lid in combined_boost if lid not in prefix]
                     remaining = [
                         lid
                         for lid in sel_loras
-                        if lid not in prefix and lid not in sci_to_add
+                        for _ in (0,)
+                        if lid not in prefix and lid not in boost_to_add
                     ]
-                    sel_loras = (prefix + sci_to_add + remaining)[:max_k]
+                    sel_loras = (prefix + boost_to_add + remaining)[:max_k]
+
+            czech_detected = bool(user_prompt_text) and detect_czech_prompt(user_prompt_text)
+            meta_obj["czech_prompt_detected"] = czech_detected
+            sel_loras = [lid for lid in sel_loras if lid != CZECH_LORA_ID]
+            if (
+                czech_detected
+                and self.czech_lora_scale > 0.0
+                and _is_lora_available(CZECH_LORA_ID)
+            ):
+                czech_rank = int(host_loras[CZECH_LORA_ID].get("rank", 16))
+                max_rank = int(self.orchestrator.lora_manager.max_rank)
+                if czech_rank <= max_rank:
+                    domain_packed: list[str] = []
+                    used_rank = czech_rank
+                    for lid in sel_loras:
+                        if len(domain_packed) + 1 >= max_k:
+                            break
+                        lid_rank = int(host_loras.get(lid, {}).get("rank", 16))
+                        if used_rank + lid_rank <= max_rank:
+                            domain_packed.append(lid)
+                            used_rank += lid_rank
+                    sel_loras = domain_packed + [CZECH_LORA_ID]
+
             meta_obj["selected_loras"] = sel_loras
             if sel_loras != orig_sel_loras:
                 if sel_loras:
@@ -764,7 +1188,25 @@ class SwarmGateway:
             routed["reasoning_effort"] = qwen_eff
             routed["chat_template_kwargs"] = ct_kwargs
         elif target_backend == "qwen4":
-            eff_final = str(qwen4_effort or "low")
+            raw_payload_ctk = payload.get("chat_template_kwargs") if isinstance(payload, dict) else None
+            caller_set_et = (
+                (isinstance(payload, dict) and payload.get("enable_thinking") is not None)
+                or (
+                    isinstance(raw_payload_ctk, dict)
+                    and (
+                        raw_payload_ctk.get("enable_thinking") is not None
+                        or raw_payload_ctk.get("reasoning_effort") is not None
+                    )
+                )
+            )
+            qwen4_tight_budget = isinstance(max_tok, int) and max_tok <= 150
+            if qwen4_tight_budget and not caller_set_effort and not caller_set_et:
+                eff_final = "off"
+                qwen4_enable_thinking = False
+            else:
+                eff_final = str(qwen4_effort or "low")
+            if has_tools and "temperature" not in payload:
+                routed.setdefault("temperature", 0.0)
             ct_kwargs["enable_thinking"] = bool(qwen4_enable_thinking)
             ct_kwargs["reasoning_effort"] = eff_final
             routed["reasoning_effort"] = eff_final
@@ -789,6 +1231,8 @@ class SwarmGateway:
         self,
         registered_adapters: Any,
         selected_loras: list[str],
+        *,
+        czech_detected: bool | None = None,
     ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
         if isinstance(registered_adapters, dict):
             adapters_list = registered_adapters.get("adapters") or registered_adapters.get("data") or []
@@ -800,11 +1244,17 @@ class SwarmGateway:
         if not adapters_list:
             return [], []
 
+        if czech_detected is None:
+            czech_active = (CZECH_LORA_ID in selected_loras) and (self.czech_lora_scale > 0.0)
+        else:
+            czech_active = bool(czech_detected) and (self.czech_lora_scale > 0.0)
+
+        domain_selected_loras = [lid for lid in selected_loras if lid != CZECH_LORA_ID]
         host_loras = self.orchestrator.lora_manager._host_loras
         max_k = self.orchestrator.lora_manager.max_k
-        selected_norm = {_normalize_adapter_key(lid): lid for lid in selected_loras}
+        selected_norm = {_normalize_adapter_key(lid): lid for lid in domain_selected_loras}
         selected_families: dict[int, str] = {}
-        for lid in selected_loras:
+        for lid in domain_selected_loras:
             fam_id = int(host_loras.get(lid, {}).get("metadata", {}).get("family_id", 0))
             if fam_id > 0 and fam_id not in selected_families:
                 selected_families[fam_id] = lid
@@ -834,6 +1284,8 @@ class SwarmGateway:
 
         # Pass 1: Exact / normalized ID match
         for adapter_idx, adapter_norm, _ in parsed_mounted:
+            if adapter_norm == CZECH_LORA_ID:
+                continue
             if len(matched_by_idx) >= max_k:
                 break
             for sel_norm, sel_orig in selected_norm.items():
@@ -848,7 +1300,9 @@ class SwarmGateway:
 
         # Pass 2: Lean Hot-Pool family fallback when fine-grained LoRA isn't mounted directly
         if len(matched_by_idx) < max_k and selected_families:
-            for adapter_idx, _, mounted_fam in parsed_mounted:
+            for adapter_idx, adapter_norm, mounted_fam in parsed_mounted:
+                if adapter_norm == CZECH_LORA_ID:
+                    continue
                 if len(matched_by_idx) >= max_k:
                     break
                 if adapter_idx in matched_by_idx or mounted_fam <= 0:
@@ -865,17 +1319,26 @@ class SwarmGateway:
             if n_active > 1
             else self.default_lora_scale
         )
+        czech_mounted = any(an == CZECH_LORA_ID for _, an, _ in parsed_mounted)
+        total_active = n_active + (1 if czech_active and czech_mounted else 0)
 
         updates: list[dict[str, Any]] = []
         active_meta: list[dict[str, Any]] = []
         for adapter_idx, adapter_norm, _ in parsed_mounted:
             matched_lora_id = matched_by_idx.get(adapter_idx)
-            if matched_lora_id is not None:
+            if adapter_norm == CZECH_LORA_ID:
+                if czech_active:
+                    scale = round(float(self.czech_lora_scale), 4)
+                    active_label = CZECH_LORA_ID
+                else:
+                    scale = 0.0
+                    active_label = ""
+            elif matched_lora_id is not None:
                 scale = round(float(per_adapter_scale), 4)
                 active_label = matched_lora_id
             elif "super-mini" in adapter_norm:
                 scale = round(
-                    float(self.default_lora_scale * (0.4 if n_active > 0 else 0.8)),
+                    float(self.default_lora_scale * (0.4 if total_active > 0 else 0.8)),
                     4,
                 )
                 active_label = adapter_norm
@@ -1008,7 +1471,11 @@ class SwarmGateway:
             retry_req["reasoning_effort"] = "none"
             ctk["reasoning_effort"] = "none"
         retry_req["chat_template_kwargs"] = ctk
-        if plan_and_halt and not thinking_exhausted and retry_req.get("tool_choice") in (None, "auto"):
+        explicit_call_cue = bool(content) and (
+            content.endswith((":", "...", "…"))
+            or any(cue in content.lower() for cue in intent_cues)
+        )
+        if plan_and_halt and explicit_call_cue and not thinking_exhausted and retry_req.get("tool_choice") in (None, "auto"):
             retry_req["tool_choice"] = "required"
         return retry_req
 
@@ -1030,6 +1497,8 @@ class SwarmGateway:
         final_resp["_swarm_meta"] = {
             "backend": target_backend,
             "backend_url": backend_url,
+            "backend_engine": self.backend_engine,
+            "supports_runtime_lora": self.supports_runtime_lora,
             "selected_loras": meta.get("selected_loras", []),
             "active_lora_scales": active_scales,
             "selected_cartridges": meta.get("selected_cartridges", []),
@@ -1037,6 +1506,7 @@ class SwarmGateway:
             "apc_hit": meta.get("apc_hit", False),
             "kvtc_decompressed": kvtc_decompressed,
             "inkling_cured": target_backend == "inkling",
+            "czech_prompt_detected": bool(meta.get("czech_prompt_detected", False)),
         }
         return final_resp
 
@@ -1057,39 +1527,13 @@ class SwarmGateway:
 
         try:
             with httpx.Client(**client_kwargs) as client:
-                lora_get = client.get(
-                    f"{backend_url}/lora-adapters",
-                    timeout=self.lora_timeout_s,
-                )
-                if lora_get.status_code >= 400:
-                    return 502, _error_payload(
-                        f"Backend GET /lora-adapters failed with HTTP {lora_get.status_code}.",
-                        "bad_gateway",
-                        502,
+                if self.supports_runtime_lora:
+                    active_scales = self._apply_lora_scales(
+                        client,
+                        backend_url,
+                        selected_loras,
+                        czech_detected=bool(meta.get("czech_prompt_detected", False)),
                     )
-                updates, active_scales = self._build_lora_scale_updates(
-                    lora_get.json(), selected_loras
-                )
-                if updates:
-                    with self._state_lock:
-                        same_lora = self._last_lora_updates.get(backend_url) == updates
-                        if same_lora:
-                            self.lora_hotswap_skipped += 1
-                    if not same_lora:
-                        lora_post = client.post(
-                            f"{backend_url}/lora-adapters",
-                            json=updates,
-                            timeout=self.lora_timeout_s,
-                        )
-                        if lora_post.status_code >= 400:
-                            return 502, _error_payload(
-                                f"Backend POST /lora-adapters failed with HTTP {lora_post.status_code}.",
-                                "bad_gateway",
-                                502,
-                            )
-                        with self._state_lock:
-                            self._last_lora_updates[backend_url] = updates
-                            self.lora_hotswap_calls += 1
 
                 chat_resp = client.post(
                     f"{backend_url}/v1/chat/completions",
@@ -1097,6 +1541,7 @@ class SwarmGateway:
                     timeout=self.request_timeout_s,
                 )
                 if chat_resp.status_code >= 500:
+                    self.invalidate_lora_scale_cache(backend_url)
                     return 502, _error_payload(
                         f"Backend /v1/chat/completions returned HTTP {chat_resp.status_code}.",
                         "bad_gateway",
@@ -1124,6 +1569,7 @@ class SwarmGateway:
                         timeout=self.request_timeout_s,
                     )
                     if retry_resp.status_code >= 500:
+                        self.invalidate_lora_scale_cache(backend_url)
                         return 502, _error_payload(
                             f"Backend recovery /v1/chat/completions returned HTTP {retry_resp.status_code}.",
                             "bad_gateway",
@@ -1134,7 +1580,10 @@ class SwarmGateway:
                         meta["loop_or_halt_recovered"] = True
                     else:
                         meta["loop_or_halt_retry_status"] = retry_resp.status_code
+        except _LoraAdapterGatewayError as exc:
+            return 502, _error_payload(str(exc), "bad_gateway", 502)
         except (httpx.TimeoutException, httpx.RequestError, ValueError) as exc:
+            self.invalidate_lora_scale_cache(backend_url)
             return 502, _error_payload(f"Backend transport failure: {exc}", "bad_gateway", 502)
 
         try:
@@ -1169,39 +1618,13 @@ class SwarmGateway:
 
         try:
             async with httpx.AsyncClient(**client_kwargs) as client:
-                lora_get = await client.get(
-                    f"{backend_url}/lora-adapters",
-                    timeout=self.lora_timeout_s,
-                )
-                if lora_get.status_code >= 400:
-                    return 502, _error_payload(
-                        f"Backend GET /lora-adapters failed with HTTP {lora_get.status_code}.",
-                        "bad_gateway",
-                        502,
+                if self.supports_runtime_lora:
+                    active_scales = await self._apply_lora_scales_async(
+                        client,
+                        backend_url,
+                        selected_loras,
+                        czech_detected=bool(meta.get("czech_prompt_detected", False)),
                     )
-                updates, active_scales = self._build_lora_scale_updates(
-                    lora_get.json(), selected_loras
-                )
-                if updates:
-                    with self._state_lock:
-                        same_lora = self._last_lora_updates.get(backend_url) == updates
-                        if same_lora:
-                            self.lora_hotswap_skipped += 1
-                    if not same_lora:
-                        lora_post = await client.post(
-                            f"{backend_url}/lora-adapters",
-                            json=updates,
-                            timeout=self.lora_timeout_s,
-                        )
-                        if lora_post.status_code >= 400:
-                            return 502, _error_payload(
-                                f"Backend POST /lora-adapters failed with HTTP {lora_post.status_code}.",
-                                "bad_gateway",
-                                502,
-                            )
-                        with self._state_lock:
-                            self._last_lora_updates[backend_url] = updates
-                            self.lora_hotswap_calls += 1
 
                 chat_resp = await client.post(
                     f"{backend_url}/v1/chat/completions",
@@ -1209,6 +1632,7 @@ class SwarmGateway:
                     timeout=self.request_timeout_s,
                 )
                 if chat_resp.status_code >= 500:
+                    self.invalidate_lora_scale_cache(backend_url)
                     return 502, _error_payload(
                         f"Backend /v1/chat/completions returned HTTP {chat_resp.status_code}.",
                         "bad_gateway",
@@ -1236,6 +1660,7 @@ class SwarmGateway:
                         timeout=self.request_timeout_s,
                     )
                     if retry_resp.status_code >= 500:
+                        self.invalidate_lora_scale_cache(backend_url)
                         return 502, _error_payload(
                             f"Backend recovery /v1/chat/completions returned HTTP {retry_resp.status_code}.",
                             "bad_gateway",
@@ -1246,7 +1671,10 @@ class SwarmGateway:
                         meta["loop_or_halt_recovered"] = True
                     else:
                         meta["loop_or_halt_retry_status"] = retry_resp.status_code
+        except _LoraAdapterGatewayError as exc:
+            return 502, _error_payload(str(exc), "bad_gateway", 502)
         except (httpx.TimeoutException, httpx.RequestError, ValueError) as exc:
+            self.invalidate_lora_scale_cache(backend_url)
             return 502, _error_payload(f"Backend transport failure: {exc}", "bad_gateway", 502)
 
         try:
@@ -1306,13 +1734,17 @@ class SwarmGateway:
                 {
                     "status": "ok",
                     "qwen_backend_url": self.qwen_backend_url,
+                    "qwen4_backend_url": self.qwen4_backend_url,
                     "inkling_backend_url": self.inkling_backend_url,
+                    "backend_engine": self.backend_engine,
+                    "supports_runtime_lora": self.supports_runtime_lora,
                     "indexed_loras": self.orchestrator.lora_manager.indexed_lora_count,
                     "indexed_cartridges": self.orchestrator.indexed_cartridge_count,
                     "loaded_cartridge_lru_size": len(self._decompressed_cartridge_lru),
                     "cartridge_lru_capacity": self.cartridge_lru_capacity,
                     "lora_hotswap_calls": self.lora_hotswap_calls,
                     "lora_hotswap_skipped": self.lora_hotswap_skipped,
+                    "lora_scale_cache_entries": len(self._last_applied_lora_scales),
                 },
             )
             return
@@ -1363,10 +1795,14 @@ class SwarmGateway:
 
 __all__ = [
     "CODE_POLYGLOT_ROUTING_KEYWORDS",
+    "CZECH_LORA_ID",
+    "DEFAULT_CZECH_LORA_SCALE",
     "HOTPOOL_LORA_IDS",
     "QWEN4_ALLOWED_REASONING_EFFORTS",
     "SCIENCE_ROUTING_KEYWORDS",
+    "SUPPORTED_GATEWAY_ENGINES",
     "SwarmGateway",
     "ULTRATERMINALS_LORA_ID",
     "ULTRATERMINALS_ROUTING_KEYWORDS",
+    "detect_czech_prompt",
 ]

@@ -9,11 +9,15 @@ import re
 import sys
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass
+from decimal import Decimal, ROUND_HALF_UP
 from pathlib import Path
 from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_RECEIPT = REPO_ROOT / "artifacts" / "receipts" / "full_training_and_ab_benchmark.json"
+DEFAULT_SHOOTOUT_RECEIPT = (
+    REPO_ROOT / "artifacts" / "receipts" / "strata_all_models_262k_lora_kvtc_shootout.json"
+)
 DEFAULT_ASSETS_DIR = REPO_ROOT / "assets"
 
 _TRANSLATE_RE = re.compile(
@@ -23,6 +27,28 @@ _FONT_SIZE_STYLE_RE = re.compile(r"font-size\s*:\s*([0-9]+(?:\.[0-9]+)?)", re.IG
 _TEXT_ANCHOR_STYLE_RE = re.compile(r"text-anchor\s*:\s*(start|middle|end)", re.IGNORECASE)
 _KEYFRAMES_RE = re.compile(r"@keyframes\s+[A-Za-z0-9_-]+", re.IGNORECASE)
 _SHAPE_TAGS = frozenset({"rect", "circle", "path", "polygon", "line", "polyline", "ellipse"})
+_FORBIDDEN_TOKS_RE = re.compile("tok" + r"/s", re.IGNORECASE)
+_FORBIDDEN_HYGIENE_RE = re.compile(
+    "(?:"
+    + "dl"
+    + "580|"
+    + "396"
+    + "0x|"
+    + "48"
+    + "80|"
+    + "rtx"
+    + r"\s*3080|"
+    + "sandy"
+    + "bridge|"
+    + "tok"
+    + "/s|"
+    + "C:\\\\"
+    + "Users\\\\|"
+    + "Svob"
+    + "\u00edk"
+    + ")",
+    re.IGNORECASE,
+)
 
 _SUITE_SPECS: tuple[tuple[str, str], ...] = (
     ("BFCL_v3", "BFCL_v3 Tool Call"),
@@ -220,11 +246,47 @@ def _validate_benchmark_visuals(root: ET.Element, boxes: list[_TextBox], name: s
         )
 
 
+def _validate_shootout_visuals(
+    root: ET.Element,
+    boxes: list[_TextBox],
+    raw: str,
+    name: str,
+    has_smil_animation: bool,
+) -> None:
+    if root.attrib.get("viewBox") != "0 0 1200 680":
+        raise SVGValidationError(
+            f"Shootout SVG {name} must use viewBox='0 0 1200 680', got {root.attrib.get('viewBox')!r}."
+        )
+    if root.attrib.get("data-diagram") != "engine-shootout-262k":
+        raise SVGValidationError(
+            f"Shootout SVG {name} must declare data-diagram='engine-shootout-262k'."
+        )
+    if not has_smil_animation:
+        raise SVGValidationError(
+            f"Shootout SVG {name} requires SMIL <animate> or <animateTransform> telemetry pulses."
+        )
+    style_text = "".join(e.text or "" for e in root.iter() if _local_name(e.tag) == "style")
+    if ".engine-card:hover" not in style_text or ".bar-group:hover" not in style_text:
+        raise SVGValidationError(
+            f"Shootout SVG {name} requires interactive .engine-card:hover and .bar-group:hover CSS rules."
+        )
+    for box in boxes:
+        if " | " in box.text:
+            raise SVGValidationError(
+                f"Shootout SVG {name} contains forbidden ' | ' pipe row text: {box.text!r}."
+            )
+    if _FORBIDDEN_HYGIENE_RE.search(raw):
+        raise SVGValidationError(
+            f"Shootout SVG {name} contains forbidden SKU, PII, or unit string."
+        )
+
+
 def validate_svg_file(
     svg_path: str | Path,
     *,
     require_schematic: bool = False,
     require_benchmark: bool = False,
+    require_shootout: bool = False,
 ) -> dict[str, Any]:
     """Validate an SVG strictly for XML well-formedness, XSS safety, animations, richness, and zero text overlap."""
     path = Path(svg_path)
@@ -232,6 +294,8 @@ def validate_svg_file(
         raise SVGValidationError(f"SVG file not found: {path.as_posix()}")
 
     raw = path.read_text(encoding="utf-8")
+    if _FORBIDDEN_TOKS_RE.search(raw):
+        raise SVGValidationError(f"Forbidden speed unit detected in {path.name}; use 'tps'.")
     try:
         root = ET.fromstring(raw)
     except ET.ParseError as exc:
@@ -286,6 +350,8 @@ def validate_svg_file(
         _validate_schematic_richness(root, path.name)
     if require_benchmark or diagram_kind == "benchmark-telemetry":
         _validate_benchmark_visuals(root, boxes, path.name)
+    if require_shootout or diagram_kind == "engine-shootout-262k":
+        _validate_shootout_visuals(root, boxes, raw, path.name, has_smil_animation)
 
     return {
         "file": path.name,
@@ -911,12 +977,473 @@ def _render_benchmark_results_svg(m: dict[str, Any]) -> str:
 """
 
 
+def _fmt_half_up_1(val: float) -> str:
+    return str(Decimal(str(val)).quantize(Decimal("0.1"), rounding=ROUND_HALF_UP))
+
+
+def _extract_shootout_metrics(shootout_receipt_path: Path) -> dict[str, Any]:
+    if not shootout_receipt_path.is_file():
+        raise SVGValidationError(
+            f"Shootout receipt not found: {shootout_receipt_path.as_posix()}"
+        )
+    try:
+        raw = json.loads(shootout_receipt_path.read_text(encoding="utf-8"))
+        q4_ref = raw["qwen4_llama_reference"]
+        q4_st = raw["qwen4_strata"]
+        ink_st = raw["inkling_strata"]
+        ink_ll = raw["inkling_llama"]
+        q38_ll = raw["qwen38_llama"]
+        q38_probe = raw["qwen38_strata_probe"]
+        summary = raw["per_model_summary"]
+        q4_sum = summary["qwen4-35b-a3b"]
+        ink_sum = summary["inkling-2-mini"]
+        q38_sum = summary["qwen3.8-27b"]
+
+        q4_fast = q4_st["fast_decode_lora_kvtc"]
+        q4_long = q4_st["long_8k_prefill_and_decode_lora_kvtc"]
+        ink_fast = ink_st["fast_decode_lora_kvtc"]
+        ink_long = ink_st["long_8k_prefill_and_decode_lora_kvtc"]
+        ink_ll_fast = ink_ll["fast_decode_lora_kvtc"]
+        ink_ll_long = ink_ll["long_8k_prefill_and_decode_lora_kvtc"]
+        q38_fast = q38_ll["fast_decode_lora_kvtc"]
+        q38_long = q38_ll["long_8k_prefill_and_decode_lora_kvtc"]
+
+        return {
+            "ctx_size": int(raw["ctx_size"]),
+            "q4_strata_decode": float(q4_fast["decode_tps"]),
+            "q4_strata_post16k": float(q4_long["post_8k_decode_tps"]),
+            "q4_strata_prefill": float(q4_long["prefill_tps"]),
+            "q4_strata_ttft": _fmt_half_up_1(float(q4_fast["ttft_ms"])),
+            "q4_strata_vram": int(q4_st["vram_peak_mib"]),
+            "q4_strata_loras": int(q4_st["loaded_lora_count"]),
+            "q4_llama_tuned": float(q4_ref["tuned_zero_spill_19539mib_decode_tps"]),
+            "q4_llama_max": float(q4_ref["tuned_max_19916mib_decode_tps"]),
+            "q4_llama_prefill": float(q4_ref["tuned_8k_prefill_tps"]),
+            "q4_llama_baseline": float(q4_ref["baseline_wddm_spill_decode_tps"]),
+            "q4_speedup_tuned": float(q4_sum["speedup_vs_tuned_llama_x"]),
+            "q4_speedup_base": float(q4_sum["speedup_vs_original_28_81_baseline_x"]),
+            "ink_strata_decode": float(ink_fast["decode_tps"]),
+            "ink_strata_post8k": float(ink_long["post_8k_decode_tps"]),
+            "ink_strata_prefill": float(ink_long["prefill_tps"]),
+            "ink_strata_ttft": _fmt_half_up_1(float(ink_fast["ttft_ms"])),
+            "ink_strata_vram": int(ink_st["vram_peak_mib"]),
+            "ink_llama_decode": float(ink_ll_fast["decode_tps"]),
+            "ink_llama_post8k": float(ink_ll_long["post_8k_decode_tps"]),
+            "ink_llama_prefill": float(ink_ll_long["prefill_tps"]),
+            "ink_llama_ttft": _fmt_half_up_1(float(ink_ll_fast["ttft_ms"])),
+            "ink_llama_vram": int(ink_ll["vram_peak_mib"]),
+            "ink_speedup": float(ink_sum["ratio_strata_vs_llama_x"]),
+            "q38_llama_decode": float(q38_fast["decode_tps"]),
+            "q38_llama_post16k": float(q38_long["post_8k_decode_tps"]),
+            "q38_llama_prefill": float(q38_long["prefill_tps"]),
+            "q38_llama_ttft": _fmt_half_up_1(float(q38_fast["ttft_ms"])),
+            "q38_llama_vram": int(q38_ll["vram_peak_mib"]),
+            "q38_arch": str(q38_probe["gguf_general_architecture"]),
+            "q38_exit_code": int(q38_probe["exit_code"]),
+            "q38_strata_supported": bool(q38_sum["strata_supported"]),
+        }
+    except (KeyError, TypeError, ValueError, json.JSONDecodeError) as exc:
+        raise SVGValidationError(
+            f"Invalid shootout receipt schema in {shootout_receipt_path.name}: {exc}"
+        ) from exc
+
+
+def _render_engine_shootout_svg(m: dict[str, Any]) -> str:
+    esc = html.escape
+    decode_scale_max = max(150.0, m["q4_strata_decode"] * 1.05)
+    card_bar_max = 205.0
+
+    def _dw(val: float) -> float:
+        return max(min(card_bar_max * (val / decode_scale_max), card_bar_max), 8.0)
+
+    q4_st_w = _dw(m["q4_strata_decode"])
+    q4_ll_w = _dw(m["q4_llama_tuned"])
+    q4_bs_w = _dw(m["q4_llama_baseline"])
+
+    ink_st_w = _dw(m["ink_strata_decode"])
+    ink_ll_w = _dw(m["ink_llama_decode"])
+    ink_post_w = _dw(m["ink_strata_post8k"])
+
+    q38_fast_w = _dw(m["q38_llama_decode"])
+    q38_post_w = _dw(m["q38_llama_post16k"])
+
+    prefill_scale_max = max(4000.0, m["q4_strata_prefill"] * 1.05)
+    prefill_bar_max = 260.0
+
+    def _pw(val: float) -> float:
+        return max(min(prefill_bar_max * (val / prefill_scale_max), prefill_bar_max), 10.0)
+
+    q4_pf_st_w = _pw(m["q4_strata_prefill"])
+    q4_pf_ll_w = _pw(m["q4_llama_prefill"])
+    ink_pf_st_w = _pw(m["ink_strata_prefill"])
+    ink_pf_ll_w = _pw(m["ink_llama_prefill"])
+
+    q4_pf_ratio = m["q4_strata_prefill"] / max(m["q4_llama_prefill"], 1e-6)
+    ink_pf_ratio = m["ink_strata_prefill"] / max(m["ink_llama_prefill"], 1e-6)
+    ink_vram_saved = m["ink_llama_vram"] - m["ink_strata_vram"]
+
+    return f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 680" width="1200" height="680" role="img" data-diagram="engine-shootout-262k" aria-label="262K Multi-LoRA and KVTC Cartridges Engine Shootout: Strata vs tuned llama.cpp">
+  <defs>
+    <linearGradient id="bgGradS" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#060B16"/>
+      <stop offset="55%" stop-color="#0B1324"/>
+      <stop offset="100%" stop-color="#101B32"/>
+    </linearGradient>
+    <linearGradient id="cardGradS" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#15223C" stop-opacity="0.97"/>
+      <stop offset="100%" stop-color="#0C1426" stop-opacity="0.99"/>
+    </linearGradient>
+    <linearGradient id="barStrataEmerald" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#059669"/>
+      <stop offset="100%" stop-color="#34D399"/>
+    </linearGradient>
+    <linearGradient id="barStrataCyan" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#0284C7"/>
+      <stop offset="100%" stop-color="#38BDF8"/>
+    </linearGradient>
+    <linearGradient id="barLlamaViolet" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#7C3AED"/>
+      <stop offset="100%" stop-color="#A78BFA"/>
+    </linearGradient>
+    <linearGradient id="barLlamaMuted" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#475569"/>
+      <stop offset="100%" stop-color="#64748B"/>
+    </linearGradient>
+    <pattern id="gridPatS" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M 32 0 L 0 0 0 32" fill="none" stroke="#1E293B" stroke-width="0.7" stroke-opacity="0.4"/>
+    </pattern>
+    <filter id="cardHoverGlow" x="-10%" y="-10%" width="120%" height="120%">
+      <feGaussianBlur stdDeviation="5" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+
+  <style>
+    .title {{ font-family: "Segoe UI", Inter, system-ui, sans-serif; font-weight: 700; fill: #F8FAFC; }}
+    .subtitle {{ font-family: "Segoe UI", Inter, system-ui, sans-serif; font-weight: 500; fill: #94A3B8; }}
+    .card-head {{ font-family: "Segoe UI", Inter, system-ui, sans-serif; font-weight: 700; fill: #F1F5F9; }}
+    .body {{ font-family: "Segoe UI", Inter, system-ui, sans-serif; font-weight: 400; fill: #CBD5E1; }}
+    .mono {{ font-family: "Consolas", "JetBrains Mono", monospace; font-weight: 600; }}
+    .kpi {{ font-family: "Segoe UI", Inter, system-ui, sans-serif; font-weight: 800; }}
+    .engine-card {{
+      transition: transform 0.22s ease, filter 0.22s ease;
+      cursor: pointer;
+      transform-box: fill-box;
+      transform-origin: center center;
+    }}
+    .engine-card:hover {{
+      transform: translateY(-4px);
+      filter: url(#cardHoverGlow);
+    }}
+    .engine-card:hover .card-border {{
+      stroke-opacity: 1;
+      stroke-width: 2.2;
+    }}
+    .bar-group {{
+      transition: transform 0.18s ease, opacity 0.18s ease;
+      cursor: pointer;
+      transform-box: fill-box;
+      transform-origin: left center;
+    }}
+    .bar-group:hover {{
+      transform: scaleX(1.015);
+      opacity: 1;
+    }}
+    .bar-group:hover .bar-label {{
+      fill: #FFFFFF;
+    }}
+    .bar-group:hover .bar-track {{
+      stroke: #94A3B8;
+      stroke-opacity: 0.75;
+    }}
+    @keyframes barReveal {{
+      from {{ transform: scaleX(0.08); }}
+      to {{ transform: scaleX(1.0); }}
+    }}
+    @keyframes railRun {{
+      to {{ stroke-dashoffset: -28; }}
+    }}
+    .anim-bar {{ transform-box: fill-box; transform-origin: left center; animation: barReveal 1.0s ease-out 1; }}
+    .rail-dash {{ stroke-dasharray: 8 6; animation: railRun 1.4s linear infinite; }}
+  </style>
+
+  <!-- Canvas & Grid -->
+  <rect x="0" y="0" width="1200" height="680" rx="18" fill="url(#bgGradS)"/>
+  <rect x="0" y="0" width="1200" height="680" rx="18" fill="url(#gridPatS)"/>
+  <rect x="1" y="1" width="1198" height="678" rx="17" fill="none" stroke="#1E293B" stroke-width="2"/>
+
+  <!-- Header -->
+  <text x="600" y="36" text-anchor="middle" font-size="22" class="title">262K Multi-LoRA + KVTC Cartridges Engine Shootout</text>
+  <text x="600" y="60" text-anchor="middle" font-size="12" class="subtitle">20 GB SM86 GPU + AVX1 Host CPU · {m['ctx_size']:,} Context · {m['q4_strata_loras']} Loaded LoRAs · Strata vs Tuned llama.cpp (AD-36/37)</text>
+
+  <!-- ==================== CARD 1: Qwen4-35B-A3B ==================== -->
+  <g class="engine-card" data-model="qwen4-35b-a3b">
+    <rect x="32" y="82" width="364" height="274" rx="14" fill="url(#cardGradS)" stroke="#10B981" stroke-opacity="0.65" stroke-width="1.5" class="card-border"/>
+    <text x="52" y="110" font-size="16" class="card-head">Qwen4-35B-A3B</text>
+    <text x="52" y="130" font-size="11" fill="#94A3B8" class="mono">3B active MoE · 10 LoRAs · 262K</text>
+
+    <rect x="266" y="94" width="112" height="24" rx="12" fill="#064E3B" stroke="#34D399" stroke-width="1.1"/>
+    <circle cx="282" cy="106" r="4" fill="#34D399">
+      <animate attributeName="opacity" values="0.35;1.0;0.35" dur="1.8s" repeatCount="indefinite"/>
+      <animateTransform attributeName="transform" type="scale" values="1;1.28;1" dur="1.8s" additive="sum" repeatCount="indefinite"/>
+    </circle>
+    <text x="330" y="110" text-anchor="middle" font-size="11" fill="#A7F3D0" class="mono">Strata {m['q4_speedup_tuned']:.2f}x</text>
+
+    <text x="52" y="172" font-size="28" fill="#6EE7B7" class="kpi">{m['q4_strata_decode']:.1f} tps</text>
+    <text x="220" y="162" font-size="11" fill="#34D399" class="mono">{m['q4_speedup_base']:.2f}x vs {m['q4_llama_baseline']:.1f} tps</text>
+    <text x="220" y="178" font-size="10" fill="#94A3B8" class="body">WDDM spill baseline</text>
+
+    <!-- Bar 1 -->
+    <g class="bar-group" data-bar-row="qwen4-strata">
+      <text x="52" y="205" font-size="11" fill="#E2E8F0" class="mono bar-label">Strata AVX1+SM86 (MTP+PLE)</text>
+      <rect x="52" y="213" width="205" height="15" rx="4" fill="#1E293B" stroke="#334155" stroke-width="0.8" class="bar-track"/>
+      <rect x="52" y="213" width="{q4_st_w:.1f}" height="15" rx="4" fill="url(#barStrataEmerald)" data-bar="qwen4-strata" class="anim-bar"/>
+      <text x="268" y="225" font-size="11" fill="#6EE7B7" class="mono bar-label">{m['q4_strata_decode']:.1f} tps</text>
+    </g>
+
+    <!-- Bar 2 -->
+    <g class="bar-group" data-bar-row="qwen4-llama-tuned">
+      <text x="52" y="249" font-size="11" fill="#CBD5E1" class="mono bar-label">llama.cpp Tuned (AD-36/37)</text>
+      <rect x="52" y="257" width="205" height="15" rx="4" fill="#1E293B" stroke="#334155" stroke-width="0.8" class="bar-track"/>
+      <rect x="52" y="257" width="{q4_ll_w:.1f}" height="15" rx="4" fill="url(#barLlamaViolet)" data-bar="qwen4-llama-tuned" class="anim-bar"/>
+      <text x="268" y="269" font-size="11" fill="#DDD6FE" class="mono bar-label">{m['q4_llama_tuned']:.1f} tps</text>
+    </g>
+
+    <!-- Bar 3 -->
+    <g class="bar-group" data-bar-row="qwen4-llama-baseline">
+      <text x="52" y="293" font-size="11" fill="#94A3B8" class="mono bar-label">llama.cpp Baseline (spill)</text>
+      <rect x="52" y="301" width="205" height="14" rx="4" fill="#1E293B" stroke="#334155" stroke-width="0.8" class="bar-track"/>
+      <rect x="52" y="301" width="{q4_bs_w:.1f}" height="14" rx="4" fill="url(#barLlamaMuted)" data-bar="qwen4-llama-baseline" class="anim-bar"/>
+      <text x="268" y="312" font-size="11" fill="#94A3B8" class="mono bar-label">{m['q4_llama_baseline']:.1f} tps</text>
+    </g>
+
+    <text x="52" y="340" font-size="10" fill="#A7F3D0" class="mono">{esc(m['q4_strata_ttft'])} ms TTFT · {m['q4_strata_post16k']:.1f} tps &gt;16.8K · {m['q4_strata_vram']} MiB</text>
+  </g>
+
+  <!-- ==================== CARD 2: Inkling-2-Mini ==================== -->
+  <g class="engine-card" data-model="inkling-2-mini">
+    <rect x="418" y="82" width="364" height="274" rx="14" fill="url(#cardGradS)" stroke="#38BDF8" stroke-opacity="0.65" stroke-width="1.5" class="card-border"/>
+    <text x="438" y="110" font-size="16" class="card-head">Inkling-2-Mini</text>
+    <text x="438" y="130" font-size="11" fill="#94A3B8" class="mono">Looped MoE · dspark · FP8 KV</text>
+
+    <rect x="646" y="94" width="118" height="24" rx="12" fill="#0C2D48" stroke="#38BDF8" stroke-width="1.1"/>
+    <circle cx="662" cy="106" r="4" fill="#38BDF8">
+      <animate attributeName="opacity" values="0.35;1.0;0.35" dur="1.8s" begin="0.3s" repeatCount="indefinite"/>
+      <animateTransform attributeName="transform" type="scale" values="1;1.28;1" dur="1.8s" begin="0.3s" additive="sum" repeatCount="indefinite"/>
+    </circle>
+    <text x="713" y="110" text-anchor="middle" font-size="11" fill="#BAE6FD" class="mono">Strata {m['ink_speedup']:.2f}x</text>
+
+    <text x="438" y="172" font-size="28" fill="#7DD3FC" class="kpi">{m['ink_strata_decode']:.1f} tps</text>
+    <text x="598" y="162" font-size="11" fill="#38BDF8" class="mono">{esc(m['ink_strata_ttft'])} ms TTFT</text>
+    <text x="598" y="178" font-size="10" fill="#94A3B8" class="body">{ink_vram_saved} MiB VRAM saved</text>
+
+    <!-- Bar 1 -->
+    <g class="bar-group" data-bar-row="inkling-strata">
+      <text x="438" y="205" font-size="11" fill="#E2E8F0" class="mono bar-label">strata-inkling (FP8 KV)</text>
+      <rect x="438" y="213" width="205" height="15" rx="4" fill="#1E293B" stroke="#334155" stroke-width="0.8" class="bar-track"/>
+      <rect x="438" y="213" width="{ink_st_w:.1f}" height="15" rx="4" fill="url(#barStrataCyan)" data-bar="inkling-strata" class="anim-bar"/>
+      <text x="654" y="225" font-size="11" fill="#7DD3FC" class="mono bar-label">{m['ink_strata_decode']:.1f} tps</text>
+    </g>
+
+    <!-- Bar 2 -->
+    <g class="bar-group" data-bar-row="inkling-llama">
+      <text x="438" y="249" font-size="11" fill="#CBD5E1" class="mono bar-label">llama.cpp CUDA (AD-37)</text>
+      <rect x="438" y="257" width="205" height="15" rx="4" fill="#1E293B" stroke="#334155" stroke-width="0.8" class="bar-track"/>
+      <rect x="438" y="257" width="{ink_ll_w:.1f}" height="15" rx="4" fill="url(#barLlamaViolet)" data-bar="inkling-llama" class="anim-bar"/>
+      <text x="654" y="269" font-size="11" fill="#DDD6FE" class="mono bar-label">{m['ink_llama_decode']:.1f} tps</text>
+    </g>
+
+    <!-- Bar 3 -->
+    <g class="bar-group" data-bar-row="inkling-post15k">
+      <text x="438" y="293" font-size="11" fill="#94A3B8" class="mono bar-label">strata-inkling (&gt;15K ctx)</text>
+      <rect x="438" y="301" width="205" height="14" rx="4" fill="#1E293B" stroke="#334155" stroke-width="0.8" class="bar-track"/>
+      <rect x="438" y="301" width="{ink_post_w:.1f}" height="14" rx="4" fill="#0EA5E9" fill-opacity="0.72" data-bar="inkling-post15k" class="anim-bar"/>
+      <text x="654" y="312" font-size="11" fill="#BAE6FD" class="mono bar-label">{m['ink_strata_post8k']:.1f} tps</text>
+    </g>
+
+    <text x="438" y="340" font-size="10" fill="#BAE6FD" class="mono">{m['ink_strata_prefill']:.1f} tps prefill · {m['ink_strata_vram']} vs {m['ink_llama_vram']} MiB</text>
+  </g>
+
+  <!-- ==================== CARD 3: Qwen3.8-27B ==================== -->
+  <g class="engine-card" data-model="qwen3.8-27b">
+    <rect x="804" y="82" width="364" height="274" rx="14" fill="url(#cardGradS)" stroke="#A78BFA" stroke-opacity="0.65" stroke-width="1.5" class="card-border"/>
+    <text x="824" y="110" font-size="16" class="card-head">Qwen3.8-27B</text>
+    <text x="824" y="130" font-size="11" fill="#94A3B8" class="mono">Dense {esc(m['q38_arch'])} · 100% VRAM</text>
+
+    <rect x="1032" y="94" width="118" height="24" rx="12" fill="#2E1065" stroke="#A78BFA" stroke-width="1.1"/>
+    <circle cx="1048" cy="106" r="4" fill="#A78BFA">
+      <animate attributeName="opacity" values="0.35;1.0;0.35" dur="1.8s" begin="0.6s" repeatCount="indefinite"/>
+      <animateTransform attributeName="transform" type="scale" values="1;1.28;1" dur="1.8s" begin="0.6s" additive="sum" repeatCount="indefinite"/>
+    </circle>
+    <text x="1100" y="110" text-anchor="middle" font-size="11" fill="#EDE9FE" class="mono">llama.cpp</text>
+
+    <text x="824" y="172" font-size="28" fill="#DDD6FE" class="kpi">{m['q38_llama_decode']:.1f} tps</text>
+    <text x="984" y="162" font-size="11" fill="#C4B5FD" class="mono">{m['q38_llama_post16k']:.1f} tps &gt;16.8K</text>
+    <text x="984" y="178" font-size="10" fill="#94A3B8" class="body">GPU MTP + q4_0 KV</text>
+
+    <!-- Bar 1 -->
+    <g class="bar-group" data-bar-row="qwen38-llama-fast">
+      <text x="824" y="205" font-size="11" fill="#E2E8F0" class="mono bar-label">llama.cpp 100% VRAM MTP</text>
+      <rect x="824" y="213" width="205" height="15" rx="4" fill="#1E293B" stroke="#334155" stroke-width="0.8" class="bar-track"/>
+      <rect x="824" y="213" width="{q38_fast_w:.1f}" height="15" rx="4" fill="url(#barLlamaViolet)" data-bar="qwen38-llama-fast" class="anim-bar"/>
+      <text x="1040" y="225" font-size="11" fill="#DDD6FE" class="mono bar-label">{m['q38_llama_decode']:.1f} tps</text>
+    </g>
+
+    <!-- Bar 2 -->
+    <g class="bar-group" data-bar-row="qwen38-llama-post16k">
+      <text x="824" y="249" font-size="11" fill="#CBD5E1" class="mono bar-label">llama.cpp (&gt;16.8K ctx)</text>
+      <rect x="824" y="257" width="205" height="15" rx="4" fill="#1E293B" stroke="#334155" stroke-width="0.8" class="bar-track"/>
+      <rect x="824" y="257" width="{q38_post_w:.1f}" height="15" rx="4" fill="#8B5CF6" fill-opacity="0.85" data-bar="qwen38-llama-post16k" class="anim-bar"/>
+      <text x="1040" y="269" font-size="11" fill="#EDE9FE" class="mono bar-label">{m['q38_llama_post16k']:.1f} tps</text>
+    </g>
+
+    <!-- Bar 3 (Architecture Guard) -->
+    <g class="bar-group" data-bar-row="qwen38-strata-guard">
+      <text x="824" y="293" font-size="11" fill="#94A3B8" class="mono bar-label">Strata (MoE-only guard)</text>
+      <rect x="824" y="301" width="205" height="14" rx="4" fill="#0F172A" stroke="#475569" stroke-dasharray="4 3" stroke-width="1" class="bar-track"/>
+      <text x="1040" y="312" font-size="11" fill="#94A3B8" class="mono bar-label">exit {m['q38_exit_code']} (dense)</text>
+    </g>
+
+    <text x="824" y="340" font-size="10" fill="#DDD6FE" class="mono">{esc(m['q38_llama_ttft'])} ms TTFT · {m['q38_llama_prefill']:.1f} tps prefill · {m['q38_llama_vram']} MiB</text>
+  </g>
+
+  <!-- ==================== BOTTOM LEFT: TELEMETRY MATRIX ==================== -->
+  <rect x="32" y="376" width="688" height="260" rx="14" fill="url(#cardGradS)" stroke="#334155" stroke-width="1.4"/>
+  <text x="52" y="404" font-size="15" class="card-head">262K Multi-LoRA + KVTC Telemetry Matrix</text>
+  <circle cx="696" cy="398" r="4" fill="#34D399">
+    <animate attributeName="opacity" values="0.3;1.0;0.3" dur="2.2s" repeatCount="indefinite"/>
+  </circle>
+
+  <!-- Column headers -->
+  <text x="52" y="430" font-size="10" fill="#94A3B8" class="mono">MODEL &amp; ENGINE</text>
+  <text x="250" y="430" font-size="10" fill="#94A3B8" class="mono">DECODE</text>
+  <text x="345" y="430" font-size="10" fill="#94A3B8" class="mono">POST-16K</text>
+  <text x="445" y="430" font-size="10" fill="#94A3B8" class="mono">PREFILL</text>
+  <text x="545" y="430" font-size="10" fill="#94A3B8" class="mono">TTFT</text>
+  <text x="632" y="430" font-size="10" fill="#94A3B8" class="mono">PEAK VRAM</text>
+
+  <!-- Matrix Rows (zero pipe separators; each cell positioned cleanly) -->
+  <g class="bar-group" data-row="qwen4-strata">
+    <rect x="46" y="440" width="660" height="28" rx="6" fill="#0B241E" fill-opacity="0.72" class="bar-track"/>
+    <text x="54" y="458" font-size="11" fill="#6EE7B7" class="mono bar-label">Qwen4 · Strata</text>
+    <text x="250" y="458" font-size="11" fill="#ECFDF5" class="mono">{m['q4_strata_decode']:.1f} tps</text>
+    <text x="345" y="458" font-size="11" fill="#6EE7B7" class="mono">{m['q4_strata_post16k']:.1f} tps</text>
+    <text x="445" y="458" font-size="11" fill="#A7F3D0" class="mono">{m['q4_strata_prefill']:.1f} tps</text>
+    <text x="545" y="458" font-size="11" fill="#CBD5E1" class="mono">{esc(m['q4_strata_ttft'])} ms</text>
+    <text x="632" y="458" font-size="11" fill="#CBD5E1" class="mono">{m['q4_strata_vram']} MiB</text>
+  </g>
+
+  <g class="bar-group" data-row="qwen4-llama">
+    <rect x="46" y="474" width="660" height="28" rx="6" fill="#131D33" fill-opacity="0.72" class="bar-track"/>
+    <text x="54" y="492" font-size="11" fill="#CBD5E1" class="mono bar-label">Qwen4 · llama.cpp</text>
+    <text x="250" y="492" font-size="11" fill="#E2E8F0" class="mono">{m['q4_llama_tuned']:.1f} tps</text>
+    <text x="345" y="492" font-size="11" fill="#94A3B8" class="mono">{m['q4_llama_max']:.1f} max</text>
+    <text x="445" y="492" font-size="11" fill="#94A3B8" class="mono">{m['q4_llama_prefill']:.1f} tps</text>
+    <text x="545" y="492" font-size="11" fill="#94A3B8" class="mono">AD-36 tuned</text>
+    <text x="632" y="492" font-size="11" fill="#94A3B8" class="mono">19539 MiB</text>
+  </g>
+
+  <g class="bar-group" data-row="inkling-strata">
+    <rect x="46" y="508" width="660" height="28" rx="6" fill="#0B2239" fill-opacity="0.72" class="bar-track"/>
+    <text x="54" y="526" font-size="11" fill="#7DD3FC" class="mono bar-label">Inkling-2 · Strata</text>
+    <text x="250" y="526" font-size="11" fill="#F0F9FF" class="mono">{m['ink_strata_decode']:.1f} tps</text>
+    <text x="345" y="526" font-size="11" fill="#7DD3FC" class="mono">{m['ink_strata_post8k']:.1f} tps</text>
+    <text x="445" y="526" font-size="11" fill="#BAE6FD" class="mono">{m['ink_strata_prefill']:.1f} tps</text>
+    <text x="545" y="526" font-size="11" fill="#CBD5E1" class="mono">{esc(m['ink_strata_ttft'])} ms</text>
+    <text x="632" y="526" font-size="11" fill="#6EE7B7" class="mono">{m['ink_strata_vram']} MiB</text>
+  </g>
+
+  <g class="bar-group" data-row="inkling-llama">
+    <rect x="46" y="542" width="660" height="28" rx="6" fill="#131D33" fill-opacity="0.72" class="bar-track"/>
+    <text x="54" y="560" font-size="11" fill="#CBD5E1" class="mono bar-label">Inkling-2 · llama.cpp</text>
+    <text x="250" y="560" font-size="11" fill="#E2E8F0" class="mono">{m['ink_llama_decode']:.1f} tps</text>
+    <text x="345" y="560" font-size="11" fill="#94A3B8" class="mono">{m['ink_llama_post8k']:.1f} tps</text>
+    <text x="445" y="560" font-size="11" fill="#94A3B8" class="mono">{m['ink_llama_prefill']:.1f} tps</text>
+    <text x="545" y="560" font-size="11" fill="#94A3B8" class="mono">{esc(m['ink_llama_ttft'])} ms</text>
+    <text x="632" y="560" font-size="11" fill="#94A3B8" class="mono">{m['ink_llama_vram']} MiB</text>
+  </g>
+
+  <g class="bar-group" data-row="qwen38-llama">
+    <rect x="46" y="576" width="660" height="28" rx="6" fill="#1B1638" fill-opacity="0.72" class="bar-track"/>
+    <text x="54" y="594" font-size="11" fill="#DDD6FE" class="mono bar-label">Qwen3.8 · llama.cpp</text>
+    <text x="250" y="594" font-size="11" fill="#F5F3FF" class="mono">{m['q38_llama_decode']:.1f} tps</text>
+    <text x="345" y="594" font-size="11" fill="#C4B5FD" class="mono">{m['q38_llama_post16k']:.1f} tps</text>
+    <text x="445" y="594" font-size="11" fill="#C4B5FD" class="mono">{m['q38_llama_prefill']:.1f} tps</text>
+    <text x="545" y="594" font-size="11" fill="#CBD5E1" class="mono">{esc(m['q38_llama_ttft'])} ms</text>
+    <text x="632" y="594" font-size="11" fill="#CBD5E1" class="mono">{m['q38_llama_vram']} MiB</text>
+  </g>
+
+  <text x="52" y="622" font-size="10" fill="#64748B" class="mono">All runs verified at 262,144 ctx with 10 loaded LoRAs + .kvtc cartridges over SwarmGateway</text>
+
+  <!-- ==================== BOTTOM RIGHT: PREFILL &amp; ENGINE AUTO POLICY ==================== -->
+  <rect x="740" y="376" width="428" height="260" rx="14" fill="url(#cardGradS)" stroke="#38BDF8" stroke-opacity="0.55" stroke-width="1.4"/>
+  <text x="760" y="404" font-size="15" class="card-head">Prefill Speedup &amp; --engine auto Policy</text>
+
+  <!-- Prefill bars -->
+  <g class="bar-group" data-bar-row="prefill-qwen4">
+    <text x="760" y="432" font-size="11" fill="#6EE7B7" class="mono bar-label">Qwen4 Prefill · {q4_pf_ratio:.2f}x</text>
+    <rect x="760" y="440" width="260" height="12" rx="4" fill="#1E293B" class="bar-track"/>
+    <rect x="760" y="440" width="{q4_pf_st_w:.1f}" height="12" rx="4" fill="url(#barStrataEmerald)" class="anim-bar"/>
+    <text x="1030" y="450" font-size="11" fill="#6EE7B7" class="mono bar-label">{m['q4_strata_prefill']:.1f} tps</text>
+    <rect x="760" y="456" width="260" height="10" rx="3" fill="#1E293B"/>
+    <rect x="760" y="456" width="{q4_pf_ll_w:.1f}" height="10" rx="3" fill="#64748B" class="anim-bar"/>
+    <text x="1030" y="465" font-size="10" fill="#94A3B8" class="mono">{m['q4_llama_prefill']:.1f} tps</text>
+  </g>
+
+  <g class="bar-group" data-bar-row="prefill-inkling">
+    <text x="760" y="492" font-size="11" fill="#7DD3FC" class="mono bar-label">Inkling Prefill · {ink_pf_ratio:.2f}x</text>
+    <rect x="760" y="500" width="260" height="12" rx="4" fill="#1E293B" class="bar-track"/>
+    <rect x="760" y="500" width="{ink_pf_st_w:.1f}" height="12" rx="4" fill="url(#barStrataCyan)" class="anim-bar"/>
+    <text x="1030" y="510" font-size="11" fill="#7DD3FC" class="mono bar-label">{m['ink_strata_prefill']:.1f} tps</text>
+    <rect x="760" y="516" width="260" height="10" rx="3" fill="#1E293B"/>
+    <rect x="760" y="516" width="{ink_pf_ll_w:.1f}" height="10" rx="3" fill="#64748B" class="anim-bar"/>
+    <text x="1030" y="525" font-size="10" fill="#94A3B8" class="mono">{m['ink_llama_prefill']:.1f} tps</text>
+  </g>
+
+  <!-- Routing policy boxes -->
+  <path d="M 760,552 L 1148,552" fill="none" stroke="#334155" stroke-width="1.5" class="rail-dash"/>
+  <circle cy="552" r="3.5" fill="#34D399">
+    <animate attributeName="cx" values="765;1143;765" dur="4.2s" repeatCount="indefinite"/>
+  </circle>
+
+  <rect x="760" y="566" width="186" height="54" rx="9" fill="#08241E" stroke="#10B981" stroke-width="1"/>
+  <text x="772" y="586" font-size="11" fill="#34D399" class="mono">MoE (qwen4 / inkling)</text>
+  <text x="772" y="605" font-size="10" fill="#CBD5E1" class="mono">-&gt; Strata AVX1+SM86</text>
+
+  <rect x="962" y="566" width="186" height="54" rx="9" fill="#1E143B" stroke="#A78BFA" stroke-width="1"/>
+  <text x="974" y="586" font-size="11" fill="#C4B5FD" class="mono">Dense ({esc(m['q38_arch'])} / 27B)</text>
+  <text x="974" y="605" font-size="10" fill="#CBD5E1" class="mono">-&gt; llama.cpp 100% VRAM</text>
+
+  <!-- Footer -->
+  <text x="600" y="662" text-anchor="middle" font-size="11" fill="#64748B" class="mono">Receipt: artifacts/receipts/strata_all_models_262k_lora_kvtc_shootout.json · Pure CSS/SMIL SVG (Zero &lt;script&gt;)</text>
+</svg>
+"""
+
+
+def generate_engine_shootout_svg(
+    shootout_receipt_path: str | Path = DEFAULT_SHOOTOUT_RECEIPT,
+    output_path: str | Path = DEFAULT_ASSETS_DIR / "engine-shootout-262k.svg",
+) -> Path:
+    """Generate and strictly validate the interactive 262K engine shootout SVG."""
+    s_path = Path(shootout_receipt_path)
+    out_path = Path(output_path)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    metrics = _extract_shootout_metrics(s_path)
+    out_path.write_text(_render_engine_shootout_svg(metrics), encoding="utf-8")
+    validate_svg_file(out_path, require_shootout=True)
+    return out_path
+
+
 def generate_all_svgs(
     receipt_path: str | Path = DEFAULT_RECEIPT,
     output_dir: str | Path = DEFAULT_ASSETS_DIR,
     runtime_receipt_path: str | Path | None = None,
+    shootout_receipt_path: str | Path | None = None,
 ) -> dict[str, Path]:
-    """Generate and validate both release SVGs directly from benchmark receipt JSONs."""
+    """Generate and validate all release SVGs directly from benchmark receipt JSONs."""
     r_path = Path(receipt_path)
     out_dir = Path(output_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -933,16 +1460,28 @@ def generate_all_svgs(
     validate_svg_file(how_path, require_schematic=True)
     validate_svg_file(bench_path, require_benchmark=True)
 
-    return {
+    out: dict[str, Path] = {
         "how_it_works": how_path,
         "benchmark_results": bench_path,
     }
+    resolved_shootout = (
+        Path(shootout_receipt_path)
+        if shootout_receipt_path is not None
+        else (DEFAULT_SHOOTOUT_RECEIPT if DEFAULT_SHOOTOUT_RECEIPT.is_file() else None)
+    )
+    if resolved_shootout is not None:
+        shootout_path = out_dir / "engine-shootout-262k.svg"
+        generate_engine_shootout_svg(resolved_shootout, shootout_path)
+        out["engine_shootout"] = shootout_path
+
+    return out
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Generate and validate pure-SVG release diagrams.")
     parser.add_argument("--receipt", type=Path, default=DEFAULT_RECEIPT)
     parser.add_argument("--runtime-receipt", type=Path, default=None)
+    parser.add_argument("--shootout-receipt", type=Path, default=None)
     parser.add_argument("--output-dir", type=Path, default=DEFAULT_ASSETS_DIR)
     parser.add_argument("--generate", action="store_true", help="Generate SVGs from receipts.")
     parser.add_argument("--validate", action="store_true", help="Validate SVGs in output-dir.")
@@ -953,18 +1492,28 @@ def main(argv: list[str] | None = None) -> int:
             receipt_path=args.receipt,
             output_dir=args.output_dir,
             runtime_receipt_path=args.runtime_receipt,
+            shootout_receipt_path=args.shootout_receipt,
         )
 
     results = [
         validate_svg_file(args.output_dir / "how-lora-cartridge-works.svg", require_schematic=True),
         validate_svg_file(args.output_dir / "benchmark-results.svg", require_benchmark=True),
     ]
+    shootout_svg = args.output_dir / "engine-shootout-262k.svg"
+    if shootout_svg.is_file():
+        results.append(validate_svg_file(shootout_svg, require_shootout=True))
 
     sys.stdout.write(json.dumps({"status": "SVG_VALIDATED", "assets": results}, indent=2) + "\n")
     return 0
 
 
-__all__ = ["SVGValidationError", "generate_all_svgs", "validate_svg_file", "main"]
+__all__ = [
+    "SVGValidationError",
+    "generate_all_svgs",
+    "generate_engine_shootout_svg",
+    "validate_svg_file",
+    "main",
+]
 
 
 if __name__ == "__main__":

@@ -1,0 +1,17 @@
+{
+  "schema": "windows_boot_autostart_receipt.v1",
+  "engine": "llama.cpp b13056 (Windows native CUDA 12.4) + SwarmGateway",
+  "default_model": "qwen4-35b-a3b (UD-IQ3_S, 262144 ctx, q4_0 KV, hybrid blk32 + MTP, 16 LoRAs + 278 KVTC)",
+  "launcher_script": "scripts/start_local_swarm.ps1",
+  "registrar_script": "scripts/register_windows_boot_task.ps1",
+  "autostart_mechanism": "Windows Startup folder shortcut (CartridgeForgeLocalSwarm.lnk) fallback for non-elevated logon",
+  "server_url": "http://127.0.0.1:8181",
+  "gateway_url": "http://127.0.0.1:8090",
+  "live_health_status": "HEALTHY",
+  "live_16case_verification": {
+    "passed": 16,
+    "total": 16,
+    "pass_rate": 1.0,
+    "avg_latency_s": 5.56
+  }
+}

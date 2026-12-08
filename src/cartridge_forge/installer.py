@@ -15,9 +15,18 @@ from typing import Any, Callable, Iterable
 
 from cartridge_forge.gguf_lora_trainer import GGUFLoRATrainerError, GGUFReader
 from cartridge_forge.inkling_tool_cure import InklingCureError, build_inkling_jinja_patch
+from cartridge_forge.strata_lora import (
+    STRATA_OVERLAY_FILES,
+    STRATA_PATCHED_FILES,
+    StrataOverlayError,
+    apply_strata_lora_overlay,
+    resolve_strata_cmake_flags,
+)
 
 LLAMA_CPP_REPO_URL = "https://github.com/ggml-org/llama.cpp.git"
 LLAMA_CPP_COMMIT = "72a780e6a6b5e64aee96379f67765760003d7948"
+STRATA_REPO_URL = "https://github.com/Niko1221/Strata.git"
+STRATA_COMMIT = "7f7dda380ce302f21439c5ad7f94d854f6048afd"
 
 QWEN_GGUF_REPO = "UkisAI/Swift-1.5-Qwen3.8-27B-GSQ-RCO-GGUF"
 QWEN_GGUF_FILE = "Swift-1.5-Qwen3.8-27B-GSQ-RCO-IQ3_XXS-mtp.gguf"
@@ -1064,6 +1073,15 @@ def _default_hf_download(repo_id: str, repo_type: str, filename: str, dest_path:
 
 INSTALL_PROFILES = ("basic", "scientific_full")
 INSTALL_MODELS = ("both", "all", "inkling", "qwen", "qwen4")
+INSTALL_ENGINES: tuple[str, ...] = ("auto", "strata", "llama-cpp")
+_ENGINE_ALIASES: dict[str, str] = {
+    "auto": "auto",
+    "strata": "strata",
+    "llama-cpp": "llama-cpp",
+    "llama.cpp": "llama-cpp",
+    "llama_cpp": "llama-cpp",
+    "llamacpp": "llama-cpp",
+}
 _MODEL_ALIASES: dict[str, str] = {"qwen4-35b-a3b": "qwen4"}
 
 
@@ -1072,6 +1090,87 @@ def _normalize_model_selection(model_selection: str) -> str:
     if canonical not in INSTALL_MODELS:
         raise ValueError(f"Unsupported model selection '{model_selection}'. Choose from {INSTALL_MODELS}.")
     return canonical
+
+
+def _normalize_engine_selection(engine: str | None) -> str:
+    raw = "auto" if engine is None else str(engine).strip().lower()
+    canonical = _ENGINE_ALIASES.get(raw)
+    if canonical is None:
+        raise ValueError(f"Unsupported engine '{engine}'. Choose from {INSTALL_ENGINES}.")
+    return canonical
+
+
+def _is_cuda_sm80_plus(hw_profile: dict[str, Any]) -> bool:
+    if not isinstance(hw_profile, dict):
+        raise InstallerError("hw_profile must be a dictionary.")
+    isa = str(hw_profile.get("isa_profile") or "").strip().lower()
+    exec_mode = str(hw_profile.get("execution_mode") or "").strip().lower()
+    if isa == "arm64_metal" or exec_mode == "metal":
+        return False
+    gpu_profile = str(hw_profile.get("gpu_profile") or "").strip().lower()
+    if gpu_profile == "cpu_only":
+        return False
+
+    gpu = hw_profile.get("gpu") if isinstance(hw_profile.get("gpu"), dict) else {}
+    raw_cc = gpu.get("compute_capability")
+    present = bool(gpu.get("present") or gpu.get("cuda_16gb_ready") or gpu_profile.startswith("cuda_sm"))
+    if not present:
+        return False
+
+    if raw_cc is not None and str(raw_cc).strip():
+        cleaned = str(raw_cc).strip().upper().replace("SM_", "").replace("SM", "").replace("_", "")
+        if "." in cleaned:
+            major_s, minor_s = cleaned.split(".", 1)
+            if major_s.isdigit():
+                cc_num = int(major_s) * 10 + (int(minor_s[:1]) if minor_s[:1].isdigit() else 0)
+                return cc_num >= 80
+        elif cleaned.isdigit():
+            cc_num = int(cleaned) if len(cleaned) >= 2 else int(cleaned) * 10
+            return cc_num >= 80
+        return False
+
+    return bool(gpu.get("cuda_16gb_ready") or gpu_profile.startswith("cuda_sm8"))
+
+
+def resolve_install_engine(
+    engine: str | None,
+    model_selection: str,
+    hw_profile: dict[str, Any],
+) -> tuple[str, dict[str, str]]:
+    """Resolve install engine ('strata' vs 'llama-cpp') and per-model routing (AD-39 / M2)."""
+    norm_engine = _normalize_engine_selection(engine)
+    canonical_model = _normalize_model_selection(model_selection)
+    if not isinstance(hw_profile, dict):
+        raise InstallerError("hw_profile must be a dictionary.")
+
+    if canonical_model == "both":
+        selected_models = ("qwen", "inkling")
+    elif canonical_model == "all":
+        selected_models = ("qwen", "inkling", "qwen4")
+    else:
+        selected_models = (canonical_model,)
+
+    if norm_engine == "strata" and canonical_model == "qwen":
+        raise InstallerError(
+            "Engine 'strata' does not support dense Qwen3.8-27B ('qwen' / qwen35); "
+            "use '--engine llama-cpp' or '--engine auto'."
+        )
+
+    if norm_engine == "llama-cpp":
+        resolved = {m: "llama-cpp" for m in selected_models}
+        return "llama-cpp", resolved
+
+    if norm_engine == "strata":
+        resolved = {m: ("llama-cpp" if m == "qwen" else "strata") for m in selected_models}
+        return "strata", resolved
+
+    cuda_sm80 = _is_cuda_sm80_plus(hw_profile)
+    resolved = {
+        m: ("strata" if (m in {"inkling", "qwen4"} and cuda_sm80) else "llama-cpp")
+        for m in selected_models
+    }
+    selected_engine = "strata" if "strata" in resolved.values() else "llama-cpp"
+    return selected_engine, resolved
 
 
 def _build_download_plan(
@@ -1224,6 +1323,32 @@ def _build_download_plan(
     return plan
 
 
+def _clone_pinned_repo(repo_url: str, commit: str, target_dir: Path) -> Path:
+    if not shutil.which("git"):
+        raise InstallerError("'git' is required to clone pinned repository.")
+    target_dir.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        if not (target_dir / ".git").exists():
+            subprocess.run(
+                ["git", "clone", repo_url, str(target_dir)],
+                check=True,
+                timeout=600,
+            )
+        subprocess.run(
+            ["git", "-C", str(target_dir), "fetch", "--all"],
+            check=True,
+            timeout=600,
+        )
+        subprocess.run(
+            ["git", "-C", str(target_dir), "checkout", commit],
+            check=True,
+            timeout=120,
+        )
+    except subprocess.SubprocessError as exc:
+        raise InstallerError(f"Failed cloning pinned repository ({commit}): {exc}") from exc
+    return target_dir
+
+
 def _build_pinned_llama_cpp(
     llama_dir: Path,
     cmake_flags: list[str],
@@ -1232,23 +1357,8 @@ def _build_pinned_llama_cpp(
 ) -> Path:
     if not shutil.which("git") or not shutil.which("cmake"):
         raise InstallerError("Both 'git' and 'cmake' are required to build llama.cpp.")
+    _clone_pinned_repo(repo_url, commit, llama_dir)
     try:
-        if not (llama_dir / ".git").exists():
-            subprocess.run(
-                ["git", "clone", repo_url, str(llama_dir)],
-                check=True,
-                timeout=600,
-            )
-        subprocess.run(
-            ["git", "-C", str(llama_dir), "fetch", "--all"],
-            check=True,
-            timeout=600,
-        )
-        subprocess.run(
-            ["git", "-C", str(llama_dir), "checkout", commit],
-            check=True,
-            timeout=120,
-        )
         build_dir = llama_dir / "build"
         subprocess.run(
             ["cmake", "-S", str(llama_dir), "-B", str(build_dir), *cmake_flags],
@@ -1264,6 +1374,655 @@ def _build_pinned_llama_cpp(
     except subprocess.SubprocessError as exc:
         raise InstallerError(f"Failed building pinned llama.cpp ({commit}): {exc}") from exc
     return llama_dir / "build"
+
+
+def _build_pinned_strata(
+    strata_dir: Path,
+    cmake_flags: list[str],
+    targets: Iterable[str] = ("strata",),
+) -> Path:
+    if not shutil.which("cmake"):
+        raise InstallerError("'cmake' is required to build Strata.")
+    engine_src = strata_dir / "engine"
+    if not (engine_src / "CMakeLists.txt").is_file():
+        raise InstallerError(f"Strata CMakeLists.txt not found under {engine_src.as_posix()}")
+    build_dir = engine_src / "build"
+    target_list = [str(t) for t in targets if str(t).strip()] or ["strata"]
+    try:
+        subprocess.run(
+            ["cmake", "-S", str(engine_src), "-B", str(build_dir), *cmake_flags],
+            check=True,
+            timeout=600,
+        )
+        jobs = str(max(1, min(os.cpu_count() or 4, 8)))
+        subprocess.run(
+            ["cmake", "--build", str(build_dir), "--target", *target_list, "-j", jobs],
+            check=True,
+            timeout=1800,
+        )
+    except subprocess.SubprocessError as exc:
+        raise InstallerError(f"Failed building pinned Strata ({','.join(target_list)}): {exc}") from exc
+
+    if (
+        platform.system().lower() == "linux"
+        and platform.machine().lower() in {"x86_64", "amd64"}
+        and "-DSTRATA_ISA_FLOOR=avx" in cmake_flags
+    ):
+        objcopy = shutil.which("objcopy")
+        if objcopy:
+            for tgt in target_list:
+                for cand in (build_dir / tgt, build_dir / "bin" / tgt):
+                    if cand.is_file():
+                        subprocess.run(
+                            [objcopy, "--remove-section=.note.gnu.property", str(cand)],
+                            check=False,
+                            timeout=60,
+                        )
+    return build_dir
+
+
+def _resolve_strata_targets(
+    resolved_model_engines: dict[str, str],
+    *,
+    build_requested: bool,
+) -> list[str]:
+    targets: list[str] = []
+    if "qwen4" in resolved_model_engines and (
+        resolved_model_engines["qwen4"] == "strata" or build_requested
+    ):
+        targets.append("strata")
+    if "inkling" in resolved_model_engines and (
+        resolved_model_engines["inkling"] == "strata" or build_requested
+    ):
+        targets.append("strata-inkling")
+    return targets or ["strata"]
+
+
+def _build_strata_plan(
+    install_path: Path,
+    cfg: dict[str, Any],
+    hw_profile: dict[str, Any],
+    resolved_model_engines: dict[str, str],
+    *,
+    build_requested: bool,
+) -> dict[str, Any]:
+    strata_cfg = cfg.get("ecosystem_plugins", {}).get("strata", {})
+    repo_url = str(strata_cfg.get("repo_url") or STRATA_REPO_URL)
+    commit = str(strata_cfg.get("commit") or STRATA_COMMIT)
+    target_subdir = str(strata_cfg.get("target_subdir") or "integrations/strata")
+    geometry = str(strata_cfg.get("geometry") or "q4_lite")
+    try:
+        cmake_flags = resolve_strata_cmake_flags(hw_profile, geometry=geometry)
+    except StrataOverlayError as exc:
+        raise InstallerError(f"Failed resolving Strata CMake flags: {exc}") from exc
+    return {
+        "repo_url": repo_url,
+        "commit": commit,
+        "target_dir": (install_path / target_subdir).as_posix(),
+        "cmake_flags": cmake_flags,
+        "overlay_files": [*STRATA_OVERLAY_FILES, *STRATA_PATCHED_FILES],
+        "targets": _resolve_strata_targets(resolved_model_engines, build_requested=build_requested),
+        "build_requested": bool(build_requested),
+    }
+
+
+def _collect_hotpool_entries(
+    dest_root: Path,
+    swarm_data: dict[str, Any],
+    model_key: str,
+) -> list[str]:
+    subdir_map = {
+        "qwen": "loras_qwen35",
+        "inkling": "loras_inkling2",
+        "qwen4": "loras_qwen4_35b_a3b",
+    }
+    index_key_map = {
+        "qwen": ("qwen35_path", "qwen35"),
+        "inkling": ("inkling2_path", "inkling2"),
+        "qwen4": ("qwen4_35b_a3b_path", "qwen4_35b_a3b"),
+    }
+    sm_tokens = {
+        "qwen": ("qwen35",),
+        "inkling": ("inkling",),
+        "qwen4": ("qwen4",),
+    }[model_key]
+    sm_fallbacks = {
+        "qwen": "super_mini_adapters/lora-super-mini-qwen35.gguf",
+        "inkling": "super_mini_adapters/lora-super-mini-inkling2.gguf",
+        "qwen4": "super_mini_adapters/lora-super-mini-qwen4-35b-a3b.gguf",
+    }
+
+    paths: list[str] = []
+    seen: set[str] = set()
+
+    def _add(rel_path: str) -> None:
+        clean = rel_path.replace("\\", "/").lstrip("/")
+        if not clean or clean in seen:
+            return
+        seen.add(clean)
+        paths.append(clean)
+
+    for sm_dir_name in ("super_mini_adapters", "super_mini"):
+        sm_dir = dest_root / sm_dir_name
+        if sm_dir.is_dir():
+            for p in sorted(sm_dir.glob("*.gguf")):
+                if any(tok in p.name.lower() for tok in sm_tokens):
+                    _add(p.relative_to(dest_root).as_posix())
+
+    sm_raw = swarm_data.get("super_mini_adapters")
+    if isinstance(sm_raw, list):
+        for item in sm_raw:
+            if isinstance(item, str) and any(tok in item.lower() for tok in sm_tokens):
+                _add(item)
+    elif isinstance(sm_raw, dict):
+        for k, val in sm_raw.items():
+            if isinstance(val, str) and any(tok in f"{k}/{val}".lower() for tok in sm_tokens):
+                _add(val)
+
+    lora_dir = dest_root / subdir_map[model_key]
+    if lora_dir.is_dir():
+        for p in sorted(lora_dir.glob("*.gguf")):
+            _add(p.relative_to(dest_root).as_posix())
+            if len(paths) >= 16:
+                break
+
+    flat_k, nested_k = index_key_map[model_key]
+    for entry in swarm_data.get("loras", []):
+        if len(paths) >= 16:
+            break
+        if not isinstance(entry, dict):
+            continue
+        val = entry.get(flat_k)
+        if not isinstance(val, str) and isinstance(entry.get(nested_k), dict):
+            val = entry[nested_k].get("output_path")
+        if isinstance(val, str) and val.strip():
+            _add(val)
+
+    if not paths:
+        _add(sm_fallbacks[model_key])
+
+    return [f"{p}:0.0" for p in paths[:16]]
+
+
+def _emit_local_swarm_launchers(
+    dest_root: Path,
+    *,
+    profile: str,
+    canonical_model: str,
+    selected_engine: str,
+    resolved_model_engines: dict[str, str],
+    swarm_index_path: Path,
+    hw_profile: dict[str, Any],
+    cfg: dict[str, Any],
+    selected_quants: dict[str, str],
+    inkling_jinja_rel: str | None,
+) -> dict[str, Any]:
+    swarm_data = json.loads(swarm_index_path.read_text(encoding="utf-8"))
+    swarm_index_rel = swarm_index_path.relative_to(dest_root).as_posix()
+    llama_ngl = int(hw_profile.get("llama_ngl") or 0)
+    threads = int(hw_profile.get("recommended_threads") or 8)
+    upstream = cfg["upstream_models"]
+
+    models_info: dict[str, Any] = {}
+    lora_hotpool: dict[str, list[str]] = {}
+    llama_cpp_args: dict[str, list[str]] = {}
+    strata_args: dict[str, list[str]] = {}
+
+    port_cursor = 8181
+    model_ports: dict[str, int] = {}
+    for m in ("qwen4", "inkling", "qwen"):
+        if m in resolved_model_engines:
+            model_ports[m] = port_cursor
+            port_cursor += 1
+
+    if "qwen" in resolved_model_engines:
+        _q_q, _q_repo, q_shards = resolve_model_quant("qwen", selected_quants.get("qwen"))
+        q_fname = (
+            upstream["qwen3.8-27b"]["filename"]
+            if _q_q == QWEN_DEFAULT_QUANT
+            else PurePosixPath(q_shards[0]).name
+        )
+        q_rel = str(swarm_data.get("qwen_gguf") or f"{upstream['qwen3.8-27b']['target_subdir']}/{q_fname}")
+        q_hot = _collect_hotpool_entries(dest_root, swarm_data, "qwen")
+        lora_hotpool["qwen"] = q_hot
+        models_info["qwen"] = {
+            "engine": resolved_model_engines["qwen"],
+            "gguf": q_rel,
+            "lora_dir": "loras_qwen35",
+            "port": model_ports["qwen"],
+        }
+        llama_cpp_args["qwen"] = [
+            "-m",
+            q_rel,
+            "--host",
+            "127.0.0.1",
+            "--port",
+            str(model_ports["qwen"]),
+            "-ngl",
+            str(llama_ngl),
+            "-t",
+            str(threads),
+            "-c",
+            "4096",
+            "-ctk",
+            "q8_0",
+            "-ctv",
+            "q8_0",
+            "-fa",
+            "on",
+            "--jinja",
+            "--spec-type",
+            "draft-mtp",
+            "--spec-draft-n-max",
+            "3",
+            "--lora-scaled",
+            ",".join(q_hot),
+        ]
+
+    if "inkling" in resolved_model_engines:
+        _i_q, _i_repo, i_shards = resolve_model_quant("inkling", selected_quants.get("inkling"))
+        i_fname = (
+            upstream["inkling-2-mini"]["filename"]
+            if _i_q == INKLING_DEFAULT_QUANT
+            else PurePosixPath(i_shards[0]).name
+        )
+        i_sub = upstream["inkling-2-mini"]["target_subdir"]
+        i_rel = str(swarm_data.get("inkling_gguf") or f"{i_sub}/{i_fname}")
+        dspark_rel = str(
+            swarm_data.get("dspark_gguf")
+            or f"{i_sub}/{PurePosixPath(upstream['inkling-2-mini']['draft_filename']).name}"
+        )
+        tpl_rel = inkling_jinja_rel or "models/inkling-2-mini/inkling_cured.jinja"
+        i_hot = _collect_hotpool_entries(dest_root, swarm_data, "inkling")
+        lora_hotpool["inkling"] = i_hot
+        models_info["inkling"] = {
+            "engine": resolved_model_engines["inkling"],
+            "gguf": i_rel,
+            "dspark_gguf": dspark_rel,
+            "jinja_template": tpl_rel,
+            "lora_dir": "loras_inkling2",
+            "port": model_ports["inkling"],
+        }
+        llama_cpp_args["inkling"] = [
+            "-m",
+            i_rel,
+            "-md",
+            dspark_rel,
+            "--host",
+            "127.0.0.1",
+            "--port",
+            str(model_ports["inkling"]),
+            "-ngl",
+            str(llama_ngl),
+            "-t",
+            str(threads),
+            "-c",
+            "8192",
+            "-ctk",
+            "q8_0",
+            "-ctv",
+            "q8_0",
+            "-fa",
+            "on",
+            "--jinja",
+            "--chat-template-file",
+            tpl_rel,
+            "--lora-scaled",
+            ",".join(i_hot),
+        ]
+        strata_args["inkling"] = [
+            "integrations/strata/engine/build/strata-inkling",
+            "--native",
+            i_rel,
+            "--dspark",
+            dspark_rel,
+            "--max-context",
+            "262144",
+            "--parallel",
+            "1",
+            "--kv",
+            "auto",
+            "--vram-reserve-mib",
+            "768",
+            "--lora-scaled",
+            ",".join(i_hot),
+        ]
+
+    if "qwen4" in resolved_model_engines:
+        _q4_q, _q4_repo, q4_shards = resolve_model_quant("qwen4", selected_quants.get("qwen4"))
+        q4_sub = upstream["qwen4-35b-a3b"]["target_subdir"]
+        shard_rels = [f"{q4_sub}/{PurePosixPath(s).name}" for s in q4_shards]
+        q4_rel = str(swarm_data.get("qwen4_gguf") or shard_rels[0])
+        q4_hot = _collect_hotpool_entries(dest_root, swarm_data, "qwen4")
+        lora_hotpool["qwen4"] = q4_hot
+        models_info["qwen4"] = {
+            "engine": resolved_model_engines["qwen4"],
+            "gguf": q4_rel,
+            "shards": shard_rels,
+            "lora_dir": "loras_qwen4_35b_a3b",
+            "port": model_ports["qwen4"],
+        }
+        llama_cpp_args["qwen4"] = [
+            "-m",
+            q4_rel,
+            "--host",
+            "127.0.0.1",
+            "--port",
+            str(model_ports["qwen4"]),
+            "-ngl",
+            str(llama_ngl),
+            "-t",
+            str(threads),
+            "-c",
+            "16384",
+            "-ctk",
+            "q4_0",
+            "-ctv",
+            "q4_0",
+            "-fa",
+            "on",
+            "--jinja",
+            "--no-mmap",
+            "-ot",
+            r"per_layer_token_embd.*=CPU,token_embd\.weight=CPU",
+            "--lora-scaled",
+            ",".join(q4_hot),
+        ]
+        strata_args["qwen4"] = [
+            "integrations/strata/engine/build/strata",
+            "--native",
+            q4_rel,
+            "--ple-io",
+            "ram",
+            "--expert-cache",
+            "auto",
+            "--kv-grow",
+            "--prefill",
+            "4096",
+            "--max-context",
+            "262144",
+            "--kv",
+            "q4_0",
+            "--vram-reserve-mib",
+            "768",
+            "--lora-scaled",
+            ",".join(q4_hot),
+        ]
+
+    config_payload = {
+        "schema_version": "1.0.0",
+        "selected_engine": selected_engine,
+        "resolved_model_engines": resolved_model_engines,
+        "model": canonical_model,
+        "profile": profile,
+        "swarm_index_path": swarm_index_rel,
+        "server_port": 8181,
+        "gateway_port": 8090,
+        "models": models_info,
+        "lora_hotpool": lora_hotpool,
+        "llama_cpp_args": llama_cpp_args,
+        "strata_args": strata_args,
+    }
+    config_path = dest_root / "local_swarm_config.json"
+    config_path.write_text(
+        json.dumps(config_payload, indent=2, ensure_ascii=False) + "\n",
+        encoding="utf-8",
+        newline="\n",
+    )
+
+    sh_script = """#!/usr/bin/env bash
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+CONFIG_FILE="${SCRIPT_DIR}/local_swarm_config.json"
+SWARM_INDEX="${SCRIPT_DIR}/swarm_index.json"
+
+if [[ ! -f "${CONFIG_FILE}" || ! -f "${SWARM_INDEX}" ]]; then
+  echo "ERROR: Missing local_swarm_config.json or swarm_index.json in ${SCRIPT_DIR}" >&2
+  exit 1
+fi
+
+if command -v python3 >/dev/null 2>&1; then
+  PY_BIN="python3"
+elif command -v python >/dev/null 2>&1; then
+  PY_BIN="python"
+else
+  echo "ERROR: python3 is required to launch the local swarm." >&2
+  exit 1
+fi
+
+PIDS=()
+cleanup() {
+  for pid in "${PIDS[@]:-}"; do
+    if kill -0 "${pid}" >/dev/null 2>&1; then
+      kill "${pid}" >/dev/null 2>&1 || true
+      wait "${pid}" >/dev/null 2>&1 || true
+    fi
+  done
+}
+trap cleanup EXIT INT TERM
+
+SELECTED_ENGINE="$("${PY_BIN}" -c "import json,sys; print(json.load(open(sys.argv[1]))['selected_engine'])" "${CONFIG_FILE}")"
+SERVER_PORT="${SERVER_PORT:-$("${PY_BIN}" -c "import json,sys; print(json.load(open(sys.argv[1]))['server_port'])" "${CONFIG_FILE}")}"
+GATEWAY_PORT="${GATEWAY_PORT:-$("${PY_BIN}" -c "import json,sys; print(json.load(open(sys.argv[1]))['gateway_port'])" "${CONFIG_FILE}")}"
+PRIMARY_MODEL="$("${PY_BIN}" -c "import json,sys; m=json.load(open(sys.argv[1]))['models']; print('qwen4' if 'qwen4' in m else ('inkling' if 'inkling' in m else next(iter(m))))" "${CONFIG_FILE}")"
+
+if ! "${PY_BIN}" -c "import socket,sys; s=socket.socket(); s.settimeout(0.5); rc=s.connect_ex(('127.0.0.1', int(sys.argv[1]))); s.close(); sys.exit(0 if rc != 0 else 1)" "${SERVER_PORT}"; then
+  echo "ERROR: Server port ${SERVER_PORT} is already in use." >&2
+  exit 1
+fi
+if ! "${PY_BIN}" -c "import socket,sys; s=socket.socket(); s.settimeout(0.5); rc=s.connect_ex(('127.0.0.1', int(sys.argv[1]))); s.close(); sys.exit(0 if rc != 0 else 1)" "${GATEWAY_PORT}"; then
+  echo "ERROR: Gateway port ${GATEWAY_PORT} is already in use." >&2
+  exit 1
+fi
+
+if [[ "${SELECTED_ENGINE}" == "strata" ]]; then
+  STRATA_BIN_NAME="strata"
+  if [[ "${PRIMARY_MODEL}" == "inkling" ]]; then
+    STRATA_BIN_NAME="strata-inkling"
+  fi
+  STRATA_BIN="${SCRIPT_DIR}/integrations/strata/engine/build/${STRATA_BIN_NAME}"
+  if [[ ! -x "${STRATA_BIN}" ]]; then
+    STRATA_BIN="$(command -v "${STRATA_BIN_NAME}" || true)"
+  fi
+  if [[ -z "${STRATA_BIN}" || ! -x "${STRATA_BIN}" ]]; then
+    echo "ERROR: Strata binary '${STRATA_BIN_NAME}' not found. Re-run installer with --build-strata." >&2
+    exit 1
+  fi
+  SERVE_CFG="${SCRIPT_DIR}/.strata_serve_runtime.json"
+  MODEL_REL="$("${PY_BIN}" -c "import json,sys; c=json.load(open(sys.argv[1])); a=c['strata_args'][sys.argv[2]]; i=a.index('--native'); print(a[i+1])" "${CONFIG_FILE}" "${PRIMARY_MODEL}")"
+  TOK_DIR="${SCRIPT_DIR}/.strata_tokenizer_${PRIMARY_MODEL}"
+  if [[ ! -f "${TOK_DIR}/vocab.json" ]]; then
+    mkdir -p "${TOK_DIR}"
+    "${STRATA_BIN}" --export-tokenizer "${SCRIPT_DIR}/${MODEL_REL}" "${TOK_DIR}"
+  fi
+  "${PY_BIN}" -c "import json,sys; c=json.load(open(sys.argv[1])); m=sys.argv[2]; args=c['strata_args'][m][1:]; json.dump({'exe': sys.argv[3], 'args': args, 'gpu': [0]}, open(sys.argv[4],'w'), indent=2)" "${CONFIG_FILE}" "${PRIMARY_MODEL}" "${STRATA_BIN}" "${SERVE_CFG}"
+  PYTHONPATH="${SCRIPT_DIR}/integrations/strata/terminal${PYTHONPATH:+:${PYTHONPATH}}" "${PY_BIN}" -m serve.server --engine strata --config "${SERVE_CFG}" --tokenizer "${TOK_DIR}" --host 127.0.0.1 --port "${SERVER_PORT}" --no-api-key &
+  PIDS+=($!)
+else
+  LLAMA_BIN="${SCRIPT_DIR}/llama.cpp/build/bin/llama-server"
+  if [[ ! -x "${LLAMA_BIN}" ]]; then
+    LLAMA_BIN="${SCRIPT_DIR}/llama.cpp/build/llama-server"
+  fi
+  if [[ ! -x "${LLAMA_BIN}" ]]; then
+    LLAMA_BIN="$(command -v llama-server || true)"
+  fi
+  if [[ -z "${LLAMA_BIN}" || ! -x "${LLAMA_BIN}" ]]; then
+    echo "ERROR: llama-server binary not found. Re-run installer with --build-llama-cpp." >&2
+    exit 1
+  fi
+  mapfile -t LLAMA_ARGS < <("${PY_BIN}" -c "import json,sys; c=json.load(open(sys.argv[1])); a=list(c['llama_cpp_args'][sys.argv[2]]); a[a.index('--port')+1]=sys.argv[3] if '--port' in a else None; [print(x) for x in a]" "${CONFIG_FILE}" "${PRIMARY_MODEL}" "${SERVER_PORT}")
+  # Supports --lora-scaled hot-pool mounting from local_swarm_config.json
+  "${LLAMA_BIN}" "${LLAMA_ARGS[@]}" &
+  PIDS+=($!)
+fi
+
+sleep 1
+if ! kill -0 "${PIDS[0]}" >/dev/null 2>&1; then
+  echo "ERROR: Backend server exited unexpectedly on port ${SERVER_PORT}." >&2
+  exit 1
+fi
+
+GW_FLAGS=(--swarm-index "${SWARM_INDEX}" --backend-engine "${SELECTED_ENGINE}" --host 127.0.0.1 --port "${GATEWAY_PORT}")
+if [[ "${SELECTED_ENGINE}" == "strata" ]]; then
+  GW_FLAGS+=(--lora-scale 0.12)
+fi
+if [[ "${PRIMARY_MODEL}" == "qwen4" ]]; then
+  GW_FLAGS+=(--qwen4-url "http://127.0.0.1:${SERVER_PORT}")
+elif [[ "${PRIMARY_MODEL}" == "inkling" ]]; then
+  GW_FLAGS+=(--inkling-url "http://127.0.0.1:${SERVER_PORT}")
+else
+  GW_FLAGS+=(--qwen-url "http://127.0.0.1:${SERVER_PORT}")
+fi
+
+PYTHONPATH="${SCRIPT_DIR}/src${PYTHONPATH:+:${PYTHONPATH}}" "${PY_BIN}" -m cartridge_forge.cli serve-gateway "${GW_FLAGS[@]}" &
+PIDS+=($!)
+wait "${PIDS[-1]}"
+"""
+    sh_path = dest_root / "launch_local_swarm.sh"
+    sh_path.write_text(sh_script, encoding="utf-8", newline="\n")
+    try:
+        os.chmod(sh_path, 0o755)
+    except OSError:
+        pass
+
+    ps1_script = """[CmdletBinding()]
+param(
+    [int]$ServerPort = 0,
+    [int]$GatewayPort = 0
+)
+
+$ErrorActionPreference = "Stop"
+$ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
+$ConfigFile = Join-Path $ScriptDir "local_swarm_config.json"
+$SwarmIndex = Join-Path $ScriptDir "swarm_index.json"
+
+if (-not (Test-Path $ConfigFile) -or -not (Test-Path $SwarmIndex)) {
+    Write-Error "Missing local_swarm_config.json or swarm_index.json in $ScriptDir"
+    exit 1
+}
+
+$PythonExe = Get-Command python -ErrorAction SilentlyContinue
+if (-not $PythonExe) { $PythonExe = Get-Command python3 -ErrorAction SilentlyContinue }
+if (-not $PythonExe) {
+    Write-Error "Python 3.11+ is required on PATH."
+    exit 1
+}
+
+$Cfg = Get-Content -Raw -Path $ConfigFile | ConvertFrom-Json
+$SelectedEngine = [string]$Cfg.selected_engine
+if ($ServerPort -le 0) { $ServerPort = [int]$Cfg.server_port }
+if ($GatewayPort -le 0) { $GatewayPort = [int]$Cfg.gateway_port }
+
+$ModelProps = $Cfg.models.PSObject.Properties.Name
+$PrimaryModel = if ($ModelProps -contains "qwen4") { "qwen4" } elseif ($ModelProps -contains "inkling") { "inkling" } else { $ModelProps[0] }
+
+foreach ($CheckPort in @($ServerPort, $GatewayPort)) {
+    & $PythonExe.Source -c "import socket,sys; s=socket.socket(); s.settimeout(0.5); rc=s.connect_ex(('127.0.0.1', int(sys.argv[1]))); s.close(); sys.exit(0 if rc != 0 else 1)" "$CheckPort"
+    if ($LASTEXITCODE -ne 0) {
+        Write-Error "Port $CheckPort is already in use on 127.0.0.1."
+        exit 1
+    }
+}
+
+$Procs = @()
+try {
+    if ($SelectedEngine -eq "strata") {
+        $StrataBinName = if ($PrimaryModel -eq "inkling") { "strata-inkling" } else { "strata" }
+        $Candidates = @(
+            (Join-Path $ScriptDir "integrations\\strata\\engine\\build\\$StrataBinName.exe"),
+            (Join-Path $ScriptDir "integrations\\strata\\engine\\build\\Release\\$StrataBinName.exe"),
+            (Join-Path $ScriptDir "integrations\\strata\\engine\\build\\$StrataBinName")
+        )
+        $StrataBin = $Candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+        if (-not $StrataBin) {
+            $CmdBin = Get-Command $StrataBinName -ErrorAction SilentlyContinue
+            if ($CmdBin) { $StrataBin = $CmdBin.Source }
+        }
+        if (-not $StrataBin) {
+            Write-Error "Strata binary '$StrataBinName' not found. Re-run installer with -BuildStrata."
+            exit 1
+        }
+        $StrataArgs = @($Cfg.strata_args.$PrimaryModel) | Select-Object -Skip 1
+        $NativeIdx = [Array]::IndexOf($StrataArgs, "--native")
+        $TokDir = Join-Path $ScriptDir ".strata_tokenizer_$PrimaryModel"
+        if (($NativeIdx -ge 0) -and (-not (Test-Path (Join-Path $TokDir "vocab.json")))) {
+            New-Item -ItemType Directory -Force -Path $TokDir | Out-Null
+            $ModelFull = Join-Path $ScriptDir ($StrataArgs[$NativeIdx + 1].Replace("/", "\\"))
+            & $StrataBin --export-tokenizer $ModelFull $TokDir
+        }
+        $ServeCfgPath = Join-Path $ScriptDir ".strata_serve_runtime.json"
+        $ServeJson = @{ exe = $StrataBin; args = $StrataArgs; gpu = @(0) } | ConvertTo-Json -Depth 5
+        [System.IO.File]::WriteAllText($ServeCfgPath, $ServeJson, (New-Object System.Text.UTF8Encoding($false)))
+        $env:PYTHONPATH = "$(Join-Path $ScriptDir 'integrations\\strata\\terminal');$($env:PYTHONPATH)"
+        $SrvProc = Start-Process -FilePath $PythonExe.Source -ArgumentList @("-m", "serve.server", "--engine", "strata", "--config", $ServeCfgPath, "--tokenizer", $TokDir, "--host", "127.0.0.1", "--port", "$ServerPort", "--no-api-key") -WorkingDirectory $ScriptDir -PassThru
+        $Procs += $SrvProc
+    } else {
+        $Candidates = @(
+            (Join-Path $ScriptDir "llama.cpp\\build\\bin\\Release\\llama-server.exe"),
+            (Join-Path $ScriptDir "llama.cpp\\build\\bin\\llama-server.exe"),
+            (Join-Path $ScriptDir "llama.cpp\\build\\llama-server.exe"),
+            (Join-Path $ScriptDir "llama.cpp\\build\\bin\\llama-server")
+        )
+        $LlamaBin = $Candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+        if (-not $LlamaBin) {
+            $CmdBin = Get-Command llama-server -ErrorAction SilentlyContinue
+            if ($CmdBin) { $LlamaBin = $CmdBin.Source }
+        }
+        if (-not $LlamaBin) {
+            Write-Error "llama-server binary not found. Re-run installer with -BuildLlamaCpp."
+            exit 1
+        }
+        # Supports --lora-scaled hot-pool mounting from local_swarm_config.json
+        $LlamaArgs = [string[]]@($Cfg.llama_cpp_args.$PrimaryModel)
+        $PortIdx = [Array]::IndexOf($LlamaArgs, "--port")
+        if ($PortIdx -ge 0 -and ($PortIdx + 1) -lt $LlamaArgs.Length) {
+            $LlamaArgs[$PortIdx + 1] = "$ServerPort"
+        }
+        $SrvProc = Start-Process -FilePath $LlamaBin -ArgumentList $LlamaArgs -WorkingDirectory $ScriptDir -PassThru
+        $Procs += $SrvProc
+    }
+
+    Start-Sleep -Seconds 1
+    if ($Procs[0].HasExited) {
+        Write-Error "Backend server exited unexpectedly on port $ServerPort."
+        exit 1
+    }
+
+    $GwArgs = @("-m", "cartridge_forge.cli", "serve-gateway", "--swarm-index", $SwarmIndex, "--backend-engine", $SelectedEngine, "--host", "127.0.0.1", "--port", "$GatewayPort")
+    if ($SelectedEngine -eq "strata") {
+        $GwArgs += @("--lora-scale", "0.12")
+    }
+    if ($PrimaryModel -eq "qwen4") {
+        $GwArgs += @("--qwen4-url", "http://127.0.0.1:$ServerPort")
+    } elseif ($PrimaryModel -eq "inkling") {
+        $GwArgs += @("--inkling-url", "http://127.0.0.1:$ServerPort")
+    } else {
+        $GwArgs += @("--qwen-url", "http://127.0.0.1:$ServerPort")
+    }
+
+    $env:PYTHONPATH = "$(Join-Path $ScriptDir 'src');$($env:PYTHONPATH)"
+    & $PythonExe.Source @GwArgs
+    exit $LASTEXITCODE
+}
+finally {
+    foreach ($p in $Procs) {
+        if ($p -and -not $p.HasExited) {
+            Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+        }
+    }
+}
+"""
+    ps1_path = dest_root / "launch_local_swarm.ps1"
+    ps1_path.write_text(ps1_script, encoding="utf-8", newline="\n")
+
+    return {
+        "local_swarm_config_path": config_path.relative_to(dest_root).as_posix(),
+        "launch_scripts": {
+            "ps1": ps1_path.relative_to(dest_root).as_posix(),
+            "sh": sh_path.relative_to(dest_root).as_posix(),
+        },
+    }
 
 
 def _build_mlx_plan(install_path: Path, cfg: dict[str, Any]) -> dict[str, Any]:
@@ -1379,17 +2138,23 @@ def run_install(
     qwen_quant: str | None = None,
     inkling_quant: str | None = None,
     qwen4_quant: str | None = None,
+    engine: str = "auto",
     include_homelab: bool = False,
     dry_run: bool = False,
     build_llama_cpp: bool = False,
+    build_strata: bool = False,
+    build_engine: bool = False,
     with_mlx: bool = False,
     download_fn: Callable[[str, str, str, Path], Path] | None = None,
     mlx_clone_fn: Callable[[str, Path], Path] | None = None,
+    strata_clone_fn: Callable[[str, str, Path], Path] | None = None,
+    strata_build_fn: Callable[[Path, list[str], list[str]], Path] | None = None,
     hw_profile: dict[str, Any] | None = None,
     configs_dir: str | Path | None = None,
     llama_cpp_dir: str | Path | None = None,
+    strata_dir: str | Path | None = None,
 ) -> dict[str, Any]:
-    """Execute or dry-run the universal cross-platform installer (AD-9 / M1..M2)."""
+    """Execute or dry-run the universal cross-platform installer (AD-9 / AD-39 / M1..M3)."""
     if profile not in INSTALL_PROFILES:
         raise ValueError(f"Unsupported install profile '{profile}'. Choose from {INSTALL_PROFILES}.")
     canonical_model = _normalize_model_selection(model)
@@ -1408,6 +2173,11 @@ def run_install(
     cfg_path = Path(configs_dir) / "hardware_profiles.json" if configs_dir else _DEFAULT_HW_PROFILES_PATH
     cfg = load_hardware_profiles_config(cfg_path)
     hw_detected = hw_profile if hw_profile is not None else detect_hardware_profile()
+
+    selected_engine, resolved_model_engines = resolve_install_engine(engine, canonical_model, hw_detected)
+    strata_build_requested = bool(build_strata) or (bool(build_engine) and selected_engine == "strata")
+    eff_build_llama_cpp = bool(build_llama_cpp) or (bool(build_engine) and selected_engine == "llama-cpp")
+
     cmake_flags = resolve_llama_cmake_flags(hw_detected)
     if canonical_model == "inkling":
         vllm_target = "inkling-2-mini"
@@ -1429,6 +2199,13 @@ def run_install(
     )
 
     install_path_arg = Path(install_dir)
+    strata_plan = _build_strata_plan(
+        install_path_arg,
+        cfg,
+        hw_detected,
+        resolved_model_engines,
+        build_requested=strata_build_requested,
+    )
     if dry_run:
         mlx_plan = _build_mlx_plan(install_path_arg, cfg) if with_mlx else None
         return {
@@ -1436,6 +2213,8 @@ def run_install(
             "install_dir": install_path_arg.as_posix(),
             "profile": profile,
             "model": canonical_model,
+            "selected_engine": selected_engine,
+            "resolved_model_engines": resolved_model_engines,
             "selected_quants": selected_quants,
             "qwen4_quant": selected_quants.get("qwen4"),
             "include_homelab": bool(include_homelab),
@@ -1446,8 +2225,9 @@ def run_install(
                 "repo_url": llama_pin["repo_url"],
                 "commit": llama_pin["commit"],
                 "cmake_flags": cmake_flags,
-                "build_requested": bool(build_llama_cpp),
+                "build_requested": eff_build_llama_cpp,
             },
+            "strata": strata_plan,
             "vllm_launch_spec": vllm_spec,
             "planned_downloads": planned_downloads,
             "planned_archives": [
@@ -1500,7 +2280,7 @@ def run_install(
         output_tpl_rel = output_tpl_path.relative_to(dest_root).as_posix()
 
     llama_build_dir: str | None = None
-    if build_llama_cpp:
+    if eff_build_llama_cpp:
         target_llama_dir = Path(llama_cpp_dir).resolve() if llama_cpp_dir else (dest_root / "llama.cpp")
         built = _build_pinned_llama_cpp(
             target_llama_dir,
@@ -1510,6 +2290,46 @@ def run_install(
         )
         llama_build_dir = built.relative_to(dest_root).as_posix() if built.is_relative_to(dest_root) else built.name
 
+    strata_cfg = cfg.get("ecosystem_plugins", {}).get("strata", {})
+    strata_subdir = str(strata_cfg.get("target_subdir") or "integrations/strata")
+    target_strata_dir = Path(strata_dir).resolve() if strata_dir else (dest_root / strata_subdir)
+    strata_build_dir: str | None = None
+    strata_overlay_res: dict[str, Any] | None = None
+
+    if strata_build_requested:
+        cloner = strata_clone_fn or _clone_pinned_repo
+        try:
+            cloner(strata_plan["repo_url"], strata_plan["commit"], target_strata_dir)
+        except InstallerError:
+            raise
+        except Exception as exc:
+            raise InstallerError(f"Strata clone failed: {exc}") from exc
+        try:
+            strata_overlay_res = apply_strata_lora_overlay(target_strata_dir)
+        except StrataOverlayError as exc:
+            raise InstallerError(f"Strata LoRA overlay failed: {exc}") from exc
+        builder = strata_build_fn or _build_pinned_strata
+        try:
+            built_strata = builder(
+                target_strata_dir,
+                list(strata_plan["cmake_flags"]),
+                list(strata_plan["targets"]),
+            )
+        except InstallerError:
+            raise
+        except Exception as exc:
+            raise InstallerError(f"Strata build failed: {exc}") from exc
+        strata_build_dir = (
+            built_strata.relative_to(dest_root).as_posix()
+            if built_strata.is_relative_to(dest_root)
+            else built_strata.name
+        )
+    elif selected_engine == "strata" and target_strata_dir.is_dir():
+        try:
+            strata_overlay_res = apply_strata_lora_overlay(target_strata_dir)
+        except StrataOverlayError as exc:
+            raise InstallerError(f"Strata LoRA overlay failed: {exc}") from exc
+
     mlx_result: dict[str, Any] | None = None
     if with_mlx:
         mlx_result = _setup_mlx_integration(
@@ -1518,11 +2338,26 @@ def run_install(
             mlx_clone_fn=mlx_clone_fn,
         )
 
+    launcher_meta = _emit_local_swarm_launchers(
+        dest_root,
+        profile=profile,
+        canonical_model=canonical_model,
+        selected_engine=selected_engine,
+        resolved_model_engines=resolved_model_engines,
+        swarm_index_path=swarm_index_path,
+        hw_profile=hw_detected,
+        cfg=cfg,
+        selected_quants=selected_quants,
+        inkling_jinja_rel=output_tpl_rel,
+    )
+
     return {
         "status": "INSTALLED",
         "install_dir": install_path_arg.as_posix(),
         "profile": profile,
         "model": canonical_model,
+        "selected_engine": selected_engine,
+        "resolved_model_engines": resolved_model_engines,
         "selected_quants": selected_quants,
         "qwen4_quant": selected_quants.get("qwen4"),
         "include_homelab": bool(include_homelab),
@@ -1535,11 +2370,22 @@ def run_install(
             "cmake_flags": cmake_flags,
             "build_dir": llama_build_dir,
         },
+        "strata": {
+            **strata_plan,
+            "target_dir": (
+                target_strata_dir.relative_to(dest_root).as_posix()
+                if target_strata_dir.is_relative_to(dest_root)
+                else target_strata_dir.name
+            ),
+            "build_dir": strata_build_dir,
+            "overlay_result": strata_overlay_res,
+        },
         "vllm_launch_spec": vllm_spec,
         "downloaded_files": downloaded_rel,
         "extracted_files_count": extracted_count,
         "swarm_index_path": swarm_index_path.relative_to(dest_root).as_posix(),
         "inkling_jinja_path": output_tpl_rel,
+        **launcher_meta,
     }
 
 
@@ -1550,6 +2396,9 @@ __all__ = [
     "INKLING_GGUF_FILE",
     "INKLING_GGUF_REPO",
     "INKLING_QUANT_CATALOG",
+    "INSTALL_ENGINES",
+    "INSTALL_MODELS",
+    "INSTALL_PROFILES",
     "InstallerError",
     "LLAMA_CPP_COMMIT",
     "LLAMA_CPP_REPO_URL",
@@ -1564,10 +2413,13 @@ __all__ = [
     "QWEN4_GGUF_REPO",
     "QWEN4_GGUF_SHARDS",
     "QWEN4_QUANT_CATALOG",
+    "STRATA_COMMIT",
+    "STRATA_REPO_URL",
     "detect_hardware_profile",
     "extract_tar_safely",
     "load_hardware_profiles_config",
     "patch_inkling_template_from_install",
+    "resolve_install_engine",
     "resolve_llama_cmake_flags",
     "resolve_model_quant",
     "resolve_qwen4_quant_shards",

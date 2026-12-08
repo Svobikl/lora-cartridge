@@ -1,0 +1,68 @@
+{
+  "schema": "local_sm86_engine_compatibility_matrix.v1",
+  "gpu_profile": "20 GB VRAM Ampere SM86 (CUDA 12.x)",
+  "context_target": 262144,
+  "winner": "llama.cpp b13056 (Windows native CUDA 12.4) + SwarmGateway",
+  "engines": [
+    {
+      "engine": "llama.cpp",
+      "version": "b13056-cu124",
+      "status": "COMPATIBLE_WINNER",
+      "models_supported": ["Inkling-2-Mini", "Qwen3.8-27B", "Qwen4-35B-A3B"],
+      "runtime_lora_hotswap": true,
+      "kvtc_cartridges_via_gateway": true,
+      "ctx_262k_kv_quant": "q4_0",
+      "notes": "100% compatible across all 3 models at 262K ctx inside <=19.3 GiB VRAM with native --lora-scaled + POST /lora-adapters (0 idle FLOPs) and 278 KVTC cartridges."
+    },
+    {
+      "engine": "Strata",
+      "version": "strata-q4-lite v0.1.76 / strata-inkling v0.1.73",
+      "status": "BLOCKED_CPU_ISA_AND_NO_LORA",
+      "models_supported": ["Qwen4-35B-A3B", "Inkling-2-Mini"],
+      "runtime_lora_hotswap": false,
+      "kvtc_cartridges_via_gateway": true,
+      "ctx_262k_kv_quant": "q4_0/int8",
+      "notes": "Prebuilt Windows CUDA 12 binary aborts on startup (exit 2) on pre-AVX2 host CPU lacking AVX2+FMA+F16C; also lacks runtime LoRA hot-swap and dense qwen35 (Qwen3.8-27B) support."
+    },
+    {
+      "engine": "vLLM",
+      "version": "WSL2 CUDA",
+      "status": "BLOCKED_GGUF_LORA_AND_SM86_KV",
+      "models_supported": ["safetensors-only"],
+      "runtime_lora_hotswap": false,
+      "kvtc_cartridges_via_gateway": true,
+      "ctx_262k_kv_quant": "none (FP8 requires SM89+; no CUDA q4_0 KV)",
+      "notes": "Upstream vLLM does not support --enable-lora on GGUF models (vllm#29424), lacks CUDA q4_0 KV cache, requires SM89+ for FP8 KV cache, and limits GGUF plugin to single-file GGUFs."
+    },
+    {
+      "engine": "wez-engine",
+      "version": "wezter96/wez-engine",
+      "status": "INCOMPATIBLE_SM86",
+      "models_supported": [],
+      "runtime_lora_hotswap": false,
+      "kvtc_cartridges_via_gateway": false,
+      "ctx_262k_kv_quant": "NVFP4/FP8 (Blackwell only)",
+      "notes": "CMakeLists.txt hardcodes Blackwell sm_120a (CUDA 13.4, driver >=580, >21 GiB VRAM, NVFP4 PTX); skipped per user decision."
+    },
+    {
+      "engine": "pickle-engine",
+      "version": "jojomondag/pickle-engine",
+      "status": "INCOMPATIBLE_SM86",
+      "models_supported": [],
+      "runtime_lora_hotswap": false,
+      "kvtc_cartridges_via_gateway": false,
+      "ctx_262k_kv_quant": "NVFP4/FP8 (Blackwell only)",
+      "notes": "CMakeLists.txt hardcodes Blackwell sm_120a (CUDA 13.4, >21 GiB VRAM, NVFP4 PTX); skipped per user decision."
+    },
+    {
+      "engine": "Basalt",
+      "version": "jesdga95/basalt",
+      "status": "INCOMPATIBLE_SM86",
+      "models_supported": [],
+      "runtime_lora_hotswap": false,
+      "kvtc_cartridges_via_gateway": false,
+      "ctx_262k_kv_quant": "Blackwell sm_120 only",
+      "notes": "Blackwell sm_120 only upstream and lacks runtime LoRA hot-swap (Issue #418); skipped per user decision."
+    }
+  ]
+}

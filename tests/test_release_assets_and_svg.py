@@ -210,10 +210,13 @@ def test_committed_svgs_are_valid_and_match_receipt() -> None:
 
     how_path = REPO_ROOT / "assets" / "how-lora-cartridge-works.svg"
     bench_path = REPO_ROOT / "assets" / "benchmark-results.svg"
+    shootout_path = REPO_ROOT / "assets" / "engine-shootout-262k.svg"
     assert how_path.is_file()
     assert bench_path.is_file()
+    assert shootout_path.is_file()
     validate_svg_file(how_path, require_schematic=True)
     validate_svg_file(bench_path, require_benchmark=True)
+    validate_svg_file(shootout_path, require_shootout=True)
 
 
 def test_svg_validator_tspan_nested_groups_and_spaced_lines(tmp_path: Path) -> None:
@@ -341,6 +344,7 @@ def test_gitignore_excludes_heavy_and_secret_files_but_allows_release_assets() -
     allowed_samples = [
         "assets/how-lora-cartridge-works.svg",
         "assets/benchmark-results.svg",
+        "assets/engine-shootout-262k.svg",
         "configs/commercial_datasets_v5.json",
         "systemd/lora-cartridge-gateway.service",
         "artifacts/receipts/full_training_and_ab_benchmark.json",
@@ -409,6 +413,20 @@ def test_readme_content_and_public_privacy_hygiene() -> None:
     for token in (
         "./assets/how-lora-cartridge-works.svg",
         "./assets/benchmark-results.svg",
+        "./assets/engine-shootout-262k.svg",
+        "--engine",
+        "strata",
+        "llama-cpp",
+        "launch_local_swarm",
+        "64.3%",
+        "18/28",
+        "92.9%",
+        "26/28",
+        "75.0%",
+        "9/12",
+        "93.8%",
+        "15/16",
+        "15.11",
         "PowerShell",
         "AVX1",
         "AVX2",
@@ -432,6 +450,20 @@ def test_readme_content_and_public_privacy_hygiene() -> None:
         "arXiv:2106.09685",
     ):
         assert token in txt, f"Missing {token!r} in README.md"
+
+    # Verify qwen4_swe_polyglot_ab_receipt.json matches live GPU Strata receipt (M5)
+    gpu_receipt_path = REPO_ROOT / "artifacts" / "receipts" / "local_sm86_qwen4_full_eval_receipt.json"
+    swe_receipt_path = REPO_ROOT / "artifacts" / "receipts" / "qwen4_swe_polyglot_ab_receipt.json"
+    gpu_receipt = json.loads(gpu_receipt_path.read_text(encoding="utf-8"))
+    swe_receipt = json.loads(swe_receipt_path.read_text(encoding="utf-8"))
+    assert gpu_receipt["schema"] == "local_sm86_qwen4_full_eval_receipt.v2"
+    assert swe_receipt.get("engine") == gpu_receipt["engine"]
+    assert swe_receipt["arms"]["raw_base"] == gpu_receipt["raw_base_overall"]
+    assert swe_receipt["arms"]["full_v2_polyglot"] == gpu_receipt["swe_overall"]
+    assert swe_receipt["swe_bench_mini"]["raw_base"] == gpu_receipt["raw_base_swe_bench_mini"]
+    assert swe_receipt["swe_bench_mini"]["full_v2_polyglot"] == gpu_receipt["swe_bench_mini"]
+    assert swe_receipt["multi_swe_bench_mini"]["raw_base"] == gpu_receipt["raw_base_multi_swe_bench_mini"]
+    assert swe_receipt["multi_swe_bench_mini"]["full_v2_polyglot"] == gpu_receipt["multi_swe_bench_mini"]
 
     # Privacy check across Task 2 deliverables (construct forbidden needle via escape so test file stays PII-free)
     forbidden_user = "Svob\u00edk"

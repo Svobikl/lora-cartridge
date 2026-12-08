@@ -297,6 +297,13 @@ switch ($Model) {
             $TrunkRel = "runtime_engines/strata_packs/qwen4-trunk40/qwen4-35b-a3b-trunk40.gguf"
             $PleRel = "models/qwen4-35b-a3b/Qwen4-35B-A3B-UD-IQ3_S-00002-of-00002.gguf"
             $ProfRel = "runtime_engines/strata_packs/qwen4-trunk40/expert-profile.bin"
+            $MtpRel = "runtime_engines/strata_packs/qwen4-trunk40/mtp-rt-dec7"
+            $MtpDenseFull = Join-Path $ResolvedRepoRoot (($MtpRel + "/dense.txt").Replace("/", "\"))
+            $MtpSpecArgs = if (Test-Path -LiteralPath $MtpDenseFull) {
+                @("--mtp", $MtpRel, "--spec", "3", "--spec-min-p", "0.5")
+            } else {
+                @("--spec", "2")
+            }
             $StrataTokenizerRel = "runtime_engines/strata_packs/qwen4-trunk40/pack/tokenizer"
             $RequiredFiles += @(
                 (Join-Path $ResolvedRepoRoot ($StrataBinaryRel.Replace("/", "\"))),
@@ -315,8 +322,8 @@ switch ($Model) {
                 "--kv-grow",
                 "--prefill", "4096",
                 "--max-context", "262144",
-                "--kv", "q4_0",
-                "--spec", "2",
+                "--kv", "q4_0"
+            ) + $MtpSpecArgs + @(
                 "--vram-reserve-mib", "768"
             )
         } else {

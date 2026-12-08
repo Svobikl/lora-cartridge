@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import html
 import json
+import math
 import re
 import sys
 import xml.etree.ElementTree as ET
@@ -1050,7 +1051,7 @@ def _extract_shootout_metrics(shootout_receipt_path: Path) -> dict[str, Any]:
 
 def _render_engine_shootout_svg(m: dict[str, Any]) -> str:
     esc = html.escape
-    decode_scale_max = max(150.0, m["q4_strata_decode"] * 1.05)
+    decode_scale_max = max(150.0, float(math.ceil((m["q4_strata_decode"] + 10.0) / 50.0) * 50.0))
     card_bar_max = 205.0
 
     def _dw(val: float) -> float:
@@ -1183,7 +1184,7 @@ def _render_engine_shootout_svg(m: dict[str, Any]) -> str:
   <g class="engine-card" data-model="qwen4-35b-a3b">
     <rect x="32" y="82" width="364" height="274" rx="14" fill="url(#cardGradS)" stroke="#10B981" stroke-opacity="0.65" stroke-width="1.5" class="card-border"/>
     <text x="52" y="110" font-size="16" class="card-head">Qwen4-35B-A3B</text>
-    <text x="52" y="130" font-size="11" fill="#94A3B8" class="mono">3B active MoE · 10 LoRAs · 262K</text>
+    <text x="52" y="130" font-size="11" fill="#94A3B8" class="mono">3B active MoE · {m['q4_strata_loras']} LoRAs · Dec-7 MTP</text>
 
     <rect x="266" y="94" width="112" height="24" rx="12" fill="#064E3B" stroke="#34D399" stroke-width="1.1"/>
     <circle cx="282" cy="106" r="4" fill="#34D399">
@@ -1198,7 +1199,7 @@ def _render_engine_shootout_svg(m: dict[str, Any]) -> str:
 
     <!-- Bar 1 -->
     <g class="bar-group" data-bar-row="qwen4-strata">
-      <text x="52" y="205" font-size="11" fill="#E2E8F0" class="mono bar-label">Strata AVX1+SM86 (MTP+PLE)</text>
+      <text x="52" y="205" font-size="11" fill="#E2E8F0" class="mono bar-label">Strata AVX1+SM86 (Dec-7 MTP)</text>
       <rect x="52" y="213" width="205" height="15" rx="4" fill="#1E293B" stroke="#334155" stroke-width="0.8" class="bar-track"/>
       <rect x="52" y="213" width="{q4_st_w:.1f}" height="15" rx="4" fill="url(#barStrataEmerald)" data-bar="qwen4-strata" class="anim-bar"/>
       <text x="268" y="225" font-size="11" fill="#6EE7B7" class="mono bar-label">{m['q4_strata_decode']:.1f} tps</text>
@@ -1376,7 +1377,7 @@ def _render_engine_shootout_svg(m: dict[str, Any]) -> str:
     <text x="632" y="594" font-size="11" fill="#CBD5E1" class="mono">{m['q38_llama_vram']} MiB</text>
   </g>
 
-  <text x="52" y="622" font-size="10" fill="#64748B" class="mono">All runs verified at 262,144 ctx with 10 loaded LoRAs + .kvtc cartridges over SwarmGateway</text>
+  <text x="52" y="622" font-size="10" fill="#64748B" class="mono">All runs verified at 262,144 ctx with {m['q4_strata_loras']} loaded LoRAs + .kvtc cartridges over SwarmGateway</text>
 
   <!-- ==================== BOTTOM RIGHT: PREFILL &amp; ENGINE AUTO POLICY ==================== -->
   <rect x="740" y="376" width="428" height="260" rx="14" fill="url(#cardGradS)" stroke="#38BDF8" stroke-opacity="0.55" stroke-width="1.4"/>

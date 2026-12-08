@@ -93,38 +93,38 @@
 
   <!-- Header -->
   <text x="600" y="36" text-anchor="middle" font-size="22" class="title">262K Multi-LoRA + KVTC Cartridges Engine Shootout</text>
-  <text x="600" y="60" text-anchor="middle" font-size="12" class="subtitle">20 GB SM86 GPU + AVX1 Host CPU · 262,144 Context · 10 Loaded LoRAs · Strata vs Tuned llama.cpp (AD-36/37)</text>
+  <text x="600" y="60" text-anchor="middle" font-size="12" class="subtitle">20 GB SM86 GPU + AVX1 Host CPU · 262,144 Context · 12 Loaded LoRAs · Strata vs Tuned llama.cpp (AD-36/37)</text>
 
   <!-- ==================== CARD 1: Qwen4-35B-A3B ==================== -->
   <g class="engine-card" data-model="qwen4-35b-a3b">
     <rect x="32" y="82" width="364" height="274" rx="14" fill="url(#cardGradS)" stroke="#10B981" stroke-opacity="0.65" stroke-width="1.5" class="card-border"/>
     <text x="52" y="110" font-size="16" class="card-head">Qwen4-35B-A3B</text>
-    <text x="52" y="130" font-size="11" fill="#94A3B8" class="mono">3B active MoE · 10 LoRAs · 262K</text>
+    <text x="52" y="130" font-size="11" fill="#94A3B8" class="mono">3B active MoE · 12 LoRAs · Dec-7 MTP</text>
 
     <rect x="266" y="94" width="112" height="24" rx="12" fill="#064E3B" stroke="#34D399" stroke-width="1.1"/>
     <circle cx="282" cy="106" r="4" fill="#34D399">
       <animate attributeName="opacity" values="0.35;1.0;0.35" dur="1.8s" repeatCount="indefinite"/>
       <animateTransform attributeName="transform" type="scale" values="1;1.28;1" dur="1.8s" additive="sum" repeatCount="indefinite"/>
     </circle>
-    <text x="330" y="110" text-anchor="middle" font-size="11" fill="#A7F3D0" class="mono">Strata 2.41x</text>
+    <text x="330" y="110" text-anchor="middle" font-size="11" fill="#A7F3D0" class="mono">Strata 4.26x</text>
 
-    <text x="52" y="172" font-size="28" fill="#6EE7B7" class="kpi">136.1 tps</text>
-    <text x="220" y="162" font-size="11" fill="#34D399" class="mono">4.72x vs 28.8 tps</text>
+    <text x="52" y="172" font-size="28" fill="#6EE7B7" class="kpi">240.3 tps</text>
+    <text x="220" y="162" font-size="11" fill="#34D399" class="mono">8.34x vs 28.8 tps</text>
     <text x="220" y="178" font-size="10" fill="#94A3B8" class="body">WDDM spill baseline</text>
 
     <!-- Bar 1 -->
     <g class="bar-group" data-bar-row="qwen4-strata">
-      <text x="52" y="205" font-size="11" fill="#E2E8F0" class="mono bar-label">Strata AVX1+SM86 (MTP+PLE)</text>
+      <text x="52" y="205" font-size="11" fill="#E2E8F0" class="mono bar-label">Strata AVX1+SM86 (Dec-7 MTP)</text>
       <rect x="52" y="213" width="205" height="15" rx="4" fill="#1E293B" stroke="#334155" stroke-width="0.8" class="bar-track"/>
-      <rect x="52" y="213" width="186.0" height="15" rx="4" fill="url(#barStrataEmerald)" data-bar="qwen4-strata" class="anim-bar"/>
-      <text x="268" y="225" font-size="11" fill="#6EE7B7" class="mono bar-label">136.1 tps</text>
+      <rect x="52" y="213" width="164.2" height="15" rx="4" fill="url(#barStrataEmerald)" data-bar="qwen4-strata" class="anim-bar"/>
+      <text x="268" y="225" font-size="11" fill="#6EE7B7" class="mono bar-label">240.3 tps</text>
     </g>
 
     <!-- Bar 2 -->
     <g class="bar-group" data-bar-row="qwen4-llama-tuned">
       <text x="52" y="249" font-size="11" fill="#CBD5E1" class="mono bar-label">llama.cpp Tuned (AD-36/37)</text>
       <rect x="52" y="257" width="205" height="15" rx="4" fill="#1E293B" stroke="#334155" stroke-width="0.8" class="bar-track"/>
-      <rect x="52" y="257" width="77.2" height="15" rx="4" fill="url(#barLlamaViolet)" data-bar="qwen4-llama-tuned" class="anim-bar"/>
+      <rect x="52" y="257" width="38.6" height="15" rx="4" fill="url(#barLlamaViolet)" data-bar="qwen4-llama-tuned" class="anim-bar"/>
       <text x="268" y="269" font-size="11" fill="#DDD6FE" class="mono bar-label">56.5 tps</text>
     </g>
 
@@ -132,11 +132,11 @@
     <g class="bar-group" data-bar-row="qwen4-llama-baseline">
       <text x="52" y="293" font-size="11" fill="#94A3B8" class="mono bar-label">llama.cpp Baseline (spill)</text>
       <rect x="52" y="301" width="205" height="14" rx="4" fill="#1E293B" stroke="#334155" stroke-width="0.8" class="bar-track"/>
-      <rect x="52" y="301" width="39.4" height="14" rx="4" fill="url(#barLlamaMuted)" data-bar="qwen4-llama-baseline" class="anim-bar"/>
+      <rect x="52" y="301" width="19.7" height="14" rx="4" fill="url(#barLlamaMuted)" data-bar="qwen4-llama-baseline" class="anim-bar"/>
       <text x="268" y="312" font-size="11" fill="#94A3B8" class="mono bar-label">28.8 tps</text>
     </g>
 
-    <text x="52" y="340" font-size="10" fill="#A7F3D0" class="mono">54.1 ms TTFT · 145.2 tps &gt;16.8K · 19303 MiB</text>
+    <text x="52" y="340" font-size="10" fill="#A7F3D0" class="mono">228.8 ms TTFT · 180.4 tps &gt;16.8K · 19843 MiB</text>
   </g>
 
   <!-- ==================== CARD 2: Inkling-2-Mini ==================== -->
@@ -160,7 +160,7 @@
     <g class="bar-group" data-bar-row="inkling-strata">
       <text x="438" y="205" font-size="11" fill="#E2E8F0" class="mono bar-label">strata-inkling (FP8 KV)</text>
       <rect x="438" y="213" width="205" height="15" rx="4" fill="#1E293B" stroke="#334155" stroke-width="0.8" class="bar-track"/>
-      <rect x="438" y="213" width="108.8" height="15" rx="4" fill="url(#barStrataCyan)" data-bar="inkling-strata" class="anim-bar"/>
+      <rect x="438" y="213" width="54.4" height="15" rx="4" fill="url(#barStrataCyan)" data-bar="inkling-strata" class="anim-bar"/>
       <text x="654" y="225" font-size="11" fill="#7DD3FC" class="mono bar-label">79.6 tps</text>
     </g>
 
@@ -168,7 +168,7 @@
     <g class="bar-group" data-bar-row="inkling-llama">
       <text x="438" y="249" font-size="11" fill="#CBD5E1" class="mono bar-label">llama.cpp CUDA (AD-37)</text>
       <rect x="438" y="257" width="205" height="15" rx="4" fill="#1E293B" stroke="#334155" stroke-width="0.8" class="bar-track"/>
-      <rect x="438" y="257" width="63.2" height="15" rx="4" fill="url(#barLlamaViolet)" data-bar="inkling-llama" class="anim-bar"/>
+      <rect x="438" y="257" width="31.6" height="15" rx="4" fill="url(#barLlamaViolet)" data-bar="inkling-llama" class="anim-bar"/>
       <text x="654" y="269" font-size="11" fill="#DDD6FE" class="mono bar-label">46.2 tps</text>
     </g>
 
@@ -176,7 +176,7 @@
     <g class="bar-group" data-bar-row="inkling-post15k">
       <text x="438" y="293" font-size="11" fill="#94A3B8" class="mono bar-label">strata-inkling (&gt;15K ctx)</text>
       <rect x="438" y="301" width="205" height="14" rx="4" fill="#1E293B" stroke="#334155" stroke-width="0.8" class="bar-track"/>
-      <rect x="438" y="301" width="92.7" height="14" rx="4" fill="#0EA5E9" fill-opacity="0.72" data-bar="inkling-post15k" class="anim-bar"/>
+      <rect x="438" y="301" width="46.3" height="14" rx="4" fill="#0EA5E9" fill-opacity="0.72" data-bar="inkling-post15k" class="anim-bar"/>
       <text x="654" y="312" font-size="11" fill="#BAE6FD" class="mono bar-label">67.8 tps</text>
     </g>
 
@@ -204,7 +204,7 @@
     <g class="bar-group" data-bar-row="qwen38-llama-fast">
       <text x="824" y="205" font-size="11" fill="#E2E8F0" class="mono bar-label">llama.cpp 100% VRAM MTP</text>
       <rect x="824" y="213" width="205" height="15" rx="4" fill="#1E293B" stroke="#334155" stroke-width="0.8" class="bar-track"/>
-      <rect x="824" y="213" width="60.0" height="15" rx="4" fill="url(#barLlamaViolet)" data-bar="qwen38-llama-fast" class="anim-bar"/>
+      <rect x="824" y="213" width="30.0" height="15" rx="4" fill="url(#barLlamaViolet)" data-bar="qwen38-llama-fast" class="anim-bar"/>
       <text x="1040" y="225" font-size="11" fill="#DDD6FE" class="mono bar-label">43.9 tps</text>
     </g>
 
@@ -212,7 +212,7 @@
     <g class="bar-group" data-bar-row="qwen38-llama-post16k">
       <text x="824" y="249" font-size="11" fill="#CBD5E1" class="mono bar-label">llama.cpp (&gt;16.8K ctx)</text>
       <rect x="824" y="257" width="205" height="15" rx="4" fill="#1E293B" stroke="#334155" stroke-width="0.8" class="bar-track"/>
-      <rect x="824" y="257" width="73.2" height="15" rx="4" fill="#8B5CF6" fill-opacity="0.85" data-bar="qwen38-llama-post16k" class="anim-bar"/>
+      <rect x="824" y="257" width="36.6" height="15" rx="4" fill="#8B5CF6" fill-opacity="0.85" data-bar="qwen38-llama-post16k" class="anim-bar"/>
       <text x="1040" y="269" font-size="11" fill="#EDE9FE" class="mono bar-label">53.6 tps</text>
     </g>
 
@@ -245,11 +245,11 @@
   <g class="bar-group" data-row="qwen4-strata">
     <rect x="46" y="440" width="660" height="28" rx="6" fill="#0B241E" fill-opacity="0.72" class="bar-track"/>
     <text x="54" y="458" font-size="11" fill="#6EE7B7" class="mono bar-label">Qwen4 · Strata</text>
-    <text x="250" y="458" font-size="11" fill="#ECFDF5" class="mono">136.1 tps</text>
-    <text x="345" y="458" font-size="11" fill="#6EE7B7" class="mono">145.2 tps</text>
-    <text x="445" y="458" font-size="11" fill="#A7F3D0" class="mono">3670.9 tps</text>
-    <text x="545" y="458" font-size="11" fill="#CBD5E1" class="mono">54.1 ms</text>
-    <text x="632" y="458" font-size="11" fill="#CBD5E1" class="mono">19303 MiB</text>
+    <text x="250" y="458" font-size="11" fill="#ECFDF5" class="mono">240.3 tps</text>
+    <text x="345" y="458" font-size="11" fill="#6EE7B7" class="mono">180.4 tps</text>
+    <text x="445" y="458" font-size="11" fill="#A7F3D0" class="mono">3461.1 tps</text>
+    <text x="545" y="458" font-size="11" fill="#CBD5E1" class="mono">228.8 ms</text>
+    <text x="632" y="458" font-size="11" fill="#CBD5E1" class="mono">19843 MiB</text>
   </g>
 
   <g class="bar-group" data-row="qwen4-llama">
@@ -292,7 +292,7 @@
     <text x="632" y="594" font-size="11" fill="#CBD5E1" class="mono">19089 MiB</text>
   </g>
 
-  <text x="52" y="622" font-size="10" fill="#64748B" class="mono">All runs verified at 262,144 ctx with 10 loaded LoRAs + .kvtc cartridges over SwarmGateway</text>
+  <text x="52" y="622" font-size="10" fill="#64748B" class="mono">All runs verified at 262,144 ctx with 12 loaded LoRAs + .kvtc cartridges over SwarmGateway</text>
 
   <!-- ==================== BOTTOM RIGHT: PREFILL &amp; ENGINE AUTO POLICY ==================== -->
   <rect x="740" y="376" width="428" height="260" rx="14" fill="url(#cardGradS)" stroke="#38BDF8" stroke-opacity="0.55" stroke-width="1.4"/>
@@ -300,10 +300,10 @@
 
   <!-- Prefill bars -->
   <g class="bar-group" data-bar-row="prefill-qwen4">
-    <text x="760" y="432" font-size="11" fill="#6EE7B7" class="mono bar-label">Qwen4 Prefill · 2.12x</text>
+    <text x="760" y="432" font-size="11" fill="#6EE7B7" class="mono bar-label">Qwen4 Prefill · 1.99x</text>
     <rect x="760" y="440" width="260" height="12" rx="4" fill="#1E293B" class="bar-track"/>
-    <rect x="760" y="440" width="238.6" height="12" rx="4" fill="url(#barStrataEmerald)" class="anim-bar"/>
-    <text x="1030" y="450" font-size="11" fill="#6EE7B7" class="mono bar-label">3670.9 tps</text>
+    <rect x="760" y="440" width="225.0" height="12" rx="4" fill="url(#barStrataEmerald)" class="anim-bar"/>
+    <text x="1030" y="450" font-size="11" fill="#6EE7B7" class="mono bar-label">3461.1 tps</text>
     <rect x="760" y="456" width="260" height="10" rx="3" fill="#1E293B"/>
     <rect x="760" y="456" width="112.8" height="10" rx="3" fill="#64748B" class="anim-bar"/>
     <text x="1030" y="465" font-size="10" fill="#94A3B8" class="mono">1735.2 tps</text>

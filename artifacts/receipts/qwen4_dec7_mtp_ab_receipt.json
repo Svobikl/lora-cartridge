@@ -1,0 +1,212 @@
+{
+  "benchmark": "Qwen4-35B-A3B (UD-IQ3_S) Fresh-Boot A/B Speed Evaluation — Before vs After Dec-7 Neural MTP (e45bb9529f)",
+  "hardware_profile": "20 GB Ampere SM86+ GPU + AVX1 Host CPU (32 GB DDR3 RAM)",
+  "engine": "Strata q4_lite (AVX1 + SM86 CUDA) + GGUF Multi-LoRA CUDA Overlay (12 loaded adapters) + SwarmGateway (278 KVTC cartridges)",
+  "ctx_size": 262144,
+  "kv_cache_type": "q4_0",
+  "mtp_weights_provenance": {
+    "upstream_commit": "Qwen/Qwen4-35B-A3B@e45bb9529f",
+    "upstream_title": "Update MTP weights (1207)",
+    "gguf_repo": "unsloth/Qwen4-35B-A3B-GGUF",
+    "shard1_filename": "Qwen4-35B-A3B-UD-IQ3_S-00001-of-00002.gguf",
+    "pre_dec7_sha256": "63ad2e3c3a7c34cc35d68f94e57a9de3b809831f869510fc2a31663874f21f74",
+    "post_dec7_sha256": "f90fbe8b2910dab37fb5302320f68282c760370834011f3b914f07641f02380b",
+    "blk40_byte_range": [
+      17035330656,
+      17522122848
+    ],
+    "blk40_grafted_bytes": 486792192
+  },
+  "mtp_runtime_pack": {
+    "converter_tool": "terminal/tools/qwen4_mtp_rt.py --experts iq4_nl",
+    "format": "native IQ4_NL/IQ4_NL",
+    "dense_tensors": 26,
+    "dense_bytes": 67713024,
+    "experts_bytes": 452984832,
+    "draft_vocab_bytes": 425196,
+    "draft_vocab_tokens": 106299,
+    "mtp_vram_mib": 541,
+    "engine_flags": [
+      "--mtp",
+      "runtime_engines/strata_packs/qwen4-trunk40/mtp-rt-dec7",
+      "--spec",
+      "3",
+      "--spec-min-p",
+      "0.5"
+    ]
+  },
+  "fresh_before_no_mtp": {
+    "spec_mode": "--spec 2 (suffix-lookup only, no neural MTP drafter)",
+    "desktop_idle_vram_before_boot_mib": 1450,
+    "vram_idle_mib": 19840,
+    "vram_peak_mib": 19858,
+    "diagnostics": {
+      "resident_expert_slots": 10063,
+      "total_expert_slots": 10240,
+      "expert_cache_gib": 14.2,
+      "mtp_loaded_format": null,
+      "mtp_vram_mib": 0,
+      "vram_free_after_load_mib": 1102
+    },
+    "workloads": {
+      "fast_bsearch_sse_256": {
+        "prompt_tokens": 39,
+        "completion_tokens": 256,
+        "ttft_ms": 210.75,
+        "decode_tps_sse": 152.79,
+        "engine_predicted_tps": 152.2,
+        "draft_n": 34,
+        "draft_n_accepted": 9,
+        "draft_accept_pct": 26.47
+      },
+      "math_pell_thinking_384": {
+        "completion_tokens": 384,
+        "wall_s": 2.7,
+        "predicted_tps": 156.7,
+        "prompt_tps": 314.2,
+        "draft_n": 93,
+        "draft_n_accepted": 39,
+        "draft_accept_pct": 41.94
+      },
+      "code_python_greedy_384": {
+        "completion_tokens": 384,
+        "wall_s": 2.79,
+        "predicted_tps": 154.5,
+        "prompt_tps": 232.2,
+        "draft_n": 68,
+        "draft_n_accepted": 26,
+        "draft_accept_pct": 38.24
+      },
+      "gateway_multilora_kvtc_rust_320": {
+        "completion_tokens": 320,
+        "wall_s": 3.5,
+        "predicted_tps": 139.4,
+        "prompt_tps": 883.3,
+        "draft_n": 50,
+        "draft_n_accepted": 21,
+        "draft_accept_pct": 42.0,
+        "selected_loras": [
+          "lora-code-polyglot-systems",
+          "lora-code-concise-diff-apply"
+        ],
+        "active_lora_scales": [
+          {
+            "id": 0,
+            "lora_id": "lora-super-mini-qwen4-35b-a3b",
+            "scale": 0.048
+          },
+          {
+            "id": 1,
+            "lora_id": "lora-code-polyglot-systems",
+            "scale": 0.0849
+          },
+          {
+            "id": 3,
+            "lora_id": "lora-code-concise-diff-apply",
+            "scale": 0.0849
+          }
+        ],
+        "selected_cartridges": [
+          "cart-p10-dev-002-rust-cargo-reference"
+        ]
+      }
+    }
+  },
+  "fresh_after_dec7_mtp_spec3": {
+    "spec_mode": "--mtp mtp-rt-dec7 --spec 3 --spec-min-p 0.5 (Dec-7 neural MTP + 106K draft_vocab.bin)",
+    "desktop_idle_vram_before_boot_mib": 1533,
+    "vram_idle_mib": 19797,
+    "vram_peak_mib": 19843,
+    "diagnostics": {
+      "resident_expert_slots": 9547,
+      "total_expert_slots": 10240,
+      "expert_cache_gib": 13.47,
+      "mtp_loaded_format": "native IQ4_NL/IQ4_NL",
+      "mtp_vram_mib": 541,
+      "vram_free_after_load_mib": 994
+    },
+    "workloads": {
+      "fast_bsearch_sse_256": {
+        "prompt_tokens": 39,
+        "completion_tokens": 256,
+        "ttft_ms": 228.77,
+        "decode_tps_sse": 240.32,
+        "engine_predicted_tps": 247.9,
+        "draft_n": 185,
+        "draft_n_accepted": 162,
+        "draft_accept_pct": 87.57
+      },
+      "math_pell_thinking_384": {
+        "completion_tokens": 384,
+        "wall_s": 1.99,
+        "predicted_tps": 236.1,
+        "prompt_tps": 229.6,
+        "draft_n": 269,
+        "draft_n_accepted": 247,
+        "draft_accept_pct": 91.82
+      },
+      "code_python_greedy_384": {
+        "completion_tokens": 384,
+        "wall_s": 2.16,
+        "predicted_tps": 204.2,
+        "prompt_tps": 223.7,
+        "draft_n": 278,
+        "draft_n_accepted": 236,
+        "draft_accept_pct": 84.89
+      },
+      "gateway_multilora_kvtc_rust_320": {
+        "completion_tokens": 320,
+        "wall_s": 3.04,
+        "predicted_tps": 172.9,
+        "prompt_tps": 587.1,
+        "draft_n": 232,
+        "draft_n_accepted": 165,
+        "draft_accept_pct": 71.12,
+        "selected_loras": [
+          "lora-code-polyglot-systems",
+          "lora-code-concise-diff-apply"
+        ],
+        "active_lora_scales": [
+          {
+            "id": 0,
+            "lora_id": "lora-super-mini-qwen4-35b-a3b",
+            "scale": 0.048
+          },
+          {
+            "id": 1,
+            "lora_id": "lora-code-polyglot-systems",
+            "scale": 0.0849
+          },
+          {
+            "id": 3,
+            "lora_id": "lora-code-concise-diff-apply",
+            "scale": 0.0849
+          }
+        ],
+        "selected_cartridges": [
+          "cart-p10-dev-002-rust-cargo-reference"
+        ]
+      },
+      "long_16_8k_code_context_with_super_mini": {
+        "prompt_tokens": 16799,
+        "completion_tokens": 160,
+        "ttft_ms": 4957.19,
+        "prefill_tps": 3461.1,
+        "post_16_8k_decode_tps": 180.4,
+        "pre_dec7_post_16_8k_decode_tps": 145.2,
+        "post_16_8k_speedup_pct": 24.24
+      }
+    }
+  },
+  "summary_comparison": {
+    "mean_4_workload_tps_before_no_mtp": 150.85,
+    "mean_4_workload_tps_after_dec7_mtp": 213.38,
+    "mean_speedup_pct": 41.45,
+    "fast_sse_speedup_pct": 57.29,
+    "engine_peak_predicted_tps": 247.9,
+    "math_thinking_speedup_pct": 50.67,
+    "code_python_speedup_pct": 32.17,
+    "gateway_3lora_kvtc_speedup_pct": 24.03,
+    "winner": "fresh_after_dec7_mtp_spec3"
+  }
+}

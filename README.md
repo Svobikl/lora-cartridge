@@ -66,11 +66,25 @@ Evaluated across all 3 models at full **`262144`-token context** with active run
 
 | Model (`262144` ctx) | Winner Engine | `Strata` Throughput & Latency | `llama.cpp` Reference | Speedup & VRAM Footprint |
 |---|---|---|---|---|
-| **`Qwen4-35B-A3B`** (`UD-IQ3_S`, `3B` active MoE) | **`strata`** | **`136.1` tps** fast (`54.05 ms` TTFT) / **`144.6` tps** thinking / **`3,670.9` tps** 16.8K prefill (`145.2` tps post-16.8K) | `56.46` tps tuned zero-spill (`28.81` tps WDDM-spill baseline) | **`2.41×`** vs tuned `llama.cpp` (**`4.72×`** vs baseline), `19,303 MiB` peak VRAM |
+| **`Qwen4-35B-A3B`** (`UD-IQ3_S`, `3B` active MoE, Dec-7 MTP) | **`strata`** | **`240.3` tps** fast code SSE (`247.9` engine peak, `87.6%` MTP accept) / **`236.1` tps** `<think>` (`91.8%` MTP accept) / **`213.4` tps** 4-task avg / **`172.9` tps** 3-LoRA+KVTC Gateway / **`3,461.1` tps** 16.8K prefill (**`180.4` tps** post-16.8K) | `56.46` tps tuned zero-spill (`28.81` tps WDDM-spill baseline) | **`4.26×`** peak / **`3.78×`** 4-task avg vs tuned `llama.cpp` (**`8.34×`** vs baseline), `19,843 MiB` system peak VRAM |
 | **`Inkling-2-Mini`** (`IQ3_S + dspark`, `3.4B` active MoE) | **`strata-inkling`** | **`79.6` tps** fast (`24.8 ms` TTFT) / `78.0` tps thinking / `1,533.6` tps 15.2K prefill | `46.25` tps (`214.5 ms` TTFT, `18.22 GiB` peak VRAM) | **`1.72×`** faster at **`14.26 GiB`** VRAM (`-3.96 GiB` less VRAM) |
 | **`Qwen3.8-27B`** (`IQ3_XXS-mtp`, dense `qwen35`) | **`llama-cpp`** | *MoE-only (`qwen35` blocked by design)* | **`43.93` tps** fast / **`53.57` tps** post-16.8K / `1,006.44` tps prefill | `100%` GPU resident (`19,089 MiB` peak VRAM) with GPU MTP + `q4_0` KV |
 
 *(Full 262K shootout receipt: [`artifacts/receipts/strata_all_models_262k_lora_kvtc_shootout.json`](./artifacts/receipts/strata_all_models_262k_lora_kvtc_shootout.json).)*
+
+#### Dec-7 Neural MTP (`Qwen/Qwen4-35B-A3B@e45bb9529f`) Fresh-Boot A/B Speedup (`+41.45%` on `Strata`)
+
+Upgrading `Qwen4-35B-A3B` (`UD-IQ3_S`) to Qwen's December 7 MTP draft weights (`e45bb9529f`, post-graft SHA-256 `f90fbe8b...`) + `Strata`'s `106K` subset proposal head (`qwen4_mtp_rt.py --experts iq4_nl` + `draft_vocab.bin`, `--mtp ... --spec 3 --spec-min-p 0.5`, `541 MiB` drafter VRAM) boosts 4-workload average throughput from **`150.85` tps** to **`213.38` tps (`+41.45%`)** at full `262,144` context with `12` loaded GGUF LoRAs and `278` `.kvtc` cartridges:
+
+| Workload (`Qwen4-35B-A3B` `UD-IQ3_S`, `262K` ctx) | Before (`--spec 2`, suffix-only) | After (**Dec-7 Neural MTP**, `--spec 3 --spec-min-p 0.5`) | Speedup | Draft Acceptance (Before → After) |
+|---|---:|---:|---:|---:|
+| **Fast Python Binary Search** (`SSE stream`, `256` tok) | `152.79` tps *(engine `152.2`)* | **`240.32` tps** *(engine **`247.9`**)* | **`+57.3%`** | `26.5%` (`9/34`) → **`87.6%`** (`162/185`) |
+| **Math Pell Recurrence** (`<think>`, `reasoning_effort=low`) | `156.70` tps | **`236.10` tps** | **`+50.7%`** | `41.9%` (`39/93`) → **`91.8%`** (`247/269`) |
+| **Python LRU Cache + Unit Tests** (`greedy`, `384` tok) | `154.50` tps | **`204.20` tps** | **`+32.2%`** | `38.2%` (`26/68`) → **`84.9%`** (`236/278`) |
+| **`SwarmGateway` Rust Diff** *(3 active LoRAs + `.kvtc` pack)* | `139.40` tps | **`172.90` tps** | **`+24.0%`** | `42.0%` (`21/50`) → **`71.1%`** (`165/232`) |
+| **4-Workload Mean (`16.8K` Post-Prefill Decode)** | **`150.85` tps** (`145.2` tps `>16.8K`) | **`213.38` tps** (**`180.4` tps** `>16.8K`) | **`+41.45%`** (`+24.2%` `>16.8K`) | — |
+
+*(Full SHA256-verified Dec-7 MTP A/B receipt: [`artifacts/receipts/qwen4_dec7_mtp_ab_receipt.json`](./artifacts/receipts/qwen4_dec7_mtp_ab_receipt.json).)*
 
 ### SWE-bench Mini (`SWE-bench_Lite`) & Multi-SWE-bench Mini (8 Languages) — Live GPU `Strata` Evaluation
 
@@ -229,7 +243,7 @@ See **[`docs/en/TRAIN_YOUR_OWN_MODEL.md`](./docs/en/TRAIN_YOUR_OWN_MODEL.md)** f
 
 | Ecosystem Plugin | External Target | LoRA & Cartridge Mechanism |
 |---|---|---|
-| **`strata`** (`--engine strata`) | `Niko1221/Strata` (`7f7dda380ce3`) + `strata_lora` overlay | Applies `gguf_lora.{hpp,cu}` + 13-file CUDA patch (`-DSTRATA_ISA_FLOOR=avx` on AVX1 + SM80+ CUDA), mounts `--lora-scaled` hot-pool for MoE `Qwen4-35B-A3B` (`136.1` tps) and `Inkling-2-Mini` (`79.6` tps), and pairs with `SwarmGateway` `.kvtc` injection (`--lora-scale 0.12`). |
+| **`strata`** (`--engine strata`) | `Niko1221/Strata` (`7f7dda380ce3`) + `strata_lora` overlay | Applies `gguf_lora.{hpp,cu}` + 13-file CUDA patch (`-DSTRATA_ISA_FLOOR=avx` on AVX1 + SM80+ CUDA), mounts `--lora-scaled` hot-pool + Dec-7 Neural MTP (`--spec 3 --spec-min-p 0.5`) for MoE `Qwen4-35B-A3B` (**`213.4–240.3` tps**, `247.9` engine peak) and `Inkling-2-Mini` (`79.6` tps), and pairs with `SwarmGateway` `.kvtc` injection (`--lora-scale 0.12`). |
 | **`llama.cpp`** (`--engine llama-cpp`) | `ggml-org/llama.cpp` (`llama-server`) | Pins LoRA GGUFs with `--lora-scaled <path>:0.0` (`0` idle FLOPs), hot-swaps scales via `POST /lora-adapters`, injects `--chat-template-file` Inkling Jinja cure, and anchors `[Cartridge Context]` at `first_user_idx` for `100% APC`. |
 | **`vllm`** | `vLLM V1` (`>= 0.11.0`) | Generates `LoRARequest`, composes multi-LoRA Direct-Sum PEFT `safetensors`, passes `E_cart` via `--enable-prompt-embeds`, and enforces `SM86` `awq_marlin` guards. |
 | **`tensorrt-llm`** | `NVIDIA TensorRT-LLM` (`PeftCacheManager`) | Converts single or Direct-Sum GGUF LoRAs to HF/TRT-LLM `adapter_model.safetensors` (`max_abs_diff < 1e-6`), emits `lora_config` task-UID descriptors, and enables `kv_cache_reuse=True`. |

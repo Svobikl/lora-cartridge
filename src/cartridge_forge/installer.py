@@ -1836,7 +1836,19 @@ if [[ "${SELECTED_ENGINE}" == "strata" ]]; then
     mkdir -p "${TOK_DIR}"
     "${STRATA_BIN}" --export-tokenizer "${SCRIPT_DIR}/${MODEL_REL}" "${TOK_DIR}"
   fi
-  "${PY_BIN}" -c "import json,sys; c=json.load(open(sys.argv[1])); m=sys.argv[2]; args=c['strata_args'][m][1:]; json.dump({'exe': sys.argv[3], 'args': args, 'gpu': [0]}, open(sys.argv[4],'w'), indent=2)" "${CONFIG_FILE}" "${PRIMARY_MODEL}" "${STRATA_BIN}" "${SERVE_CFG}"
+  MTP_DIR=""
+  MTP_TOOL="${SCRIPT_DIR}/integrations/strata/terminal/tools/qwen4_mtp_rt.py"
+  if [[ "${PRIMARY_MODEL}" == "qwen4" && -f "${MTP_TOOL}" ]]; then
+    MTP_DIR="${SCRIPT_DIR}/.strata_mtp_rt_qwen4"
+    if [[ ! -f "${MTP_DIR}/dense.txt" ]]; then
+      "${PY_BIN}" "${MTP_TOOL}" --gguf "${SCRIPT_DIR}/${MODEL_REL}" --out "${MTP_DIR}" --experts iq4_nl
+      DRAFT_VOCAB="${SCRIPT_DIR}/integrations/strata/terminal/data/draft_vocab.bin"
+      if [[ -f "${DRAFT_VOCAB}" ]]; then
+        cp -f "${DRAFT_VOCAB}" "${MTP_DIR}/draft_vocab.bin"
+      fi
+    fi
+  fi
+  "${PY_BIN}" -c "import json,sys; c=json.load(open(sys.argv[1])); m=sys.argv[2]; args=list(c['strata_args'][m][1:]); mtp=sys.argv[5]; args.extend(['--mtp', mtp, '--spec', '3', '--spec-min-p', '0.5'] if mtp else (['--spec', '2'] if m == 'qwen4' and '--spec' not in args else [])); json.dump({'exe': sys.argv[3], 'args': args, 'gpu': [0]}, open(sys.argv[4],'w'), indent=2)" "${CONFIG_FILE}" "${PRIMARY_MODEL}" "${STRATA_BIN}" "${SERVE_CFG}" "${MTP_DIR}"
   PYTHONPATH="${SCRIPT_DIR}/integrations/strata/terminal${PYTHONPATH:+:${PYTHONPATH}}" "${PY_BIN}" -m serve.server --engine strata --config "${SERVE_CFG}" --tokenizer "${TOK_DIR}" --host 127.0.0.1 --port "${SERVER_PORT}" --no-api-key &
   PIDS+=($!)
 else
@@ -1950,6 +1962,25 @@ try {
             New-Item -ItemType Directory -Force -Path $TokDir | Out-Null
             $ModelFull = Join-Path $ScriptDir ($StrataArgs[$NativeIdx + 1].Replace("/", "\\"))
             & $StrataBin --export-tokenizer $ModelFull $TokDir
+        }
+        if (($PrimaryModel -eq "qwen4") -and ($NativeIdx -ge 0)) {
+            $MtpTool = Join-Path $ScriptDir "integrations\\strata\\terminal\\tools\\qwen4_mtp_rt.py"
+            $MtpDir = Join-Path $ScriptDir ".strata_mtp_rt_qwen4"
+            if (Test-Path $MtpTool) {
+                if (-not (Test-Path (Join-Path $MtpDir "dense.txt"))) {
+                    $ModelFull = Join-Path $ScriptDir ($StrataArgs[$NativeIdx + 1].Replace("/", "\\"))
+                    & $PythonExe.Source $MtpTool --gguf $ModelFull --out $MtpDir --experts iq4_nl
+                    $DraftVocab = Join-Path $ScriptDir "integrations\\strata\\terminal\\data\\draft_vocab.bin"
+                    if (Test-Path $DraftVocab) {
+                        Copy-Item -LiteralPath $DraftVocab -Destination (Join-Path $MtpDir "draft_vocab.bin") -Force
+                    }
+                }
+                if (Test-Path (Join-Path $MtpDir "dense.txt")) {
+                    $StrataArgs += @("--mtp", $MtpDir, "--spec", "3", "--spec-min-p", "0.5")
+                }
+            } elseif ($StrataArgs -notcontains "--spec") {
+                $StrataArgs += @("--spec", "2")
+            }
         }
         $ServeCfgPath = Join-Path $ScriptDir ".strata_serve_runtime.json"
         $ServeJson = @{ exe = $StrataBin; args = $StrataArgs; gpu = @(0) } | ConvertTo-Json -Depth 5

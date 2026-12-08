@@ -130,6 +130,12 @@ def test_start_local_swarm_dry_run_models(
         assert "--max-context 262144" in out
         assert "--ple-io ram" in out
         assert "--qwen-url http://127.0.0.1:8181" in out
+        mtp_dense = REPO_ROOT / "runtime_engines" / "strata_packs" / "qwen4-trunk40" / "mtp-rt-dec7" / "dense.txt"
+        if mtp_dense.is_file():
+            assert "--mtp runtime_engines/strata_packs/qwen4-trunk40/mtp-rt-dec7" in out
+            assert "--spec 3 --spec-min-p 0.5" in out
+        else:
+            assert "--spec 2" in out
     elif model_key == "qwen38":
         assert "llama-server.exe" in out
         assert "-c 262144" in out
@@ -302,4 +308,32 @@ def test_register_windows_boot_task_startup_fallback_and_unregister(tmp_path: Pa
     )
     assert unreg_proc.returncode == 0, f"Unregister failed:\n{unreg_proc.stdout}\n{unreg_proc.stderr}"
     assert not lnk_path.exists(), f"Shortcut was not removed by -Unregister: {lnk_path}"
+
+
+def test_start_local_swarm_mtp_dec7_toggle_and_incomplete_dir_fallback(tmp_path: Path) -> None:
+    fake_repo = _build_temp_repo(tmp_path, include_czech_lora=False)
+    strata_bin_dir = fake_repo / "runtime_engines" / "strata-q4-lite-avx-sm86"
+    strata_bin_dir.mkdir(parents=True, exist_ok=True)
+    (strata_bin_dir / "strata").write_bytes(b"ELF")
+
+    pack_root = fake_repo / "runtime_engines" / "strata_packs" / "qwen4-trunk40"
+    (pack_root / "pack" / "tokenizer").mkdir(parents=True, exist_ok=True)
+    (pack_root / "qwen4-35b-a3b-trunk40.gguf").write_bytes(b"GGUF")
+    (pack_root / "expert-profile.bin").write_bytes(b"STRP")
+
+    # Negative / edge case: incomplete mtp-rt-dec7 directory without dense.txt must NOT enable --mtp
+    incomplete_mtp = pack_root / "mtp-rt-dec7"
+    incomplete_mtp.mkdir(parents=True, exist_ok=True)
+    proc_fallback = _run_ps(START_SCRIPT, "-DryRun", "-Model", "qwen4", "-RepoRoot", str(fake_repo))
+    assert proc_fallback.returncode == 0, proc_fallback.stderr
+    assert "--mtp " not in proc_fallback.stdout
+    assert "--spec 2" in proc_fallback.stdout
+
+    # Positive case: valid mtp-rt-dec7/dense.txt activates --mtp ... --spec 3 --spec-min-p 0.5
+    (incomplete_mtp / "dense.txt").write_text("fc_embedding.weight q8_0 2048 2048 0 142606336\n", encoding="utf-8")
+    proc_mtp = _run_ps(START_SCRIPT, "-DryRun", "-Model", "qwen4", "-RepoRoot", str(fake_repo))
+    assert proc_mtp.returncode == 0, proc_mtp.stderr
+    assert "--mtp runtime_engines/strata_packs/qwen4-trunk40/mtp-rt-dec7" in proc_mtp.stdout
+    assert "--spec 3 --spec-min-p 0.5" in proc_mtp.stdout
+
 

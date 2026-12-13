@@ -678,3 +678,115 @@ def test_qwen4exp_gguf_tensor_base_to_hf_module_and_shexp_conversion(tmp_path: P
     assert "model.layers.0.mlp.shared_expert.gate_proj.lora_a" in loaded
     assert "model.layers.39.mlp.shared_expert.down_proj.lora_b" in loaded
 
+
+def test_backends_init_reexports_qwen4_constants() -> None:
+    from cartridge_forge.backends import (
+        MLX_QWEN4_LOCAL_MODEL_ID,
+        MLX_QWEN4_MAX_TOKENS,
+        MLX_QWEN4_MODEL,
+    )
+
+    assert MLX_QWEN4_MODEL == "mlx-community/Qwen4-35B-A3B-oQ2.5e-mtp"
+    assert MLX_QWEN4_LOCAL_MODEL_ID == "qwen4-35b-a3b-oq25e-mtp"
+    assert MLX_QWEN4_MAX_TOKENS == 262144
+
+
+def test_mlx_plugin_qwen4_256k_routing_launch_spec_and_16500_boundary(tmp_path: Path) -> None:
+    from cartridge_forge.backends import (
+        MLX_FAST_PATH_MAX_TOKENS,
+        MLX_OMLX_FAST_MODEL,
+        MLX_OVERFLOW_MAX_TOKENS,
+        MLX_QWEN4_LOCAL_MODEL_ID,
+        MLX_QWEN4_MAX_TOKENS,
+        MLX_QWEN4_MODEL,
+        MLXBackendPlugin,
+        prepare_mlx_request,
+    )
+
+    # 1. prepare_mlx_request Qwen4 branch (256K + PLE SSD offload + TurboQuant 4-bit)
+    q4_req = prepare_mlx_request(
+        {
+            "model": "qwen4-35b-a3b-oq25e-mtp",
+            "messages": [{"role": "user", "content": "Test Qwen4 256K"}],
+        },
+        mlx_home=tmp_path / "mlx",
+        prompt_tokens_est=128000,
+    )
+    q4_route = q4_req["mlx_route"]
+    assert q4_route["route_tier"] == "omlx_qwen4_256k"
+    assert q4_route["sticky_backend"] == "oMLX"
+    assert q4_route["engine"] == "oMLX"
+    assert q4_route["omlx_model"] == MLX_QWEN4_MODEL
+    assert q4_route["fast_path_max_tokens"] == MLX_QWEN4_MAX_TOKENS == 262144
+    assert q4_route["overflow_max_tokens"] == MLX_QWEN4_MAX_TOKENS == 262144
+    assert q4_route["qwen4_ple_ssd_offload"] is True
+    assert q4_route["turboquant_kv_bits"] == 4
+
+    # 2. prepare_mlx_request non-qwen4 exact 16500 boundary (< 16500 fast path, >= 16500 overflow)
+    fast_edge = prepare_mlx_request(
+        {
+            "model": "mlx-community/Inkling-2-Mini-oQ3e-mtp",
+            "messages": [{"role": "user", "content": "Below boundary"}],
+        },
+        prompt_tokens_est=MLX_FAST_PATH_MAX_TOKENS - 1,
+    )
+    assert fast_edge["mlx_route"]["route_tier"] == "omlx_fast_path"
+    assert fast_edge["mlx_route"]["sticky_backend"] == "oMLX"
+    assert fast_edge["mlx_route"]["engine"] == "NativeMLXEngine"
+    assert fast_edge["mlx_route"]["omlx_model"] == MLX_OMLX_FAST_MODEL
+    assert fast_edge["mlx_route"]["fast_path_max_tokens"] == MLX_FAST_PATH_MAX_TOKENS
+    assert fast_edge["mlx_route"]["overflow_max_tokens"] == MLX_OVERFLOW_MAX_TOKENS
+    assert "qwen4_ple_ssd_offload" not in fast_edge["mlx_route"]
+    assert "turboquant_kv_bits" not in fast_edge["mlx_route"]
+
+    overflow_edge = prepare_mlx_request(
+        {
+            "model": None,
+            "messages": [{"role": "user", "content": "Exact boundary"}],
+        },
+        prompt_tokens_est=MLX_FAST_PATH_MAX_TOKENS,
+    )
+    assert overflow_edge["mlx_route"]["route_tier"] == "llama_server_gguf_overflow"
+    assert overflow_edge["mlx_route"]["sticky_backend"] == "llama-server"
+    assert overflow_edge["mlx_route"]["engine"] == "llama-server"
+    assert "qwen4_ple_ssd_offload" not in overflow_edge["mlx_route"]
+
+    # 3. MLXBackendPlugin.build_launch_spec Qwen4 vs non-Qwen4 branches
+    hw_mac = detect_hardware_profile(
+        os_name="darwin",
+        machine="arm64",
+        cpu_flags=["asimd"],
+        cpu_model="Apple Silicon ARM64",
+        physical_cores=10,
+        logical_threads=10,
+        ram_gb=24.0,
+        probe_nvidia=False,
+    )
+    plugin = MLXBackendPlugin()
+
+    for key in ("qwen4", "qwen4-35b-a3b"):
+        spec_q4 = plugin.build_launch_spec(hw_mac, model_key=key, mlx_home=tmp_path / "mlx")
+        assert isinstance(spec_q4, dict)
+        assert spec_q4["engine"] == "oMLX"
+        assert spec_q4["omlx_model"] == MLX_QWEN4_MODEL
+        assert spec_q4["local_model_id"] == MLX_QWEN4_LOCAL_MODEL_ID
+        assert spec_q4["context_length"] == 262144
+        assert spec_q4["fast_path_max_tokens"] == 262144
+        assert spec_q4["overflow_max_tokens"] == 262144
+        assert spec_q4["overflow_backend"] is None
+        assert spec_q4["qwen4_ple_ssd_offload"] is True
+        assert spec_q4["turboquant_kv_bits"] == 4
+
+    spec_ink = plugin.build_launch_spec(hw_mac, model_key="inkling-2-mini", mlx_home=tmp_path / "mlx")
+    assert isinstance(spec_ink, dict)
+    assert spec_ink["engine"] == "NativeMLXEngine"
+    assert spec_ink["omlx_model"] == MLX_OMLX_FAST_MODEL
+    assert spec_ink["overflow_backend"] == "llama-server"
+    assert spec_ink["fast_path_max_tokens"] == MLX_FAST_PATH_MAX_TOKENS
+    assert spec_ink["overflow_max_tokens"] == MLX_OVERFLOW_MAX_TOKENS
+    assert "qwen4_ple_ssd_offload" not in spec_ink
+    assert "turboquant_kv_bits" not in spec_ink
+    assert "local_model_id" not in spec_ink
+
+    spec_none = plugin.build_launch_spec(hw_mac, **{"model_key": None})
+    assert spec_none["engine"] == "NativeMLXEngine"

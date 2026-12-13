@@ -173,6 +173,11 @@ python install.py --install-dir ./swarm_runtime --profile basic --model qwen
 # 1-command standalone Qwen4-35B-A3B wrappers (Windows PowerShell / Linux & macOS):
 powershell -ExecutionPolicy Bypass -File .\install_qwen4.ps1
 bash ./install_qwen4.sh
+# Apple Silicon macOS (M5 24GB + oMLX v0.8.6rc1 256K + Lightning MTP, zero GGUF download):
+bash ./install_qwen4_macos.sh
+# Equivalent CLI flags:
+python install.py --install-dir ./swarm_runtime --profile scientific_full --model qwen4 --with-mlx --mlx-only
+python install.py --install-dir ./swarm_runtime --macos-omlx
 
 # Choose a higher/full base quantization for ANY model via --quant (or omit in a terminal for the interactive menu):
 powershell -ExecutionPolicy Bypass -File .\install_qwen4.ps1 --quant UD-Q4_K_XL
@@ -247,7 +252,14 @@ See **[`docs/en/TRAIN_YOUR_OWN_MODEL.md`](./docs/en/TRAIN_YOUR_OWN_MODEL.md)** f
 | **`llama.cpp`** (`--engine llama-cpp`) | `ggml-org/llama.cpp` (`llama-server`) | Pins LoRA GGUFs with `--lora-scaled <path>:0.0` (`0` idle FLOPs), hot-swaps scales via `POST /lora-adapters`, injects `--chat-template-file` Inkling Jinja cure, and anchors `[Cartridge Context]` at `first_user_idx` for `100% APC`. |
 | **`vllm`** | `vLLM V1` (`>= 0.11.0`) | Generates `LoRARequest`, composes multi-LoRA Direct-Sum PEFT `safetensors`, passes `E_cart` via `--enable-prompt-embeds`, and enforces `SM86` `awq_marlin` guards. |
 | **`tensorrt-llm`** | `NVIDIA TensorRT-LLM` (`PeftCacheManager`) | Converts single or Direct-Sum GGUF LoRAs to HF/TRT-LLM `adapter_model.safetensors` (`max_abs_diff < 1e-6`), emits `lora_config` task-UID descriptors, and enables `kv_cache_reuse=True`. |
-| **`mlx`** *(experimental opt-in)* | [`Svobikl/AppleM5_air_localmodel_optimized_mlx`](https://github.com/Svobikl/AppleM5_air_localmodel_optimized_mlx) | Losslessly transposes GGUF LoRAs to `mlx_lm` `adapters.safetensors`, aligns `[Cartridge Context]` with `PrefixCacheManager` (`sys_entries` + `turn_entries`), and routes `<16.5K` via `oMLX` (`mlx-community/Inkling-2-Mini-oQ3e-mtp`) with `16.5K–131K` sticky `llama-server` GGUF overflow. |
+| **`mlx`** *(experimental opt-in)* | [`Svobikl/AppleM5_air_localmodel_optimized_mlx`](https://github.com/Svobikl/AppleM5_air_localmodel_optimized_mlx) + `oMLX v0.8.6rc1` | Losslessly transposes GGUF LoRAs to `mlx_lm` `adapters.safetensors`, aligns `[Cartridge Context]` with `PrefixCacheManager` (`sys_entries` + `turn_entries`), serves `Qwen4-35B-A3B-oQ2.5e-mtp` at **`262144` (`256K`)** via `scripts/omlx_qwen4_proxy.py` (PLE SSD offload, **4-bit TurboQuant KV**, Lightning `mtp_enabled`), and keeps `Inkling` `<16.5K` fast-path + `16.5K–131K` `llama-server` overflow. |
+
+### macOS Apple Silicon (M5 24 GB) — `oMLX v0.8.6rc1` `256K` + Lightning MTP
+
+On Apple Silicon Macs (`Darwin` `arm64`, Python `3.11`–`3.13`), `--macos-omlx` / `./install_qwen4_macos.sh` installs the Qwen 4 LoRA swarm + KVTC cartridges **without downloading the `27.76 GiB` GGUF base shards** (`--mlx-only`), pins the `oMLX v0.8.6rc1` universal2 wheel, and emits `start_omlx_qwen4_proxy.sh` wrapping `scripts/omlx_qwen4_proxy.py`:
+
+- **Model & `256K` Fit on 24 GB Unified Memory:** `mlx-community/Qwen4-35B-A3B-oQ2.5e-mtp` (`max_context_window: 262144`), `qwen4_ple_ssd_offload: true`, **TurboQuant 4-bit KV** (`turboquant_kv_scheme: "turboquant"`, `turboquant_kv_bits: 4`, `turboquant_skip_last: true`), and `--memory-guard-gb 20.0 --hot-cache-max-size 0 --hot-cache-write-through --max-concurrent-requests 1`.
+- **Lightning MTP + GGUF LoRA Hot-Swap:** `mtp_enabled: true` stays enabled with or without an active LoRA adapter (controllable via `M5_MLX_QWEN4_MTP=0`); `POST /lora-adapters` losslessly transposes GGUF LoRAs to `adapters.safetensors` (`max_abs_diff < 1e-6`) with SHA-256 caching and injects `[Cartridge Context]` at `first_user_idx` for `100% APC`.
 
 ### Supported Hardware Profiles
 

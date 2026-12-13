@@ -94,7 +94,7 @@ def _prompt_engine_for_model(model_key: str, hw_profile: dict) -> str:
     return norm
 
 
-def main(argv: list[str] | None = None) -> int:
+def _build_install_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="install.py",
         description="Universal cross-platform installer for Svobikl/lora-cartridge & GGUF/vLLM runtimes",
@@ -149,66 +149,106 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Opt-in (experimental): integrate external MLX backend and export MLX adapters",
     )
+    parser.add_argument(
+        "--mlx-only",
+        action="store_true",
+        help="Opt-in macOS MLX/oMLX-only mode: skip upstream Qwen4 GGUF downloads",
+    )
+    parser.add_argument(
+        "--macos-omlx",
+        action="store_true",
+        help="Shortcut for macOS oMLX v0.8.6rc1 (256K + Lightning MTP + MLX-only Qwen4)",
+    )
     parser.add_argument("--detect-only", action="store_true", help="Only print detected hardware profile & build flags")
+    return parser
+
+
+def _normalize_install_argv(argv: list[str] | None) -> list[str]:
     raw_argv = list(sys.argv[1:] if argv is None else argv)
-    normalized_argv = [
+    return [
         "--model" if tok == "-model" else ("--model=" + tok[7:] if tok.startswith("-model=") else tok)
         for tok in raw_argv
     ]
+
+
+def _resolve_interactive_quants(
+    model_sel: str,
+    qwen_q: str | None,
+    inkling_q: str | None,
+    qwen4_q: str | None,
+    eff_mlx_only: bool,
+) -> tuple[str | None, str | None, str | None]:
+    if model_sel in {"both", "all", "qwen"} and qwen_q is None:
+        qwen_q = _prompt_quant_for_model("qwen")
+    if model_sel in {"both", "all", "inkling"} and inkling_q is None:
+        inkling_q = _prompt_quant_for_model("inkling")
+    if model_sel in {"all", "qwen4"} and not eff_mlx_only and qwen4_q is None:
+        qwen4_q = _prompt_quant_for_model("qwen4")
+    return qwen_q, inkling_q, qwen4_q
+
+
+def _build_detect_only_payload() -> dict:
+    hw = detect_hardware_profile()
+    return {
+        "status": "OK",
+        "hardware_profile": hw,
+        "llama_cmake_flags": resolve_llama_cmake_flags(hw),
+        "strata_cmake_flags": resolve_strata_cmake_flags(hw),
+        "vllm_launch_spec": resolve_vllm_launch_spec(hw, "qwen3.8-27b") if hw.get("vllm_ready") else None,
+    }
+
+
+def _build_run_install_kwargs(args: argparse.Namespace, normalized_argv: list[str]) -> dict:
+    qwen_q, inkling_q, qwen4_q = args.qwen_quant, args.inkling_quant, args.qwen4_quant
+    hw_override = None
+    explicit_model = any(
+        tok in {"-m", "--model"} or tok.startswith(("--model=", "-m="))
+        for tok in normalized_argv
+    )
+    eff_model = "qwen4" if (args.macos_omlx and not explicit_model) else str(args.model)
+    eff_mlx_only = bool(args.mlx_only or args.macos_omlx)
+    eff_with_mlx = bool(args.with_mlx or eff_mlx_only)
+    eff_engine = args.engine if args.engine is not None else "auto"
+    interactive_tty = not args.dry_run and not args.non_interactive and sys.stdin.isatty()
+    if interactive_tty and args.engine is None:
+        hw_override = detect_hardware_profile()
+        eff_engine = _prompt_engine_for_model(eff_model, hw_override)
+    if interactive_tty and args.quant is None:
+        qwen_q, inkling_q, qwen4_q = _resolve_interactive_quants(
+            eff_model, qwen_q, inkling_q, qwen4_q, eff_mlx_only
+        )
+    install_kwargs = {
+        "install_dir": Path(args.install_dir),
+        "profile": str(args.profile),
+        "model": eff_model,
+        "quant": args.quant,
+        "qwen_quant": qwen_q,
+        "inkling_quant": inkling_q,
+        "qwen4_quant": qwen4_q,
+        "engine": str(eff_engine),
+        "include_homelab": bool(args.include_homelab),
+        "dry_run": bool(args.dry_run),
+        "build_llama_cpp": bool(args.build_llama_cpp),
+        "build_strata": bool(args.build_strata),
+        "build_engine": bool(args.build_engine),
+        "with_mlx": eff_with_mlx,
+        "mlx_only": eff_mlx_only,
+    }
+    if hw_override is not None:
+        install_kwargs["hw_profile"] = hw_override
+    return install_kwargs
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = _build_install_parser()
+    normalized_argv = _normalize_install_argv(argv)
     args = parser.parse_args(normalized_argv)
 
     try:
         if args.detect_only:
-            hw = detect_hardware_profile()
-            payload = {
-                "status": "OK",
-                "hardware_profile": hw,
-                "llama_cmake_flags": resolve_llama_cmake_flags(hw),
-                "strata_cmake_flags": resolve_strata_cmake_flags(hw),
-                "vllm_launch_spec": resolve_vllm_launch_spec(hw, "qwen3.8-27b") if hw.get("vllm_ready") else None,
-            }
+            payload = _build_detect_only_payload()
         else:
-            qwen_q = args.qwen_quant
-            inkling_q = args.inkling_quant
-            qwen4_q = args.qwen4_quant
-            hw_override = None
-            eff_engine = args.engine if args.engine is not None else "auto"
-            interactive_tty = (
-                not args.dry_run
-                and not args.non_interactive
-                and sys.stdin.isatty()
-            )
-            if interactive_tty and args.engine is None:
-                hw_override = detect_hardware_profile()
-                eff_engine = _prompt_engine_for_model(str(args.model), hw_override)
-            if interactive_tty and args.quant is None:
-                m_sel = str(args.model)
-                if m_sel in {"both", "all", "qwen"} and qwen_q is None:
-                    qwen_q = _prompt_quant_for_model("qwen")
-                if m_sel in {"both", "all", "inkling"} and inkling_q is None:
-                    inkling_q = _prompt_quant_for_model("inkling")
-                if m_sel in {"all", "qwen4"} and qwen4_q is None:
-                    qwen4_q = _prompt_quant_for_model("qwen4")
-
-            install_kwargs = {
-                "install_dir": Path(args.install_dir),
-                "profile": str(args.profile),
-                "model": str(args.model),
-                "quant": args.quant,
-                "qwen_quant": qwen_q,
-                "inkling_quant": inkling_q,
-                "qwen4_quant": qwen4_q,
-                "engine": str(eff_engine),
-                "include_homelab": bool(args.include_homelab),
-                "dry_run": bool(args.dry_run),
-                "build_llama_cpp": bool(args.build_llama_cpp),
-                "build_strata": bool(args.build_strata),
-                "build_engine": bool(args.build_engine),
-                "with_mlx": bool(args.with_mlx),
-            }
-            if hw_override is not None:
-                install_kwargs["hw_profile"] = hw_override
-            payload = run_install(**install_kwargs)
+            payload = run_install(**_build_run_install_kwargs(args, normalized_argv))
     except (InstallerError, OSError, ValueError) as exc:
         print(json.dumps({"status": "ERROR", "error": str(exc)}), file=sys.stderr)
         return 1

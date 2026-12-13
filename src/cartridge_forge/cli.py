@@ -629,8 +629,133 @@ def _build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Opt-in (experimental): integrate external MLX backend and convert LoRAs to MLX safetensors",
     )
+    p_install.add_argument(
+        "--mlx-only",
+        action="store_true",
+        help="Opt-in macOS MLX/oMLX-only mode: skip upstream Qwen4 GGUF downloads",
+    )
+    p_install.add_argument(
+        "--macos-omlx",
+        action="store_true",
+        help="Shortcut for macOS oMLX v0.8.6rc1 (256K + Lightning MTP + MLX-only Qwen4)",
+    )
 
     return parser
+
+
+def _cmd_train_swarm(args: argparse.Namespace) -> dict[str, Any]:
+    return _run_train_swarm(
+        datasets_path=Path(args.datasets),
+        datasets_root=Path(args.datasets_root),
+        output_dir=Path(args.output_dir),
+        qwen_gguf=Path(args.qwen_gguf) if args.qwen_gguf else None,
+        inkling_gguf=Path(args.inkling_gguf) if args.inkling_gguf else None,
+        qwen4_gguf=Path(args.qwen4_gguf) if args.qwen4_gguf else None,
+        reuse_cartridges_dir=Path(args.reuse_cartridges_dir) if args.reuse_cartridges_dir else None,
+        distill_super_mini=bool(args.distill_super_mini),
+        workers=int(args.workers),
+        commercial_only=bool(args.commercial_only),
+        max_loras=args.max_loras,
+        max_cartridges=args.max_cartridges,
+        rank=int(args.rank),
+        alpha=float(args.alpha) if args.alpha is not None else None,
+        steps=int(args.steps),
+        lr=float(args.lr),
+        dry_run=bool(args.dry_run),
+    )
+
+
+def _cmd_serve_gateway(args: argparse.Namespace) -> int:
+    server = _create_gateway_http_server(
+        swarm_index_path=Path(args.swarm_index),
+        host=str(args.host),
+        port=int(args.port),
+        qwen_url=str(args.qwen_url),
+        inkling_url=str(args.inkling_url),
+        lora_scale=float(args.lora_scale),
+        cartridge_lru_capacity=int(args.cartridge_lru),
+        qwen4_url=str(args.qwen4_url) if args.qwen4_url else None,
+        backend_engine=str(args.backend_engine),
+    )
+    print(
+        json.dumps(
+            {
+                "status": "SERVING",
+                "host": args.host,
+                "port": int(server.server_address[1]),
+                "backend_engine": str(args.backend_engine),
+                "qwen4_url": str(args.qwen4_url) if args.qwen4_url else str(args.qwen_url),
+                "swarm_index": Path(args.swarm_index).as_posix(),
+            }
+        ),
+        flush=True,
+    )
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
+    return 0
+
+
+def _cmd_detect_hardware() -> dict[str, Any]:
+    hw = detect_hardware_profile()
+    return {
+        "status": "OK",
+        "hardware_profile": hw,
+        "llama_cmake_flags": resolve_llama_cmake_flags(hw),
+        "vllm_launch_spec": resolve_vllm_launch_spec(hw, "qwen3.8-27b") if hw.get("vllm_ready") else None,
+    }
+
+
+def _cmd_install(args: argparse.Namespace, argv: list[str] | None) -> dict[str, Any]:
+    raw_tokens = list(sys.argv[1:] if argv is None else argv)
+    explicit_model = any(
+        tok in {"-m", "--model"} or tok.startswith(("--model=", "-m="))
+        for tok in raw_tokens
+    )
+    eff_model = "qwen4" if (args.macos_omlx and not explicit_model) else str(args.model)
+    eff_mlx_only = bool(args.mlx_only or args.macos_omlx)
+    eff_with_mlx = bool(args.with_mlx or eff_mlx_only)
+    return run_install(
+        install_dir=Path(args.install_dir),
+        profile=str(args.profile),
+        model=eff_model,
+        quant=args.quant,
+        qwen_quant=args.qwen_quant,
+        inkling_quant=args.inkling_quant,
+        qwen4_quant=args.qwen4_quant,
+        engine=str(args.engine),
+        include_homelab=bool(args.include_homelab),
+        dry_run=bool(args.dry_run),
+        build_llama_cpp=bool(args.build_llama_cpp),
+        build_strata=bool(args.build_strata),
+        build_engine=bool(args.build_engine),
+        with_mlx=eff_with_mlx,
+        mlx_only=eff_mlx_only,
+    )
+
+
+def _dispatch_cli_command(
+    args: argparse.Namespace, parser: argparse.ArgumentParser, argv: list[str] | None
+) -> dict[str, Any] | int:
+    handlers = {
+        "inspect-model": lambda: _run_inspect_models(Path(args.models)),
+        "partition-swarm": lambda: _run_partition_swarm(Path(args.datasets), commercial_only=args.commercial_only),
+        "benchmark-kvtc": lambda: _run_benchmark_kvtc(dim=args.dim, n_eval=args.rows),
+        "verify-all": lambda: _run_verify_all(
+            Path(args.models), Path(args.datasets), Path(args.benchmarks), Path(args.output)
+        ),
+        "train-swarm": lambda: _cmd_train_swarm(args),
+        "detect-hardware": _cmd_detect_hardware,
+        "install": lambda: _cmd_install(args, argv),
+    }
+    handler = handlers.get(args.command)
+    if handler is not None:
+        return handler()
+    parser.print_help()
+    return 2
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -638,99 +763,11 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     try:
-        if args.command == "inspect-model":
-            result = _run_inspect_models(Path(args.models))
-        elif args.command == "partition-swarm":
-            result = _run_partition_swarm(Path(args.datasets), commercial_only=args.commercial_only)
-        elif args.command == "benchmark-kvtc":
-            result = _run_benchmark_kvtc(dim=args.dim, n_eval=args.rows)
-        elif args.command == "verify-all":
-            result = _run_verify_all(
-                Path(args.models),
-                Path(args.datasets),
-                Path(args.benchmarks),
-                Path(args.output),
-            )
-        elif args.command == "train-swarm":
-            result = _run_train_swarm(
-                datasets_path=Path(args.datasets),
-                datasets_root=Path(args.datasets_root),
-                output_dir=Path(args.output_dir),
-                qwen_gguf=Path(args.qwen_gguf) if args.qwen_gguf else None,
-                inkling_gguf=Path(args.inkling_gguf) if args.inkling_gguf else None,
-                qwen4_gguf=Path(args.qwen4_gguf) if args.qwen4_gguf else None,
-                reuse_cartridges_dir=Path(args.reuse_cartridges_dir) if args.reuse_cartridges_dir else None,
-                distill_super_mini=bool(args.distill_super_mini),
-                workers=int(args.workers),
-                commercial_only=bool(args.commercial_only),
-                max_loras=args.max_loras,
-                max_cartridges=args.max_cartridges,
-                rank=int(args.rank),
-                alpha=float(args.alpha) if args.alpha is not None else None,
-                steps=int(args.steps),
-                lr=float(args.lr),
-                dry_run=bool(args.dry_run),
-            )
-        elif args.command == "serve-gateway":
-            server = _create_gateway_http_server(
-                swarm_index_path=Path(args.swarm_index),
-                host=str(args.host),
-                port=int(args.port),
-                qwen_url=str(args.qwen_url),
-                inkling_url=str(args.inkling_url),
-                lora_scale=float(args.lora_scale),
-                cartridge_lru_capacity=int(args.cartridge_lru),
-                qwen4_url=str(args.qwen4_url) if args.qwen4_url else None,
-                backend_engine=str(args.backend_engine),
-            )
-            print(
-                json.dumps(
-                    {
-                        "status": "SERVING",
-                        "host": args.host,
-                        "port": int(server.server_address[1]),
-                        "backend_engine": str(args.backend_engine),
-                        "qwen4_url": str(args.qwen4_url) if args.qwen4_url else str(args.qwen_url),
-                        "swarm_index": Path(args.swarm_index).as_posix(),
-                    }
-                ),
-                flush=True,
-            )
-            try:
-                server.serve_forever()
-            except KeyboardInterrupt:
-                pass
-            finally:
-                server.server_close()
-            return 0
-        elif args.command == "detect-hardware":
-            hw = detect_hardware_profile()
-            result = {
-                "status": "OK",
-                "hardware_profile": hw,
-                "llama_cmake_flags": resolve_llama_cmake_flags(hw),
-                "vllm_launch_spec": resolve_vllm_launch_spec(hw, "qwen3.8-27b") if hw.get("vllm_ready") else None,
-            }
-        elif args.command == "install":
-            result = run_install(
-                install_dir=Path(args.install_dir),
-                profile=str(args.profile),
-                model=str(args.model),
-                quant=args.quant,
-                qwen_quant=args.qwen_quant,
-                inkling_quant=args.inkling_quant,
-                qwen4_quant=args.qwen4_quant,
-                engine=str(args.engine),
-                include_homelab=bool(args.include_homelab),
-                dry_run=bool(args.dry_run),
-                build_llama_cpp=bool(args.build_llama_cpp),
-                build_strata=bool(args.build_strata),
-                build_engine=bool(args.build_engine),
-                with_mlx=bool(args.with_mlx),
-            )
-        else:
-            parser.print_help()
-            return 2
+        if args.command == "serve-gateway":
+            return _cmd_serve_gateway(args)
+        result = _dispatch_cli_command(args, parser, argv)
+        if isinstance(result, int):
+            return result
     except Exception as exc:
         print(json.dumps({"status": "ERROR", "error": str(exc)}), file=sys.stderr)
         return 1

@@ -20,8 +20,11 @@ from cartridge_forge.backends.base import (
 MLX_HOMEPAGE = "https://github.com/Svobikl/AppleM5_air_localmodel_optimized_mlx"
 MLX_REPO_URL = f"{MLX_HOMEPAGE}.git"
 MLX_OMLX_FAST_MODEL = "mlx-community/Inkling-2-Mini-oQ3e-mtp"
+MLX_QWEN4_MODEL = "mlx-community/Qwen4-35B-A3B-oQ2.5e-mtp"
+MLX_QWEN4_LOCAL_MODEL_ID = "qwen4-35b-a3b-oq25e-mtp"
 MLX_FAST_PATH_MAX_TOKENS = 16500
 MLX_OVERFLOW_MAX_TOKENS = 131072
+MLX_QWEN4_MAX_TOKENS = 262144
 
 
 def convert_gguf_lora_to_mlx_safetensors(
@@ -148,10 +151,23 @@ def prepare_mlx_request(
     else:
         est_tokens = int(prompt_tokens_est)
 
-    is_fast_path = est_tokens < MLX_FAST_PATH_MAX_TOKENS
-    route_tier = "omlx_fast_path" if is_fast_path else "llama_server_gguf_overflow"
-    sticky_backend = "oMLX" if is_fast_path else "llama-server"
-    engine_name = "NativeMLXEngine" if is_fast_path else "llama-server"
+    model_str = str(prepared.get("model") or "").lower()
+    is_qwen4 = "qwen4" in model_str
+    if is_qwen4:
+        route_tier = "omlx_qwen4_256k"
+        sticky_backend = "oMLX"
+        engine_name = "oMLX"
+        omlx_model_name = MLX_QWEN4_MODEL
+        fast_max = MLX_QWEN4_MAX_TOKENS
+        overflow_max = MLX_QWEN4_MAX_TOKENS
+    else:
+        is_fast_path = est_tokens < MLX_FAST_PATH_MAX_TOKENS
+        route_tier = "omlx_fast_path" if is_fast_path else "llama_server_gguf_overflow"
+        sticky_backend = "oMLX" if is_fast_path else "llama-server"
+        engine_name = "NativeMLXEngine" if is_fast_path else "llama-server"
+        omlx_model_name = MLX_OMLX_FAST_MODEL
+        fast_max = MLX_FAST_PATH_MAX_TOKENS
+        overflow_max = MLX_OVERFLOW_MAX_TOKENS
 
     home_posix = (
         Path(mlx_home).as_posix()
@@ -160,14 +176,14 @@ def prepare_mlx_request(
     )
     adapter_posix = Path(adapter_dir).as_posix() if adapter_dir is not None else None
 
-    prepared["mlx_route"] = {
+    mlx_route: dict[str, Any] = {
         "repo_url": MLX_HOMEPAGE,
         "route_tier": route_tier,
         "sticky_backend": sticky_backend,
         "engine": engine_name,
-        "omlx_model": MLX_OMLX_FAST_MODEL,
-        "fast_path_max_tokens": MLX_FAST_PATH_MAX_TOKENS,
-        "overflow_max_tokens": MLX_OVERFLOW_MAX_TOKENS,
+        "omlx_model": omlx_model_name,
+        "fast_path_max_tokens": fast_max,
+        "overflow_max_tokens": overflow_max,
         "prompt_tokens_est": est_tokens,
         "server_command": "mlx-server",
         "ctl_command": "mlx-ctl",
@@ -183,6 +199,10 @@ def prepare_mlx_request(
         "apc_prefix_hash": meta["apc_prefix_hash"],
         "apc_hit": meta["apc_hit"],
     }
+    if is_qwen4:
+        mlx_route["qwen4_ple_ssd_offload"] = True
+        mlx_route["turboquant_kv_bits"] = 4
+    prepared["mlx_route"] = mlx_route
     prepared["plugin_meta"] = {
         "backend": "mlx",
         "first_user_idx": meta["first_user_idx"],
@@ -226,10 +246,12 @@ class MLXBackendPlugin(InferenceBackendPlugin):
 
         home_posix = Path(mlx_home).as_posix()
         adapter_posix = Path(adapter_dir).as_posix() if adapter_dir is not None else None
+        is_qwen4 = "qwen4" in str(model_key or "").lower()
+        selected_model = MLX_QWEN4_MODEL if is_qwen4 else self.omlx_fast_model
         args = [
             "mlx-server",
             "--model",
-            self.omlx_fast_model,
+            selected_model,
             "--host",
             str(host),
             "--port",
@@ -238,19 +260,19 @@ class MLXBackendPlugin(InferenceBackendPlugin):
         if adapter_posix is not None:
             args.extend(["--adapter-path", adapter_posix])
 
-        return {
+        spec: dict[str, Any] = {
             "backend": self.name,
             "is_external_only": self.is_external_only,
             "experimental": True,
             "opt_in": True,
             "model_key": str(model_key),
             "repo_url": self.git_url,
-            "engine": "NativeMLXEngine",
-            "omlx_model": self.omlx_fast_model,
+            "engine": "oMLX" if is_qwen4 else "NativeMLXEngine",
+            "omlx_model": selected_model,
             "prefix_cache_tiers": ["sys_entries", "turn_entries"],
-            "fast_path_max_tokens": MLX_FAST_PATH_MAX_TOKENS,
-            "overflow_max_tokens": MLX_OVERFLOW_MAX_TOKENS,
-            "overflow_backend": "llama-server",
+            "fast_path_max_tokens": MLX_QWEN4_MAX_TOKENS if is_qwen4 else MLX_FAST_PATH_MAX_TOKENS,
+            "overflow_max_tokens": MLX_QWEN4_MAX_TOKENS if is_qwen4 else MLX_OVERFLOW_MAX_TOKENS,
+            "overflow_backend": None if is_qwen4 else "llama-server",
             "server_command": "mlx-server",
             "ctl_command": "mlx-ctl",
             "env": {
@@ -259,6 +281,12 @@ class MLXBackendPlugin(InferenceBackendPlugin):
             },
             "args": args,
         }
+        if is_qwen4:
+            spec["local_model_id"] = MLX_QWEN4_LOCAL_MODEL_ID
+            spec["context_length"] = MLX_QWEN4_MAX_TOKENS
+            spec["qwen4_ple_ssd_offload"] = True
+            spec["turboquant_kv_bits"] = 4
+        return spec
 
     def convert_gguf_lora_to_mlx_safetensors(
         self,
@@ -293,6 +321,9 @@ __all__ = [
     "MLX_HOMEPAGE",
     "MLX_OMLX_FAST_MODEL",
     "MLX_OVERFLOW_MAX_TOKENS",
+    "MLX_QWEN4_LOCAL_MODEL_ID",
+    "MLX_QWEN4_MAX_TOKENS",
+    "MLX_QWEN4_MODEL",
     "MLX_REPO_URL",
     "convert_gguf_lora_to_mlx_safetensors",
     "prepare_mlx_request",

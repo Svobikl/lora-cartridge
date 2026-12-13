@@ -9,12 +9,11 @@ import platform
 import re
 import shutil
 import subprocess
+import sys
 import tarfile
 from pathlib import Path, PurePosixPath
 from typing import Any, Callable, Iterable
 
-from cartridge_forge.gguf_lora_trainer import GGUFLoRATrainerError, GGUFReader
-from cartridge_forge.inkling_tool_cure import InklingCureError, build_inkling_jinja_patch
 from cartridge_forge.strata_lora import (
     STRATA_OVERLAY_FILES,
     STRATA_PATCHED_FILES,
@@ -324,6 +323,31 @@ def resolve_qwen4_quant_shards(quant: str | None = None) -> tuple[str, tuple[str
 HF_DATASET_REPO = "Svobikl/lora-cartridge"
 MLX_REPO_URL = "https://github.com/Svobikl/AppleM5_air_localmodel_optimized_mlx.git"
 MLX_OMLX_MODEL = "mlx-community/Inkling-2-Mini-oQ3e-mtp"
+MLX_QWEN4_MODEL = "mlx-community/Qwen4-35B-A3B-oQ2.5e-mtp"
+MLX_QWEN4_LOCAL_MODEL_ID = "qwen4-35b-a3b-oq25e-mtp"
+OMLX_VERSION = "v0.8.6rc1"
+OMLX_WHEEL_VERSION = "0.8.6rc1"
+_OMLX_SUPPORTED_PYTHON_MINORS = frozenset({11, 12, 13})
+
+
+def omlx_wheel_url_for_python(py_ver: str) -> str:
+    """Return the pinned oMLX v0.8.6rc1 macOS universal2 wheel URL for Python 3.11..3.13."""
+    raw = str(py_ver or "").strip()
+    match = re.match(r"^(?:cp)?3\.(\d+)(?:\.\d+)*$", raw)
+    if not match:
+        raise ValueError(
+            f"Unsupported Python version '{py_ver}' for oMLX {OMLX_VERSION} (supported: 3.11, 3.12, 3.13)."
+        )
+    minor = int(match.group(1))
+    if minor not in _OMLX_SUPPORTED_PYTHON_MINORS:
+        raise ValueError(
+            f"Unsupported Python version '{py_ver}' for oMLX {OMLX_VERSION} (supported: 3.11, 3.12, 3.13)."
+        )
+    tag = f"cp3{minor}"
+    return (
+        f"https://github.com/jundot/omlx/releases/download/{OMLX_VERSION}/"
+        f"omlx-{OMLX_WHEEL_VERSION}-{tag}-{tag}-macosx_15_0_universal2.whl"
+    )
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _DEFAULT_HW_PROFILES_PATH = _REPO_ROOT / "configs" / "hardware_profiles.json"
@@ -1019,6 +1043,9 @@ def patch_inkling_template_from_install(
     output_template_path: Path,
 ) -> Path:
     """Extract tokenizer.chat_template via GGUFReader (or bundled template) and apply build_inkling_jinja_patch."""
+    from cartridge_forge.gguf_lora_trainer import GGUFLoRATrainerError, GGUFReader
+    from cartridge_forge.inkling_tool_cure import InklingCureError, build_inkling_jinja_patch
+
     raw_template: str | None = None
     if inkling_gguf_path.is_file():
         try:
@@ -1173,6 +1200,123 @@ def resolve_install_engine(
     return selected_engine, resolved
 
 
+def _append_standard_quant_items(
+    append_item: Callable[[str, str, str, str], None],
+    model_key: str,
+    default_quant: str,
+    upstream_entry: dict[str, Any],
+    quant_override: str | None,
+) -> None:
+    resolved_q, repo_id, shards = resolve_model_quant(model_key, quant_override)
+    if resolved_q == default_quant:
+        fname = upstream_entry["filename"]
+        append_item(
+            upstream_entry["repo_id"],
+            "model",
+            fname,
+            f"{upstream_entry['target_subdir']}/{PurePosixPath(fname).name}",
+        )
+        return
+    for shard_fname in shards:
+        append_item(
+            repo_id,
+            "model",
+            shard_fname,
+            f"{upstream_entry['target_subdir']}/{PurePosixPath(shard_fname).name}",
+        )
+
+
+def _append_qwen4_download_items(
+    append_item: Callable[[str, str, str, str], None],
+    upstream: dict[str, Any],
+    qwen4_quant: str | None,
+) -> None:
+    qwen4 = upstream.get("qwen4-35b-a3b")
+    if not isinstance(qwen4, dict):
+        raise InstallerError("Missing 'qwen4-35b-a3b' entry in hardware_profiles.json upstream_models.")
+    resolved_q4, q4_repo, catalog_shards = resolve_model_quant("qwen4", qwen4_quant)
+    if resolved_q4 == QWEN4_DEFAULT_QUANT and qwen4.get("shard_filenames"):
+        shard_files = list(qwen4["shard_filenames"])
+        q4_repo = qwen4["repo_id"]
+    else:
+        shard_files = list(catalog_shards)
+    for shard_fname in shard_files:
+        append_item(
+            q4_repo,
+            "model",
+            shard_fname,
+            f"{qwen4['target_subdir']}/{PurePosixPath(shard_fname).name}",
+        )
+
+
+def _append_qwen4_only_dataset_items(
+    append_item: Callable[[str, str, str, str], None],
+    ds_repo: dict[str, Any],
+    ds_repo_id: str,
+    ds_repo_type: str,
+    install_profile: str,
+) -> None:
+    for fname in ds_repo.get("qwen4_files", ["swarm_index_qwen4.json"]):
+        dest_rel = "swarm_index.json" if fname == "swarm_index_qwen4.json" else fname
+        append_item(ds_repo_id, ds_repo_type, fname, dest_rel)
+
+    for arch in ds_repo.get(
+        "archives_qwen4_commercial",
+        ["super_mini_qwen4.tar.gz", "loras_qwen4_124.tar.gz", "cartridges_commercial_245.tar.gz"],
+    ):
+        append_item(ds_repo_id, ds_repo_type, arch, f"downloads/{arch}")
+
+    if install_profile == "scientific_full":
+        for arch in ds_repo.get(
+            "archives_qwen4_scientific_expansion",
+            ["loras_qwen4_science_expansion.tar.gz", "science_ultraterminals_expansion.tar.gz"],
+        ):
+            append_item(ds_repo_id, ds_repo_type, arch, f"downloads/{arch}")
+
+
+def _append_standard_dataset_items(
+    append_item: Callable[[str, str, str, str], None],
+    ds_repo: dict[str, Any],
+    ds_repo_id: str,
+    ds_repo_type: str,
+    canonical_model: str,
+    install_profile: str,
+    *,
+    want_qwen: bool,
+    want_inkling: bool,
+    want_qwen4: bool,
+) -> None:
+    for fname in ds_repo.get("files", []):
+        if fname == "inkling_cured.jinja" and not want_inkling:
+            continue
+        append_item(ds_repo_id, ds_repo_type, fname, fname)
+
+    skip_prefixes = tuple(
+        pref
+        for pref, enabled in (
+            ("loras_qwen35_", want_qwen),
+            ("loras_qwen4_", want_qwen4),
+            ("loras_inkling2_", want_inkling),
+        )
+        if not enabled
+    )
+    for arch in ds_repo.get("archives_commercial", []):
+        if arch.startswith(skip_prefixes):
+            continue
+        append_item(ds_repo_id, ds_repo_type, arch, f"downloads/{arch}")
+
+    if canonical_model == "all":
+        for arch in ds_repo.get("archives_qwen4_commercial", []):
+            append_item(ds_repo_id, ds_repo_type, arch, f"downloads/{arch}")
+
+    if install_profile == "scientific_full":
+        for arch in ds_repo.get("archives_scientific_expansion", []):
+            append_item(ds_repo_id, ds_repo_type, arch, f"downloads/{arch}")
+        if canonical_model == "all":
+            for arch in ds_repo.get("archives_qwen4_scientific_expansion", []):
+                append_item(ds_repo_id, ds_repo_type, arch, f"downloads/{arch}")
+
+
 def _build_download_plan(
     cfg: dict[str, Any],
     include_homelab: bool,
@@ -1181,6 +1325,7 @@ def _build_download_plan(
     qwen_quant: str | None = None,
     inkling_quant: str | None = None,
     qwen4_quant: str | None = None,
+    skip_qwen4_gguf: bool = False,
 ) -> list[dict[str, str]]:
     if install_profile not in INSTALL_PROFILES:
         raise ValueError(f"Unsupported install profile '{install_profile}'. Choose from {INSTALL_PROFILES}.")
@@ -1193,7 +1338,6 @@ def _build_download_plan(
     want_qwen = canonical_model in {"both", "all", "qwen"}
     want_inkling = canonical_model in {"both", "all", "inkling"}
     want_qwen4 = canonical_model in {"all", "qwen4"}
-    qwen4_only = canonical_model == "qwen4"
 
     plan: list[dict[str, str]] = []
     seen_downloads: set[tuple[str, str]] = set()
@@ -1213,56 +1357,11 @@ def _build_download_plan(
         )
 
     if want_qwen:
-        resolved_q, q_repo, q_shards = resolve_model_quant("qwen", qwen_quant)
-        if resolved_q == QWEN_DEFAULT_QUANT:
-            _append_item(
-                qwen["repo_id"],
-                "model",
-                qwen["filename"],
-                f"{qwen['target_subdir']}/{PurePosixPath(qwen['filename']).name}",
-            )
-        else:
-            for shard_fname in q_shards:
-                _append_item(
-                    q_repo,
-                    "model",
-                    shard_fname,
-                    f"{qwen['target_subdir']}/{PurePosixPath(shard_fname).name}",
-                )
-    if want_qwen4:
-        qwen4 = upstream.get("qwen4-35b-a3b")
-        if not isinstance(qwen4, dict):
-            raise InstallerError("Missing 'qwen4-35b-a3b' entry in hardware_profiles.json upstream_models.")
-        resolved_q4, q4_repo, catalog_shards = resolve_model_quant("qwen4", qwen4_quant)
-        if resolved_q4 == QWEN4_DEFAULT_QUANT and qwen4.get("shard_filenames"):
-            shard_files = list(qwen4["shard_filenames"])
-            q4_repo = qwen4["repo_id"]
-        else:
-            shard_files = list(catalog_shards)
-        for shard_fname in shard_files:
-            _append_item(
-                q4_repo,
-                "model",
-                shard_fname,
-                f"{qwen4['target_subdir']}/{PurePosixPath(shard_fname).name}",
-            )
+        _append_standard_quant_items(_append_item, "qwen", QWEN_DEFAULT_QUANT, qwen, qwen_quant)
+    if want_qwen4 and not skip_qwen4_gguf:
+        _append_qwen4_download_items(_append_item, upstream, qwen4_quant)
     if want_inkling:
-        resolved_i, i_repo, i_shards = resolve_model_quant("inkling", inkling_quant)
-        if resolved_i == INKLING_DEFAULT_QUANT:
-            _append_item(
-                inkling["repo_id"],
-                "model",
-                inkling["filename"],
-                f"{inkling['target_subdir']}/{PurePosixPath(inkling['filename']).name}",
-            )
-        else:
-            for shard_fname in i_shards:
-                _append_item(
-                    i_repo,
-                    "model",
-                    shard_fname,
-                    f"{inkling['target_subdir']}/{PurePosixPath(shard_fname).name}",
-                )
+        _append_standard_quant_items(_append_item, "inkling", INKLING_DEFAULT_QUANT, inkling, inkling_quant)
         _append_item(
             inkling["repo_id"],
             "model",
@@ -1272,49 +1371,20 @@ def _build_download_plan(
 
     ds_repo_id = ds_repo["repo_id"]
     ds_repo_type = ds_repo.get("repo_type", "dataset")
-
-    if qwen4_only:
-        for fname in ds_repo.get("qwen4_files", ["swarm_index_qwen4.json"]):
-            dest_rel = "swarm_index.json" if fname == "swarm_index_qwen4.json" else fname
-            _append_item(ds_repo_id, ds_repo_type, fname, dest_rel)
-
-        for arch in ds_repo.get(
-            "archives_qwen4_commercial",
-            ["super_mini_qwen4.tar.gz", "loras_qwen4_124.tar.gz", "cartridges_commercial_245.tar.gz"],
-        ):
-            _append_item(ds_repo_id, ds_repo_type, arch, f"downloads/{arch}")
-
-        if install_profile == "scientific_full":
-            for arch in ds_repo.get(
-                "archives_qwen4_scientific_expansion",
-                ["loras_qwen4_science_expansion.tar.gz", "science_ultraterminals_expansion.tar.gz"],
-            ):
-                _append_item(ds_repo_id, ds_repo_type, arch, f"downloads/{arch}")
+    if canonical_model == "qwen4":
+        _append_qwen4_only_dataset_items(_append_item, ds_repo, ds_repo_id, ds_repo_type, install_profile)
     else:
-        for fname in ds_repo.get("files", []):
-            if fname == "inkling_cured.jinja" and not want_inkling:
-                continue
-            _append_item(ds_repo_id, ds_repo_type, fname, fname)
-
-        for arch in ds_repo.get("archives_commercial", []):
-            if arch.startswith("loras_qwen35_") and not want_qwen:
-                continue
-            if arch.startswith("loras_qwen4_") and not want_qwen4:
-                continue
-            if arch.startswith("loras_inkling2_") and not want_inkling:
-                continue
-            _append_item(ds_repo_id, ds_repo_type, arch, f"downloads/{arch}")
-
-        if canonical_model == "all":
-            for arch in ds_repo.get("archives_qwen4_commercial", []):
-                _append_item(ds_repo_id, ds_repo_type, arch, f"downloads/{arch}")
-
-        if install_profile == "scientific_full":
-            for arch in ds_repo.get("archives_scientific_expansion", []):
-                _append_item(ds_repo_id, ds_repo_type, arch, f"downloads/{arch}")
-            if canonical_model == "all":
-                for arch in ds_repo.get("archives_qwen4_scientific_expansion", []):
-                    _append_item(ds_repo_id, ds_repo_type, arch, f"downloads/{arch}")
+        _append_standard_dataset_items(
+            _append_item,
+            ds_repo,
+            ds_repo_id,
+            ds_repo_type,
+            canonical_model,
+            install_profile,
+            want_qwen=want_qwen,
+            want_inkling=want_inkling,
+            want_qwen4=want_qwen4,
+        )
 
     if include_homelab:
         for arch in ds_repo.get("archives_homelab_nc", []):
@@ -1544,6 +1614,265 @@ def _collect_hotpool_entries(
     return [f"{p}:0.0" for p in paths[:16]]
 
 
+def _build_qwen_launcher_entry(
+    dest_root: Path,
+    swarm_data: dict[str, Any],
+    upstream: dict[str, Any],
+    selected_quants: dict[str, str],
+    engine: str,
+    port: int,
+    llama_ngl: int,
+    threads: int,
+) -> tuple[dict[str, Any], list[str], list[str]]:
+    _q_q, _q_repo, q_shards = resolve_model_quant("qwen", selected_quants.get("qwen"))
+    q_fname = (
+        upstream["qwen3.8-27b"]["filename"]
+        if _q_q == QWEN_DEFAULT_QUANT
+        else PurePosixPath(q_shards[0]).name
+    )
+    q_rel = str(swarm_data.get("qwen_gguf") or f"{upstream['qwen3.8-27b']['target_subdir']}/{q_fname}")
+    q_hot = _collect_hotpool_entries(dest_root, swarm_data, "qwen")
+    model_info = {
+        "engine": engine,
+        "gguf": q_rel,
+        "lora_dir": "loras_qwen35",
+        "port": port,
+    }
+    llama_args = [
+        "-m",
+        q_rel,
+        "--host",
+        "127.0.0.1",
+        "--port",
+        str(port),
+        "-ngl",
+        str(llama_ngl),
+        "-t",
+        str(threads),
+        "-c",
+        "4096",
+        "-ctk",
+        "q8_0",
+        "-ctv",
+        "q8_0",
+        "-fa",
+        "on",
+        "--jinja",
+        "--spec-type",
+        "draft-mtp",
+        "--spec-draft-n-max",
+        "3",
+        "--lora-scaled",
+        ",".join(q_hot),
+    ]
+    return model_info, q_hot, llama_args
+
+
+def _build_inkling_launcher_entry(
+    dest_root: Path,
+    swarm_data: dict[str, Any],
+    upstream: dict[str, Any],
+    selected_quants: dict[str, str],
+    engine: str,
+    port: int,
+    llama_ngl: int,
+    threads: int,
+    inkling_jinja_rel: str | None,
+) -> tuple[dict[str, Any], list[str], list[str], list[str]]:
+    _i_q, _i_repo, i_shards = resolve_model_quant("inkling", selected_quants.get("inkling"))
+    i_fname = (
+        upstream["inkling-2-mini"]["filename"]
+        if _i_q == INKLING_DEFAULT_QUANT
+        else PurePosixPath(i_shards[0]).name
+    )
+    i_sub = upstream["inkling-2-mini"]["target_subdir"]
+    i_rel = str(swarm_data.get("inkling_gguf") or f"{i_sub}/{i_fname}")
+    dspark_rel = str(
+        swarm_data.get("dspark_gguf")
+        or f"{i_sub}/{PurePosixPath(upstream['inkling-2-mini']['draft_filename']).name}"
+    )
+    tpl_rel = inkling_jinja_rel or "models/inkling-2-mini/inkling_cured.jinja"
+    i_hot = _collect_hotpool_entries(dest_root, swarm_data, "inkling")
+    model_info = {
+        "engine": engine,
+        "gguf": i_rel,
+        "dspark_gguf": dspark_rel,
+        "jinja_template": tpl_rel,
+        "lora_dir": "loras_inkling2",
+        "port": port,
+    }
+    llama_args = [
+        "-m",
+        i_rel,
+        "-md",
+        dspark_rel,
+        "--host",
+        "127.0.0.1",
+        "--port",
+        str(port),
+        "-ngl",
+        str(llama_ngl),
+        "-t",
+        str(threads),
+        "-c",
+        "8192",
+        "-ctk",
+        "q8_0",
+        "-ctv",
+        "q8_0",
+        "-fa",
+        "on",
+        "--jinja",
+        "--chat-template-file",
+        tpl_rel,
+        "--lora-scaled",
+        ",".join(i_hot),
+    ]
+    strata_cmd = [
+        "integrations/strata/engine/build/strata-inkling",
+        "--native",
+        i_rel,
+        "--dspark",
+        dspark_rel,
+        "--max-context",
+        "262144",
+        "--parallel",
+        "1",
+        "--kv",
+        "auto",
+        "--vram-reserve-mib",
+        "768",
+        "--lora-scaled",
+        ",".join(i_hot),
+    ]
+    return model_info, i_hot, llama_args, strata_cmd
+
+
+def _build_qwen4_launcher_entry(
+    dest_root: Path,
+    swarm_data: dict[str, Any],
+    upstream: dict[str, Any],
+    selected_quants: dict[str, str],
+    engine: str,
+    port: int,
+    llama_ngl: int,
+    threads: int,
+) -> tuple[dict[str, Any], list[str], list[str], list[str]]:
+    _q4_q, _q4_repo, q4_shards = resolve_model_quant("qwen4", selected_quants.get("qwen4"))
+    q4_sub = upstream["qwen4-35b-a3b"]["target_subdir"]
+    shard_rels = [f"{q4_sub}/{PurePosixPath(s).name}" for s in q4_shards]
+    q4_rel = str(swarm_data.get("qwen4_gguf") or shard_rels[0])
+    q4_hot = _collect_hotpool_entries(dest_root, swarm_data, "qwen4")
+    model_info = {
+        "engine": engine,
+        "gguf": q4_rel,
+        "shards": shard_rels,
+        "lora_dir": "loras_qwen4_35b_a3b",
+        "port": port,
+    }
+    llama_args = [
+        "-m",
+        q4_rel,
+        "--host",
+        "127.0.0.1",
+        "--port",
+        str(port),
+        "-ngl",
+        str(llama_ngl),
+        "-t",
+        str(threads),
+        "-c",
+        "16384",
+        "-ctk",
+        "q4_0",
+        "-ctv",
+        "q4_0",
+        "-fa",
+        "on",
+        "--jinja",
+        "--no-mmap",
+        "-ot",
+        r"per_layer_token_embd.*=CPU,token_embd\.weight=CPU",
+        "--lora-scaled",
+        ",".join(q4_hot),
+    ]
+    strata_cmd = [
+        "integrations/strata/engine/build/strata",
+        "--native",
+        q4_rel,
+        "--ple-io",
+        "ram",
+        "--expert-cache",
+        "auto",
+        "--kv-grow",
+        "--prefill",
+        "4096",
+        "--max-context",
+        "262144",
+        "--kv",
+        "q4_0",
+        "--vram-reserve-mib",
+        "768",
+        "--lora-scaled",
+        ",".join(q4_hot),
+    ]
+    return model_info, q4_hot, llama_args, strata_cmd
+
+
+def _write_omlx_proxy_launcher(dest_root: Path) -> str:
+    omlx_proxy_sh = """#!/usr/bin/env bash
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PROXY_SCRIPT="${SCRIPT_DIR}/scripts/omlx_qwen4_proxy.py"
+if [[ ! -f "${PROXY_SCRIPT}" ]]; then
+  PROXY_SCRIPT="${SCRIPT_DIR}/integrations/mlx/scripts/omlx_qwen4_proxy.py"
+fi
+if [[ ! -f "${PROXY_SCRIPT}" ]]; then
+  echo "ERROR: Missing scripts/omlx_qwen4_proxy.py in ${SCRIPT_DIR}" >&2
+  exit 1
+fi
+
+PY_BIN=""
+for _cand in "${VIRTUAL_ENV:+${VIRTUAL_ENV}/bin/python}" "${SCRIPT_DIR}/.venv/bin/python" python3.13 python3.12 python3.11 python3 python; do
+  [[ -n "${_cand}" ]] || continue
+  if [[ "${_cand}" == */* ]]; then
+    [[ -x "${_cand}" ]] || continue
+    _bin="${_cand}"
+  else
+    _bin="$(command -v "${_cand}" 2>/dev/null || true)"
+    [[ -n "${_bin}" ]] || continue
+  fi
+  if "${_bin}" -c 'import sys; sys.exit(0 if (3, 11) <= sys.version_info[:2] <= (3, 13) else 1)' 2>/dev/null; then
+    PY_BIN="${_bin}"
+    break
+  fi
+done
+if [[ -z "${PY_BIN}" ]]; then
+  echo "ERROR: Python 3.11-3.13 is required for oMLX Qwen4 proxy." >&2
+  exit 1
+fi
+
+export M5_MLX_HOME="${M5_MLX_HOME:-${SCRIPT_DIR}/integrations/mlx}"
+export M5_MLX_HOST="${M5_MLX_HOST:-127.0.0.1}"
+export M5_MLX_PORT="${M5_MLX_PORT:-8080}"
+export M5_MLX_MODEL_DIR="${M5_MLX_MODEL_DIR:-${SCRIPT_DIR}/models/omlx}"
+export M5_MLX_DATA_DIR="${M5_MLX_DATA_DIR:-${SCRIPT_DIR}/integrations/mlx/omlx-data}"
+export M5_MLX_LORA_DIR="${M5_MLX_LORA_DIR:-${SCRIPT_DIR}/loras_qwen4_35b_a3b}"
+export M5_MLX_LORA_CACHE_DIR="${M5_MLX_LORA_CACHE_DIR:-${SCRIPT_DIR}/integrations/mlx/adapters}"
+export M5_MLX_QWEN4_MTP="${M5_MLX_QWEN4_MTP:-1}"
+
+exec "${PY_BIN}" "${PROXY_SCRIPT}" "$@"
+"""
+    omlx_sh_path = dest_root / "start_omlx_qwen4_proxy.sh"
+    omlx_sh_path.write_text(omlx_proxy_sh, encoding="utf-8", newline="\n")
+    try:
+        os.chmod(omlx_sh_path, 0o755)
+    except OSError:
+        pass
+    return omlx_sh_path.relative_to(dest_root).as_posix()
+
+
 def _emit_local_swarm_launchers(
     dest_root: Path,
     *,
@@ -1556,7 +1885,10 @@ def _emit_local_swarm_launchers(
     cfg: dict[str, Any],
     selected_quants: dict[str, str],
     inkling_jinja_rel: str | None,
+    with_mlx: bool = False,
+    mlx_only: bool = False,
 ) -> dict[str, Any]:
+    del mlx_only
     swarm_data = json.loads(swarm_index_path.read_text(encoding="utf-8"))
     swarm_index_rel = swarm_index_path.relative_to(dest_root).as_posix()
     llama_ngl = int(hw_profile.get("llama_ngl") or 0)
@@ -1568,186 +1900,52 @@ def _emit_local_swarm_launchers(
     llama_cpp_args: dict[str, list[str]] = {}
     strata_args: dict[str, list[str]] = {}
 
-    port_cursor = 8181
-    model_ports: dict[str, int] = {}
-    for m in ("qwen4", "inkling", "qwen"):
-        if m in resolved_model_engines:
-            model_ports[m] = port_cursor
-            port_cursor += 1
+    model_ports = {
+        m: 8181 + idx
+        for idx, m in enumerate(m for m in ("qwen4", "inkling", "qwen") if m in resolved_model_engines)
+    }
 
     if "qwen" in resolved_model_engines:
-        _q_q, _q_repo, q_shards = resolve_model_quant("qwen", selected_quants.get("qwen"))
-        q_fname = (
-            upstream["qwen3.8-27b"]["filename"]
-            if _q_q == QWEN_DEFAULT_QUANT
-            else PurePosixPath(q_shards[0]).name
+        m_info, q_hot, l_args = _build_qwen_launcher_entry(
+            dest_root,
+            swarm_data,
+            upstream,
+            selected_quants,
+            resolved_model_engines["qwen"],
+            model_ports["qwen"],
+            llama_ngl,
+            threads,
         )
-        q_rel = str(swarm_data.get("qwen_gguf") or f"{upstream['qwen3.8-27b']['target_subdir']}/{q_fname}")
-        q_hot = _collect_hotpool_entries(dest_root, swarm_data, "qwen")
-        lora_hotpool["qwen"] = q_hot
-        models_info["qwen"] = {
-            "engine": resolved_model_engines["qwen"],
-            "gguf": q_rel,
-            "lora_dir": "loras_qwen35",
-            "port": model_ports["qwen"],
-        }
-        llama_cpp_args["qwen"] = [
-            "-m",
-            q_rel,
-            "--host",
-            "127.0.0.1",
-            "--port",
-            str(model_ports["qwen"]),
-            "-ngl",
-            str(llama_ngl),
-            "-t",
-            str(threads),
-            "-c",
-            "4096",
-            "-ctk",
-            "q8_0",
-            "-ctv",
-            "q8_0",
-            "-fa",
-            "on",
-            "--jinja",
-            "--spec-type",
-            "draft-mtp",
-            "--spec-draft-n-max",
-            "3",
-            "--lora-scaled",
-            ",".join(q_hot),
-        ]
+        models_info["qwen"], lora_hotpool["qwen"], llama_cpp_args["qwen"] = m_info, q_hot, l_args
 
     if "inkling" in resolved_model_engines:
-        _i_q, _i_repo, i_shards = resolve_model_quant("inkling", selected_quants.get("inkling"))
-        i_fname = (
-            upstream["inkling-2-mini"]["filename"]
-            if _i_q == INKLING_DEFAULT_QUANT
-            else PurePosixPath(i_shards[0]).name
+        m_info, i_hot, l_args, s_args = _build_inkling_launcher_entry(
+            dest_root,
+            swarm_data,
+            upstream,
+            selected_quants,
+            resolved_model_engines["inkling"],
+            model_ports["inkling"],
+            llama_ngl,
+            threads,
+            inkling_jinja_rel,
         )
-        i_sub = upstream["inkling-2-mini"]["target_subdir"]
-        i_rel = str(swarm_data.get("inkling_gguf") or f"{i_sub}/{i_fname}")
-        dspark_rel = str(
-            swarm_data.get("dspark_gguf")
-            or f"{i_sub}/{PurePosixPath(upstream['inkling-2-mini']['draft_filename']).name}"
-        )
-        tpl_rel = inkling_jinja_rel or "models/inkling-2-mini/inkling_cured.jinja"
-        i_hot = _collect_hotpool_entries(dest_root, swarm_data, "inkling")
-        lora_hotpool["inkling"] = i_hot
-        models_info["inkling"] = {
-            "engine": resolved_model_engines["inkling"],
-            "gguf": i_rel,
-            "dspark_gguf": dspark_rel,
-            "jinja_template": tpl_rel,
-            "lora_dir": "loras_inkling2",
-            "port": model_ports["inkling"],
-        }
-        llama_cpp_args["inkling"] = [
-            "-m",
-            i_rel,
-            "-md",
-            dspark_rel,
-            "--host",
-            "127.0.0.1",
-            "--port",
-            str(model_ports["inkling"]),
-            "-ngl",
-            str(llama_ngl),
-            "-t",
-            str(threads),
-            "-c",
-            "8192",
-            "-ctk",
-            "q8_0",
-            "-ctv",
-            "q8_0",
-            "-fa",
-            "on",
-            "--jinja",
-            "--chat-template-file",
-            tpl_rel,
-            "--lora-scaled",
-            ",".join(i_hot),
-        ]
-        strata_args["inkling"] = [
-            "integrations/strata/engine/build/strata-inkling",
-            "--native",
-            i_rel,
-            "--dspark",
-            dspark_rel,
-            "--max-context",
-            "262144",
-            "--parallel",
-            "1",
-            "--kv",
-            "auto",
-            "--vram-reserve-mib",
-            "768",
-            "--lora-scaled",
-            ",".join(i_hot),
-        ]
+        models_info["inkling"], lora_hotpool["inkling"] = m_info, i_hot
+        llama_cpp_args["inkling"], strata_args["inkling"] = l_args, s_args
 
     if "qwen4" in resolved_model_engines:
-        _q4_q, _q4_repo, q4_shards = resolve_model_quant("qwen4", selected_quants.get("qwen4"))
-        q4_sub = upstream["qwen4-35b-a3b"]["target_subdir"]
-        shard_rels = [f"{q4_sub}/{PurePosixPath(s).name}" for s in q4_shards]
-        q4_rel = str(swarm_data.get("qwen4_gguf") or shard_rels[0])
-        q4_hot = _collect_hotpool_entries(dest_root, swarm_data, "qwen4")
-        lora_hotpool["qwen4"] = q4_hot
-        models_info["qwen4"] = {
-            "engine": resolved_model_engines["qwen4"],
-            "gguf": q4_rel,
-            "shards": shard_rels,
-            "lora_dir": "loras_qwen4_35b_a3b",
-            "port": model_ports["qwen4"],
-        }
-        llama_cpp_args["qwen4"] = [
-            "-m",
-            q4_rel,
-            "--host",
-            "127.0.0.1",
-            "--port",
-            str(model_ports["qwen4"]),
-            "-ngl",
-            str(llama_ngl),
-            "-t",
-            str(threads),
-            "-c",
-            "16384",
-            "-ctk",
-            "q4_0",
-            "-ctv",
-            "q4_0",
-            "-fa",
-            "on",
-            "--jinja",
-            "--no-mmap",
-            "-ot",
-            r"per_layer_token_embd.*=CPU,token_embd\.weight=CPU",
-            "--lora-scaled",
-            ",".join(q4_hot),
-        ]
-        strata_args["qwen4"] = [
-            "integrations/strata/engine/build/strata",
-            "--native",
-            q4_rel,
-            "--ple-io",
-            "ram",
-            "--expert-cache",
-            "auto",
-            "--kv-grow",
-            "--prefill",
-            "4096",
-            "--max-context",
-            "262144",
-            "--kv",
-            "q4_0",
-            "--vram-reserve-mib",
-            "768",
-            "--lora-scaled",
-            ",".join(q4_hot),
-        ]
+        m_info, q4_hot, l_args, s_args = _build_qwen4_launcher_entry(
+            dest_root,
+            swarm_data,
+            upstream,
+            selected_quants,
+            resolved_model_engines["qwen4"],
+            model_ports["qwen4"],
+            llama_ngl,
+            threads,
+        )
+        models_info["qwen4"], lora_hotpool["qwen4"] = m_info, q4_hot
+        llama_cpp_args["qwen4"], strata_args["qwen4"] = l_args, s_args
 
     config_payload = {
         "schema_version": "1.0.0",
@@ -2047,21 +2245,78 @@ finally {
     ps1_path = dest_root / "launch_local_swarm.ps1"
     ps1_path.write_text(ps1_script, encoding="utf-8", newline="\n")
 
+    launch_scripts: dict[str, str] = {
+        "ps1": ps1_path.relative_to(dest_root).as_posix(),
+        "sh": sh_path.relative_to(dest_root).as_posix(),
+    }
+
+    if with_mlx and canonical_model == "qwen4":
+        launch_scripts["omlx_proxy_sh"] = _write_omlx_proxy_launcher(dest_root)
+
     return {
         "local_swarm_config_path": config_path.relative_to(dest_root).as_posix(),
-        "launch_scripts": {
-            "ps1": ps1_path.relative_to(dest_root).as_posix(),
-            "sh": sh_path.relative_to(dest_root).as_posix(),
-        },
+        "launch_scripts": launch_scripts,
     }
 
 
-def _build_mlx_plan(install_path: Path, cfg: dict[str, Any]) -> dict[str, Any]:
+def _build_mlx_plan(
+    install_path: Path,
+    cfg: dict[str, Any],
+    *,
+    model_selection: str = "both",
+    mlx_only: bool = False,
+    python_version: str | None = None,
+) -> dict[str, Any]:
     mlx_cfg = cfg.get("ecosystem_plugins", {}).get("mlx", {})
     repo_url = str(mlx_cfg.get("repo_url") or MLX_REPO_URL)
     target_subdir = str(mlx_cfg.get("target_subdir") or "integrations/mlx")
     target_dir = install_path / target_subdir
     adapters_dir = target_dir / "adapters"
+    canonical_model = _normalize_model_selection(model_selection)
+    if canonical_model == "qwen4":
+        py_ver = python_version or f"{sys.version_info.major}.{sys.version_info.minor}"
+        try:
+            wheel_url = omlx_wheel_url_for_python(py_ver)
+        except ValueError:
+            wheel_url = omlx_wheel_url_for_python("3.12")
+        omlx_ver = str(mlx_cfg.get("omlx_version") or OMLX_VERSION)
+        q4_omlx_model = str(mlx_cfg.get("omlx_qwen4_model") or MLX_QWEN4_MODEL)
+        proxy_script = str(mlx_cfg.get("proxy_script") or "scripts/omlx_qwen4_proxy.py")
+        ctx_len = int(mlx_cfg.get("qwen4_context_length") or 262144)
+        tq_bits = int(mlx_cfg.get("turboquant_kv_bits") or 4)
+        return {
+            "experimental": True,
+            "opt_in": True,
+            "mlx_only": bool(mlx_only),
+            "repo_url": repo_url,
+            "target_dir": target_dir.as_posix(),
+            "mlx_adapters_dir": adapters_dir.as_posix(),
+            "omlx_model": q4_omlx_model,
+            "local_model_id": MLX_QWEN4_LOCAL_MODEL_ID,
+            "omlx_version": omlx_ver,
+            "omlx_wheel_url": wheel_url,
+            "context_length": ctx_len,
+            "qwen4_ple_ssd_offload": bool(mlx_cfg.get("qwen4_ple_ssd_offload", True)),
+            "turboquant_kv_enabled": bool(mlx_cfg.get("turboquant_kv_enabled", True)),
+            "turboquant_kv_scheme": "turboquant",
+            "turboquant_kv_bits": tq_bits,
+            "turboquant_skip_last": True,
+            "mtp_enabled": bool(mlx_cfg.get("mtp_enabled", True)),
+            "proxy_script": proxy_script,
+            "server_command": "omlx",
+            "ctl_command": str(mlx_cfg.get("ctl_command") or "mlx-ctl"),
+            "env": {
+                "MLX_HOME": target_dir.as_posix(),
+                "M5_MLX_QWEN4_MTP": "1",
+            },
+            "planned_actions": [
+                f"install oMLX {omlx_ver} wheel -> {wheel_url}",
+                f"prepare {q4_omlx_model} (context={ctx_len}, PLE SSD offload, {tq_bits}-bit TurboQuant KV, MTP)",
+                f"clone {repo_url} -> {target_subdir}",
+                f"convert Super-Mini & Hot-Pool GGUF LoRAs -> {target_subdir}/adapters/*/adapters.safetensors",
+                f"wire macOS proxy entrypoint -> {proxy_script}",
+            ],
+        }
     return {
         "experimental": True,
         "opt_in": True,
@@ -2102,12 +2357,20 @@ def _setup_mlx_integration(
     dest_root: Path,
     cfg: dict[str, Any],
     *,
+    model_selection: str = "both",
+    mlx_only: bool = False,
     mlx_clone_fn: Callable[[str, Path], Path] | None = None,
 ) -> dict[str, Any]:
     from cartridge_forge.backends.base import BackendPluginError
     from cartridge_forge.backends.mlx_plugin import convert_gguf_lora_to_mlx_safetensors
+    from cartridge_forge.gguf_lora_trainer import GGUFLoRATrainerError, GGUFReader
 
-    plan = _build_mlx_plan(dest_root, cfg)
+    plan = _build_mlx_plan(
+        dest_root,
+        cfg,
+        model_selection=model_selection,
+        mlx_only=mlx_only,
+    )
     repo_url = plan["repo_url"]
     target_dir = (dest_root / "integrations" / "mlx").resolve()
     cloner = mlx_clone_fn or _clone_external_repo
@@ -2117,6 +2380,13 @@ def _setup_mlx_integration(
         raise
     except Exception as exc:
         raise InstallerError(f"MLX integration clone failed: {exc}") from exc
+
+    if _normalize_model_selection(model_selection) == "qwen4":
+        src_proxy = _REPO_ROOT / "scripts" / "omlx_qwen4_proxy.py"
+        dst_proxy = dest_root / "scripts" / "omlx_qwen4_proxy.py"
+        if src_proxy.is_file() and src_proxy.resolve() != dst_proxy.resolve():
+            dst_proxy.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(src_proxy, dst_proxy)
 
     adapters_root = target_dir / "adapters"
     adapters_root.mkdir(parents=True, exist_ok=True)
@@ -2155,44 +2425,21 @@ def _setup_mlx_integration(
         **plan,
         "target_dir": target_dir.as_posix(),
         "mlx_adapters_dir": adapters_root.as_posix(),
-        "env": {"MLX_HOME": target_dir.as_posix()},
+        "env": {**plan.get("env", {}), "MLX_HOME": target_dir.as_posix()},
         "converted_adapters": converted_adapters,
     }
 
 
-def run_install(
-    install_dir: str | Path = ".",
-    *,
-    profile: str = "basic",
-    model: str = "both",
-    quant: str | None = None,
-    qwen_quant: str | None = None,
-    inkling_quant: str | None = None,
-    qwen4_quant: str | None = None,
-    engine: str = "auto",
-    include_homelab: bool = False,
-    dry_run: bool = False,
-    build_llama_cpp: bool = False,
-    build_strata: bool = False,
-    build_engine: bool = False,
-    with_mlx: bool = False,
-    download_fn: Callable[[str, str, str, Path], Path] | None = None,
-    mlx_clone_fn: Callable[[str, Path], Path] | None = None,
-    strata_clone_fn: Callable[[str, str, Path], Path] | None = None,
-    strata_build_fn: Callable[[Path, list[str], list[str]], Path] | None = None,
-    hw_profile: dict[str, Any] | None = None,
-    configs_dir: str | Path | None = None,
-    llama_cpp_dir: str | Path | None = None,
-    strata_dir: str | Path | None = None,
-) -> dict[str, Any]:
-    """Execute or dry-run the universal cross-platform installer (AD-9 / AD-39 / M1..M3)."""
-    if profile not in INSTALL_PROFILES:
-        raise ValueError(f"Unsupported install profile '{profile}'. Choose from {INSTALL_PROFILES}.")
-    canonical_model = _normalize_model_selection(model)
+def _resolve_selected_quants(
+    canonical_model: str,
+    quant: str | None,
+    qwen_quant: str | None,
+    inkling_quant: str | None,
+    qwen4_quant: str | None,
+) -> dict[str, str]:
     eff_qwen_q = qwen_quant if qwen_quant is not None else quant
     eff_inkling_q = inkling_quant if inkling_quant is not None else quant
     eff_qwen4_q = qwen4_quant if qwen4_quant is not None else quant
-
     selected_quants: dict[str, str] = {}
     if canonical_model in {"both", "all", "qwen"}:
         selected_quants["qwen"] = resolve_model_quant("qwen", eff_qwen_q)[0]
@@ -2200,76 +2447,31 @@ def run_install(
         selected_quants["inkling"] = resolve_model_quant("inkling", eff_inkling_q)[0]
     if canonical_model in {"all", "qwen4"}:
         selected_quants["qwen4"] = resolve_model_quant("qwen4", eff_qwen4_q)[0]
+    return selected_quants
 
-    cfg_path = Path(configs_dir) / "hardware_profiles.json" if configs_dir else _DEFAULT_HW_PROFILES_PATH
-    cfg = load_hardware_profiles_config(cfg_path)
-    hw_detected = hw_profile if hw_profile is not None else detect_hardware_profile()
 
-    selected_engine, resolved_model_engines = resolve_install_engine(engine, canonical_model, hw_detected)
-    strata_build_requested = bool(build_strata) or (bool(build_engine) and selected_engine == "strata")
-    eff_build_llama_cpp = bool(build_llama_cpp) or (bool(build_engine) and selected_engine == "llama-cpp")
+def _resolve_vllm_target(canonical_model: str) -> str:
+    return {
+        "inkling": "inkling-2-mini",
+        "qwen4": "qwen4-35b-a3b",
+    }.get(canonical_model, "qwen3.8-27b")
 
-    cmake_flags = resolve_llama_cmake_flags(hw_detected)
-    if canonical_model == "inkling":
-        vllm_target = "inkling-2-mini"
-    elif canonical_model == "qwen4":
-        vllm_target = "qwen4-35b-a3b"
-    else:
-        vllm_target = "qwen3.8-27b"
-    vllm_spec = resolve_vllm_launch_spec(hw_detected, vllm_target) if hw_detected.get("vllm_ready") else None
 
-    llama_pin = cfg["llama_cpp_pin"]
-    planned_downloads = _build_download_plan(
-        cfg,
-        include_homelab=bool(include_homelab),
-        install_profile=profile,
-        model_selection=canonical_model,
-        qwen_quant=selected_quants.get("qwen"),
-        inkling_quant=selected_quants.get("inkling"),
-        qwen4_quant=selected_quants.get("qwen4"),
+def _is_macos_arm64_hw(hw_detected: dict[str, Any]) -> bool:
+    if str(hw_detected.get("isa_profile") or "").lower() == "arm64_metal":
+        return True
+    return (
+        str(hw_detected.get("os") or "").lower() == "darwin"
+        and str(hw_detected.get("machine") or "").lower() == "arm64"
     )
 
-    install_path_arg = Path(install_dir)
-    strata_plan = _build_strata_plan(
-        install_path_arg,
-        cfg,
-        hw_detected,
-        resolved_model_engines,
-        build_requested=strata_build_requested,
-    )
-    if dry_run:
-        mlx_plan = _build_mlx_plan(install_path_arg, cfg) if with_mlx else None
-        return {
-            "status": "DRY_RUN",
-            "install_dir": install_path_arg.as_posix(),
-            "profile": profile,
-            "model": canonical_model,
-            "selected_engine": selected_engine,
-            "resolved_model_engines": resolved_model_engines,
-            "selected_quants": selected_quants,
-            "qwen4_quant": selected_quants.get("qwen4"),
-            "include_homelab": bool(include_homelab),
-            "mlx_enabled": bool(with_mlx),
-            "mlx_plugin": mlx_plan,
-            "hardware_profile": hw_detected,
-            "llama_cpp": {
-                "repo_url": llama_pin["repo_url"],
-                "commit": llama_pin["commit"],
-                "cmake_flags": cmake_flags,
-                "build_requested": eff_build_llama_cpp,
-            },
-            "strata": strata_plan,
-            "vllm_launch_spec": vllm_spec,
-            "planned_downloads": planned_downloads,
-            "planned_archives": [
-                item["filename"] for item in planned_downloads if item["filename"].endswith(".tar.gz")
-            ],
-        }
 
-    dest_root = install_path_arg.resolve()
-    dest_root.mkdir(parents=True, exist_ok=True)
+def _download_and_extract_plan(
+    dest_root: Path,
+    planned_downloads: list[dict[str, str]],
+    download_fn: Callable[[str, str, str, Path], Path] | None,
+) -> tuple[list[str], int]:
     fetcher = download_fn or _default_hf_download
-
     downloaded_rel: list[str] = []
     archive_paths: list[Path] = []
     for item in planned_downloads:
@@ -2290,26 +2492,84 @@ def run_install(
 
     extracted_count = 0
     for arch_path in archive_paths:
-        extracted = extract_tar_safely(arch_path, dest_root)
-        extracted_count += len(extracted)
+        extracted_count += len(extract_tar_safely(arch_path, dest_root))
+    return downloaded_rel, extracted_count
 
-    swarm_index_path = rewrite_swarm_index_paths(dest_root / "swarm_index.json", dest_root)
 
-    output_tpl_rel: str | None = None
-    if canonical_model in {"both", "all", "inkling"}:
-        _i_q, _i_repo, _i_shards = resolve_model_quant("inkling", selected_quants.get("inkling"))
-        inkling_fname = (
-            cfg["upstream_models"]["inkling-2-mini"]["filename"]
-            if _i_q == INKLING_DEFAULT_QUANT
-            else PurePosixPath(_i_shards[0]).name
+def _maybe_patch_inkling_template(
+    dest_root: Path,
+    cfg: dict[str, Any],
+    canonical_model: str,
+    selected_quants: dict[str, str],
+) -> str | None:
+    if canonical_model not in {"both", "all", "inkling"}:
+        return None
+    _i_q, _i_repo, _i_shards = resolve_model_quant("inkling", selected_quants.get("inkling"))
+    inkling_cfg = cfg["upstream_models"]["inkling-2-mini"]
+    inkling_fname = (
+        inkling_cfg["filename"]
+        if _i_q == INKLING_DEFAULT_QUANT
+        else PurePosixPath(_i_shards[0]).name
+    )
+    inkling_gguf_path = dest_root / f"{inkling_cfg['target_subdir']}/{inkling_fname}"
+    bundled_tpl_path = dest_root / "inkling_cured.jinja"
+    output_tpl_path = dest_root / "models" / "inkling-2-mini" / "inkling_cured.jinja"
+    patch_inkling_template_from_install(inkling_gguf_path, bundled_tpl_path, output_tpl_path)
+    return output_tpl_path.relative_to(dest_root).as_posix()
+
+
+def _build_strata_for_install(
+    dest_root: Path,
+    target_strata_dir: Path,
+    strata_plan: dict[str, Any],
+    strata_clone_fn: Callable[[str, str, Path], Path] | None,
+    strata_build_fn: Callable[[Path, list[str], list[str]], Path] | None,
+) -> tuple[str, dict[str, Any]]:
+    cloner = strata_clone_fn or _clone_pinned_repo
+    try:
+        cloner(strata_plan["repo_url"], strata_plan["commit"], target_strata_dir)
+    except InstallerError:
+        raise
+    except Exception as exc:
+        raise InstallerError(f"Strata clone failed: {exc}") from exc
+    try:
+        strata_overlay_res = apply_strata_lora_overlay(target_strata_dir)
+    except StrataOverlayError as exc:
+        raise InstallerError(f"Strata LoRA overlay failed: {exc}") from exc
+    builder = strata_build_fn or _build_pinned_strata
+    try:
+        built_strata = builder(
+            target_strata_dir,
+            list(strata_plan["cmake_flags"]),
+            list(strata_plan["targets"]),
         )
-        inkling_rel = f"{cfg['upstream_models']['inkling-2-mini']['target_subdir']}/{inkling_fname}"
-        inkling_gguf_path = dest_root / inkling_rel
-        bundled_tpl_path = dest_root / "inkling_cured.jinja"
-        output_tpl_path = dest_root / "models" / "inkling-2-mini" / "inkling_cured.jinja"
-        patch_inkling_template_from_install(inkling_gguf_path, bundled_tpl_path, output_tpl_path)
-        output_tpl_rel = output_tpl_path.relative_to(dest_root).as_posix()
+    except InstallerError:
+        raise
+    except Exception as exc:
+        raise InstallerError(f"Strata build failed: {exc}") from exc
+    build_dir = (
+        built_strata.relative_to(dest_root).as_posix()
+        if built_strata.is_relative_to(dest_root)
+        else built_strata.name
+    )
+    return build_dir, strata_overlay_res
 
+
+def _maybe_build_engines(
+    dest_root: Path,
+    cfg: dict[str, Any],
+    selected_engine: str,
+    strata_plan: dict[str, Any],
+    cmake_flags: list[str],
+    *,
+    eff_build_llama_cpp: bool,
+    strata_build_requested: bool,
+    llama_cpp_dir: str | Path | None,
+    strata_dir: str | Path | None,
+    strata_clone_fn: Callable[[str, str, Path], Path] | None,
+    strata_build_fn: Callable[[Path, list[str], list[str]], Path] | None,
+) -> tuple[str | None, Path, str | None, dict[str, Any] | None]:
+    llama_pin = cfg["llama_cpp_pin"]
     llama_build_dir: str | None = None
     if eff_build_llama_cpp:
         target_llama_dir = Path(llama_cpp_dir).resolve() if llama_cpp_dir else (dest_root / "llama.cpp")
@@ -2328,32 +2588,12 @@ def run_install(
     strata_overlay_res: dict[str, Any] | None = None
 
     if strata_build_requested:
-        cloner = strata_clone_fn or _clone_pinned_repo
-        try:
-            cloner(strata_plan["repo_url"], strata_plan["commit"], target_strata_dir)
-        except InstallerError:
-            raise
-        except Exception as exc:
-            raise InstallerError(f"Strata clone failed: {exc}") from exc
-        try:
-            strata_overlay_res = apply_strata_lora_overlay(target_strata_dir)
-        except StrataOverlayError as exc:
-            raise InstallerError(f"Strata LoRA overlay failed: {exc}") from exc
-        builder = strata_build_fn or _build_pinned_strata
-        try:
-            built_strata = builder(
-                target_strata_dir,
-                list(strata_plan["cmake_flags"]),
-                list(strata_plan["targets"]),
-            )
-        except InstallerError:
-            raise
-        except Exception as exc:
-            raise InstallerError(f"Strata build failed: {exc}") from exc
-        strata_build_dir = (
-            built_strata.relative_to(dest_root).as_posix()
-            if built_strata.is_relative_to(dest_root)
-            else built_strata.name
+        strata_build_dir, strata_overlay_res = _build_strata_for_install(
+            dest_root,
+            target_strata_dir,
+            strata_plan,
+            strata_clone_fn,
+            strata_build_fn,
         )
     elif selected_engine == "strata" and target_strata_dir.is_dir():
         try:
@@ -2361,13 +2601,192 @@ def run_install(
         except StrataOverlayError as exc:
             raise InstallerError(f"Strata LoRA overlay failed: {exc}") from exc
 
-    mlx_result: dict[str, Any] | None = None
-    if with_mlx:
-        mlx_result = _setup_mlx_integration(
+    return llama_build_dir, target_strata_dir, strata_build_dir, strata_overlay_res
+
+
+def _build_dry_run_payload(
+    *,
+    install_path_arg: Path,
+    profile: str,
+    canonical_model: str,
+    selected_engine: str,
+    resolved_model_engines: dict[str, str],
+    selected_quants: dict[str, str],
+    include_homelab: bool,
+    eff_with_mlx: bool,
+    mlx_only: bool,
+    skip_qwen4_gguf: bool,
+    cfg: dict[str, Any],
+    hw_detected: dict[str, Any],
+    cmake_flags: list[str],
+    eff_build_llama_cpp: bool,
+    strata_plan: dict[str, Any],
+    vllm_spec: dict[str, Any] | None,
+    planned_downloads: list[dict[str, str]],
+) -> dict[str, Any]:
+    llama_pin = cfg["llama_cpp_pin"]
+    mlx_plan = (
+        _build_mlx_plan(
+            install_path_arg,
+            cfg,
+            model_selection=canonical_model,
+            mlx_only=bool(mlx_only),
+        )
+        if eff_with_mlx
+        else None
+    )
+    return {
+        "status": "DRY_RUN",
+        "install_dir": install_path_arg.as_posix(),
+        "profile": profile,
+        "model": canonical_model,
+        "selected_engine": selected_engine,
+        "resolved_model_engines": resolved_model_engines,
+        "selected_quants": selected_quants,
+        "qwen4_quant": selected_quants.get("qwen4"),
+        "include_homelab": bool(include_homelab),
+        "mlx_enabled": bool(eff_with_mlx),
+        "mlx_only": bool(mlx_only),
+        "skip_qwen4_gguf": bool(skip_qwen4_gguf),
+        "mlx_plugin": mlx_plan,
+        "hardware_profile": hw_detected,
+        "llama_cpp": {
+            "repo_url": llama_pin["repo_url"],
+            "commit": llama_pin["commit"],
+            "cmake_flags": cmake_flags,
+            "build_requested": eff_build_llama_cpp,
+        },
+        "strata": strata_plan,
+        "vllm_launch_spec": vllm_spec,
+        "planned_downloads": planned_downloads,
+        "planned_archives": [
+            item["filename"] for item in planned_downloads if item["filename"].endswith(".tar.gz")
+        ],
+    }
+
+
+def run_install(
+    install_dir: str | Path = ".",
+    *,
+    profile: str = "basic",
+    model: str = "both",
+    quant: str | None = None,
+    qwen_quant: str | None = None,
+    inkling_quant: str | None = None,
+    qwen4_quant: str | None = None,
+    engine: str = "auto",
+    include_homelab: bool = False,
+    dry_run: bool = False,
+    build_llama_cpp: bool = False,
+    build_strata: bool = False,
+    build_engine: bool = False,
+    with_mlx: bool = False,
+    mlx_only: bool = False,
+    download_fn: Callable[[str, str, str, Path], Path] | None = None,
+    mlx_clone_fn: Callable[[str, Path], Path] | None = None,
+    strata_clone_fn: Callable[[str, str, Path], Path] | None = None,
+    strata_build_fn: Callable[[Path, list[str], list[str]], Path] | None = None,
+    hw_profile: dict[str, Any] | None = None,
+    configs_dir: str | Path | None = None,
+    llama_cpp_dir: str | Path | None = None,
+    strata_dir: str | Path | None = None,
+) -> dict[str, Any]:
+    """Execute or dry-run the universal cross-platform installer (AD-9 / AD-39 / M1..M3)."""
+    if profile not in INSTALL_PROFILES:
+        raise ValueError(f"Unsupported install profile '{profile}'. Choose from {INSTALL_PROFILES}.")
+    canonical_model = _normalize_model_selection(model)
+    selected_quants = _resolve_selected_quants(
+        canonical_model, quant, qwen_quant, inkling_quant, qwen4_quant
+    )
+
+    cfg_path = Path(configs_dir) / "hardware_profiles.json" if configs_dir else _DEFAULT_HW_PROFILES_PATH
+    cfg = load_hardware_profiles_config(cfg_path)
+    hw_detected = hw_profile if hw_profile is not None else detect_hardware_profile()
+
+    selected_engine, resolved_model_engines = resolve_install_engine(engine, canonical_model, hw_detected)
+    strata_build_requested = bool(build_strata) or (bool(build_engine) and selected_engine == "strata")
+    eff_build_llama_cpp = bool(build_llama_cpp) or (bool(build_engine) and selected_engine == "llama-cpp")
+
+    cmake_flags = resolve_llama_cmake_flags(hw_detected)
+    vllm_target = _resolve_vllm_target(canonical_model)
+    vllm_spec = resolve_vllm_launch_spec(hw_detected, vllm_target) if hw_detected.get("vllm_ready") else None
+
+    eff_with_mlx = bool(with_mlx or mlx_only)
+    skip_qwen4_gguf = bool(
+        mlx_only or (eff_with_mlx and canonical_model == "qwen4" and _is_macos_arm64_hw(hw_detected))
+    )
+
+    planned_downloads = _build_download_plan(
+        cfg,
+        include_homelab=bool(include_homelab),
+        install_profile=profile,
+        model_selection=canonical_model,
+        qwen_quant=selected_quants.get("qwen"),
+        inkling_quant=selected_quants.get("inkling"),
+        qwen4_quant=selected_quants.get("qwen4"),
+        skip_qwen4_gguf=skip_qwen4_gguf,
+    )
+
+    install_path_arg = Path(install_dir)
+    strata_plan = _build_strata_plan(
+        install_path_arg,
+        cfg,
+        hw_detected,
+        resolved_model_engines,
+        build_requested=strata_build_requested,
+    )
+    if dry_run:
+        return _build_dry_run_payload(
+            install_path_arg=install_path_arg,
+            profile=profile,
+            canonical_model=canonical_model,
+            selected_engine=selected_engine,
+            resolved_model_engines=resolved_model_engines,
+            selected_quants=selected_quants,
+            include_homelab=include_homelab,
+            eff_with_mlx=eff_with_mlx,
+            mlx_only=mlx_only,
+            skip_qwen4_gguf=skip_qwen4_gguf,
+            cfg=cfg,
+            hw_detected=hw_detected,
+            cmake_flags=cmake_flags,
+            eff_build_llama_cpp=eff_build_llama_cpp,
+            strata_plan=strata_plan,
+            vllm_spec=vllm_spec,
+            planned_downloads=planned_downloads,
+        )
+
+    dest_root = install_path_arg.resolve()
+    dest_root.mkdir(parents=True, exist_ok=True)
+    downloaded_rel, extracted_count = _download_and_extract_plan(dest_root, planned_downloads, download_fn)
+    swarm_index_path = rewrite_swarm_index_paths(dest_root / "swarm_index.json", dest_root)
+    output_tpl_rel = _maybe_patch_inkling_template(dest_root, cfg, canonical_model, selected_quants)
+
+    llama_build_dir, target_strata_dir, strata_build_dir, strata_overlay_res = _maybe_build_engines(
+        dest_root,
+        cfg,
+        selected_engine,
+        strata_plan,
+        cmake_flags,
+        eff_build_llama_cpp=eff_build_llama_cpp,
+        strata_build_requested=strata_build_requested,
+        llama_cpp_dir=llama_cpp_dir,
+        strata_dir=strata_dir,
+        strata_clone_fn=strata_clone_fn,
+        strata_build_fn=strata_build_fn,
+    )
+
+    mlx_result = (
+        _setup_mlx_integration(
             dest_root,
             cfg,
+            model_selection=canonical_model,
+            mlx_only=bool(mlx_only),
             mlx_clone_fn=mlx_clone_fn,
         )
+        if eff_with_mlx
+        else None
+    )
 
     launcher_meta = _emit_local_swarm_launchers(
         dest_root,
@@ -2380,8 +2799,11 @@ def run_install(
         cfg=cfg,
         selected_quants=selected_quants,
         inkling_jinja_rel=output_tpl_rel,
+        with_mlx=eff_with_mlx,
+        mlx_only=bool(mlx_only),
     )
 
+    llama_pin = cfg["llama_cpp_pin"]
     return {
         "status": "INSTALLED",
         "install_dir": install_path_arg.as_posix(),
@@ -2392,7 +2814,9 @@ def run_install(
         "selected_quants": selected_quants,
         "qwen4_quant": selected_quants.get("qwen4"),
         "include_homelab": bool(include_homelab),
-        "mlx_enabled": bool(with_mlx),
+        "mlx_enabled": bool(eff_with_mlx),
+        "mlx_only": bool(mlx_only),
+        "skip_qwen4_gguf": bool(skip_qwen4_gguf),
         "mlx_plugin": mlx_result,
         "hardware_profile": hw_detected,
         "llama_cpp": {
@@ -2434,8 +2858,12 @@ __all__ = [
     "LLAMA_CPP_COMMIT",
     "LLAMA_CPP_REPO_URL",
     "MLX_OMLX_MODEL",
+    "MLX_QWEN4_LOCAL_MODEL_ID",
+    "MLX_QWEN4_MODEL",
     "MLX_REPO_URL",
     "MODEL_QUANT_CATALOGS",
+    "OMLX_VERSION",
+    "OMLX_WHEEL_VERSION",
     "QWEN_DEFAULT_QUANT",
     "QWEN_GGUF_FILE",
     "QWEN_GGUF_REPO",
@@ -2449,6 +2877,7 @@ __all__ = [
     "detect_hardware_profile",
     "extract_tar_safely",
     "load_hardware_profiles_config",
+    "omlx_wheel_url_for_python",
     "patch_inkling_template_from_install",
     "resolve_install_engine",
     "resolve_llama_cmake_flags",

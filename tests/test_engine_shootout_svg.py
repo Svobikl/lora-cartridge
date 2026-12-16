@@ -72,6 +72,7 @@ def test_generate_engine_shootout_svg_from_receipt(tmp_path: Path) -> None:
         "Qwen4-35B-A3B",
         "3B",
         "Strata",
+        "DFlash2",
         "322.9 tps",
         "245.5 tps",
         "3863.9 tps",

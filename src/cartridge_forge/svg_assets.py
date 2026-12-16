@@ -1184,7 +1184,7 @@ def _render_engine_shootout_svg(m: dict[str, Any]) -> str:
   <g class="engine-card" data-model="qwen4-35b-a3b">
     <rect x="32" y="82" width="364" height="274" rx="14" fill="url(#cardGradS)" stroke="#10B981" stroke-opacity="0.65" stroke-width="1.5" class="card-border"/>
     <text x="52" y="110" font-size="16" class="card-head">Qwen4-35B-A3B</text>
-    <text x="52" y="130" font-size="11" fill="#94A3B8" class="mono">3B active MoE · {m['q4_strata_loras']} LoRAs · Dec-7 MTP</text>
+    <text x="52" y="130" font-size="11" fill="#94A3B8" class="mono">3B active MoE · {m['q4_strata_loras']} LoRAs · DFlash2</text>
 
     <rect x="266" y="94" width="112" height="24" rx="12" fill="#064E3B" stroke="#34D399" stroke-width="1.1"/>
     <circle cx="282" cy="106" r="4" fill="#34D399">
@@ -1199,7 +1199,7 @@ def _render_engine_shootout_svg(m: dict[str, Any]) -> str:
 
     <!-- Bar 1 -->
     <g class="bar-group" data-bar-row="qwen4-strata">
-      <text x="52" y="205" font-size="11" fill="#E2E8F0" class="mono bar-label">Strata AVX1+SM86 (Dec-7 MTP)</text>
+      <text x="52" y="205" font-size="11" fill="#E2E8F0" class="mono bar-label">Strata AVX1+SM86 (DFlash2 + mlock)</text>
       <rect x="52" y="213" width="205" height="15" rx="4" fill="#1E293B" stroke="#334155" stroke-width="0.8" class="bar-track"/>
       <rect x="52" y="213" width="{q4_st_w:.1f}" height="15" rx="4" fill="url(#barStrataEmerald)" data-bar="qwen4-strata" class="anim-bar"/>
       <text x="268" y="225" font-size="11" fill="#6EE7B7" class="mono bar-label">{m['q4_strata_decode']:.1f} tps</text>

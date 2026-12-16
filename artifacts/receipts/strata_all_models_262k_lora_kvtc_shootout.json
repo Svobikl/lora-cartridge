@@ -59,16 +59,16 @@
     }
   },
   "qwen4_strata": {
-    "engine": "strata (q4_lite AVX1 + SM86, Dec-7 Neural MTP spec=3, q4_0 elastic KV, RAM PLE)",
+    "engine": "strata (q4_lite AVX1 + SM86, ISTA-DASLab GSQ-RCO IQ3_XXS, 100% VRAM + Dec-7 MTP spec=3, q4_0 elastic KV, RAM PLE)",
     "ctx_size": 262144,
-    "boot_s": 171.0,
+    "boot_s": 143.2,
     "loaded_lora_count": 12,
-    "vram_idle_mib": 19797,
-    "vram_peak_mib": 19843,
+    "vram_idle_mib": 17219,
+    "vram_peak_mib": 17273,
     "mtp_drafter_vram_mib": 541,
-    "resident_expert_slots": 9547,
-    "mean_4_workload_decode_tps": 213.38,
-    "gateway_multilora_kvtc_decode_tps": 172.9,
+    "resident_expert_slots": 10240,
+    "mean_4_workload_decode_tps": 258.13,
+    "gateway_multilora_kvtc_decode_tps": 216.5,
     "swarm_gateway_lora_kvtc": {
       "supports_runtime_lora": true,
       "selected_loras": [
@@ -79,51 +79,51 @@
         {
           "id": 0,
           "lora_id": "lora-super-mini-qwen4-35b-a3b",
-          "scale": 0.048
+          "scale": 0.032
         },
         {
           "id": 1,
           "lora_id": "lora-code-polyglot-systems",
-          "scale": 0.0849
+          "scale": 0.0566
         },
         {
           "id": 3,
           "lora_id": "lora-code-concise-diff-apply",
-          "scale": 0.0849
+          "scale": 0.0566
         }
       ],
       "selected_cartridges_count": 1
     },
     "fast_decode_lora_kvtc": {
-      "ttft_ms": 228.77,
-      "decode_tps": 240.32,
-      "engine_predicted_tps": 247.9,
-      "draft_accept_pct": 87.57,
+      "ttft_ms": 219.38,
+      "decode_tps": 277.91,
+      "engine_predicted_tps": 276.3,
+      "draft_accept_pct": 86.67,
       "completion_tokens": 256
     },
     "thinking_decode_lora_kvtc": {
       "ttft_ms": 212.63,
-      "decode_tps": 236.1,
-      "draft_accept_pct": 91.82,
+      "decode_tps": 276.3,
+      "draft_accept_pct": 90.87,
       "completion_tokens": 384
     },
     "long_8k_prefill_and_decode_lora_kvtc": {
       "prompt_tokens": 16799,
-      "ttft_ms": 4957.19,
-      "prefill_tps": 3461.1,
-      "post_8k_decode_tps": 180.4
+      "ttft_ms": 4384.61,
+      "prefill_tps": 3863.9,
+      "post_8k_decode_tps": 245.5
     }
   },
   "per_model_summary": {
     "qwen4-35b-a3b": {
       "winner_engine": "strata",
-      "strata_decode_tps": 240.32,
-      "strata_4_workload_mean_tps": 213.38,
-      "strata_gateway_3lora_kvtc_tps": 172.9,
+      "strata_decode_tps": 277.91,
+      "strata_4_workload_mean_tps": 258.13,
+      "strata_gateway_3lora_kvtc_tps": 216.5,
       "llama_zero_spill_decode_tps": 56.46,
-      "speedup_vs_tuned_llama_x": 4.26,
-      "speedup_mean_vs_tuned_llama_x": 3.78,
-      "speedup_vs_original_28_81_baseline_x": 8.34
+      "speedup_vs_tuned_llama_x": 4.92,
+      "speedup_mean_vs_tuned_llama_x": 4.57,
+      "speedup_vs_original_28_81_baseline_x": 9.65
     },
     "inkling-2-mini": {
       "winner_engine": "strata-inkling",

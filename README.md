@@ -50,7 +50,7 @@ Evaluated end-to-end against real `llama-server` + `SwarmGateway` HTTP endpoints
 
 | Model Checkpoint | Raw Base GGUF | `basic` (Swarm + KVTC) | `scientific_full` (+UltraTerminals & Science) | Lift | Key Breakthrough |
 |---|---:|---:|---:|---:|---|
-| **`unsloth/Qwen4-35B-A3B-GGUF`** (`UD-IQ3_S`, `3B` active MoE) | `81.2%` (`13/16`) | **`93.8%` (`15/16`)** | **`100.0%` (`16/16`)** | **`+18.75 pp`** | `BFCL_v3` `4/6 -> 6/6`, `HumanEvalFix` `2/3 -> 3/3`, `Super-Mini` `99.78%` spectral energy |
+| **`ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF`** (`IQ3_XXS` + `UD-IQ3_S`, `3B` active MoE) | `81.2%` (`13/16`) | **`93.8%` (`15/16`)** | **`100.0%` (`16/16`)** | **`+18.75 pp`** | `BFCL_v3` `4/6 -> 6/6`, `HumanEvalFix` `2/3 -> 3/3`, `16/16` in `1.31 s` avg (`--lora-scale 0.08`), `Super-Mini` `99.78%` spectral energy |
 | **`UkisAI/Swift-1.5-Qwen3.8-27B-GSQ-RCO-GGUF`** (`IQ3_XXS-mtp`) | `50.0%` (`8/16`) | **`100.0%` (`16/16`)** | **`100.0%` (`16/16`)** | **`+50.0 pp`** | `HumanEvalFix` `0/3 -> 3/3`, `IFEval` `1/3 -> 3/3`, `LongContext_SWA` `0/1 -> 1/1` |
 | **`ISTA-DASLab/Inkling-2-Mini-GSQ-RCO-GGUF`** (`IQ3_S + dspark`) | `25.0%` (`4/16`) | **`87.5%` (`14/16`)** *(v1: `62.5%`)* | **`100.0%` (`16/16`)** | **`+75.0 pp`** | `BFCL_v3` `6/6`, `HumanEvalFix` `3/3`, `IFEval` `3/3`, `MultiTurn_Agent` `2/2`, `LongContext_SWA` `1/1` |
 | **Multi-Turn APC Prefix Reuse** | Full Prefill (Turn 1) | **`100% APC` Hit (Turn 2+)** | **`100% APC` Hit (Turn 2+)** | **`-68.4%` prefill cost** | `first_user_idx` prompt-embed injection keeps shared prefix immutable |
@@ -66,7 +66,7 @@ Evaluated across all 3 models at full **`262144`-token context** with active run
 
 | Model (`262144` ctx) | Winner Engine | `Strata` Throughput & Latency | `llama.cpp` Reference | Speedup & VRAM Footprint |
 |---|---|---|---|---|
-| **`Qwen4-35B-A3B`** (`UD-IQ3_S`, `3B` active MoE, Dec-7 MTP) | **`strata`** | **`240.3` tps** fast code SSE (`247.9` engine peak, `87.6%` MTP accept) / **`236.1` tps** `<think>` (`91.8%` MTP accept) / **`213.4` tps** 4-task avg / **`172.9` tps** 3-LoRA+KVTC Gateway / **`3,461.1` tps** 16.8K prefill (**`180.4` tps** post-16.8K) | `56.46` tps tuned zero-spill (`28.81` tps WDDM-spill baseline) | **`4.26×`** peak / **`3.78×`** 4-task avg vs tuned `llama.cpp` (**`8.34×`** vs baseline), `19,843 MiB` system peak VRAM |
+| **`Qwen4-35B-A3B`** (`ISTA-DASLab GSQ-RCO IQ3_XXS`, `3B` active MoE, Dec-7 MTP) | **`strata`** | **`277.9` tps** fast code SSE (`219.4 ms` TTFT, `86.7%` MTP accept) / **`276.3` tps** `<think>` (`90.9%` MTP accept) / **`258.1` tps** 4-task avg / **`216.5` tps** 3-LoRA+KVTC Gateway / **`3,863.9` tps** 16.8K prefill (**`245.5` tps** post-16.8K) | `56.46` tps tuned zero-spill (`28.81` tps WDDM-spill baseline) | **`4.92×`** peak / **`4.57×`** 4-task avg vs tuned `llama.cpp` (**`9.65×`** vs baseline), **`17,273 MiB`** peak VRAM (`10,240/10,240` `100%` VRAM-resident experts) |
 | **`Inkling-2-Mini`** (`IQ3_S + dspark`, `3.4B` active MoE) | **`strata-inkling`** | **`79.6` tps** fast (`24.8 ms` TTFT) / `78.0` tps thinking / `1,533.6` tps 15.2K prefill | `46.25` tps (`214.5 ms` TTFT, `18.22 GiB` peak VRAM) | **`1.72×`** faster at **`14.26 GiB`** VRAM (`-3.96 GiB` less VRAM) |
 | **`Qwen3.8-27B`** (`IQ3_XXS-mtp`, dense `qwen35`) | **`llama-cpp`** | *MoE-only (`qwen35` blocked by design)* | **`43.93` tps** fast / **`53.57` tps** post-16.8K / `1,006.44` tps prefill | `100%` GPU resident (`19,089 MiB` peak VRAM) with GPU MTP + `q4_0` KV |
 
@@ -86,6 +86,18 @@ Upgrading `Qwen4-35B-A3B` (`UD-IQ3_S`) to Qwen's December 7 MTP draft weights (`
 
 *(Full SHA256-verified Dec-7 MTP A/B receipt: [`artifacts/receipts/qwen4_dec7_mtp_ab_receipt.json`](./artifacts/receipts/qwen4_dec7_mtp_ab_receipt.json).)*
 
+#### `ISTA-DASLab GSQ-RCO IQ3_XXS` (`100%` VRAM Experts) & `alesha-pro/Strata` `SM_86` Fork Verification
+
+Moving from `Unsloth UD-IQ3_S` (`17.03 GiB` shard 1, `19,843 MiB` VRAM with cold-expert spill) to **`ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF` `IQ3_XXS`** (`14.47 GiB` shard 1 + shared `10.73 GiB` PLE shard 2) fits **`10,240/10,240` (`100.0%`) of MoE experts + Dec-7 native `Q4_K/Q4_K` MTP drafter + `262K` elastic `q4_0` KV** inside **`17,273 MiB` VRAM** (`-2,570 MiB` VRAM, `3,420 MiB` free headroom) and certifies **`16/16 = 100.0%`** (`1.31 s` avg latency) at `--lora-scale 0.08`. We also empirically compiled and benchmarked the community `alesha-pro/Strata` (`ead3842d1a8f`, `SM_86` fork) head-to-head against our upstream `Niko1221/Strata` (`7f7dda380ce3` + 12-LoRA CUDA overlay) on the exact same `ISTA-DASLab IQ3_XXS` model:
+
+| Engine + Quant (`262K` ctx, Dec-7 MTP) | Fast Code SSE | `<think>` Math | Greedy LRU | `16.8K` Prefill / Post-`16.8K` | Gateway (`3` LoRA + KVTC) | Peak VRAM | Verdict |
+|---|---:|---:|---:|---:|---:|---:|---|
+| **`Niko1221/Strata` (`7f7dda3` + `12` LoRAs) + `ISTA IQ3_XXS`** | **`277.9` tps** | **`276.3` tps** | **`261.8` tps** | **`3,863.9` / `245.5` tps** | **`216.5` tps** | **`17,273 MiB`** (`100%` VRAM) | **Winner (`KEEP_UPSTREAM`)** |
+| `alesha-pro/Strata` (`ead3842`, `SM_86`, `0` LoRAs) + `ISTA IQ3_XXS` | `265.1` tps | `268.2` tps | `258.9` tps | `3,566.6` / `225.6` tps | — *(no `gguf_lora`)* | `17,241 MiB` | `-2.90%` decode, `-8.8%` post-16.8K |
+| `Niko1221/Strata` (`7f7dda3` + `12` LoRAs) + `UD-IQ3_S` | `240.3` tps | `236.1` tps | `204.2` tps | `3,461.1` / `180.4` tps | `172.9` tps | `19,843 MiB` | Superseded (`+21.0%` avg gain on `ISTA IQ3_XXS`) |
+
+*(Full shootout receipt: [`artifacts/receipts/alesha_vs_upstream_strata_sm86_shootout.json`](./artifacts/receipts/alesha_vs_upstream_strata_sm86_shootout.json). Note: `alesha-pro/Strata`'s advertised `1000 tps` applies only to lookup-heavy copy/edit `DFlash2` or multi-GPU batch serving; on real single-stream coding, reasoning, and `16.8K` context, upstream `Niko1221/Strata` `7f7dda3` was faster on every workload even with 12 GGUF LoRAs mounted.)*
+
 ### SWE-bench Mini (`SWE-bench_Lite`) & Multi-SWE-bench Mini (8 Languages) — Live GPU `Strata` Evaluation
 
 Evaluated end-to-end on **`20 GB Ampere SM86+ GPU + AVX1 host CPU`** running **`Strata` (`262144` ctx, `q4_0` elastic KV, GPU MTP `spec=2`, Multi-LoRA + `278` KVTC)** across **`28` real official repository issues** (`12` distinct Python repos from `SWE-bench/SWE-bench_Lite` + `16` issues across all 8 languages — Python, C, C++, Go, Rust, Java, TypeScript, JavaScript — from `ByteDance-Seed/Multi-SWE-bench_mini`) with **`0` timeouts** (`13.35 s -> 15.11 s` avg latency vs `188–356 s` on pure CPU). Activating `scientific_full` (`134` LoRAs including `lora-code-polyglot-systems`, `lora-code-polyglot-web-jvm`, `lora-code-concise-diff-apply`, `lora-code-python-multihunk` + `278` `.kvtc` cartridges including Pillar-10 Dev-Docs) lifts **`SWE-bench Mini` resolution to `75.0%` (`9/12`, `+8.3 pp`) while cutting tokens by `-20.6%`**, pushes **8-language `Multi-SWE-bench Mini` clean `git apply` to `93.8%` (`15/16`, `+12.5 pp`)** with **`56.3%` (`9/16`) resolved (`C++ 2/2`, `Go 2/2`, `Rust 2/2`)**, and achieves **`64.3%` (`18/28`) overall verified resolution** (`92.9%` `26/28` clean `git apply`, up from `53.6%` `15/28` on pure CPU):
@@ -103,19 +115,18 @@ Evaluated end-to-end on **`20 GB Ampere SM86+ GPU + AVX1 host CPU`** running **`
 
 *(Full SHA256-verified receipts: [`artifacts/receipts/local_sm86_qwen4_full_eval_receipt.json`](./artifacts/receipts/local_sm86_qwen4_full_eval_receipt.json), [`artifacts/receipts/qwen4_swe_polyglot_ab_receipt.json`](./artifacts/receipts/qwen4_swe_polyglot_ab_receipt.json), and [`artifacts/receipts/qwen4_35b_a3b_training_and_ab_receipt.json`](./artifacts/receipts/qwen4_35b_a3b_training_and_ab_receipt.json).)*
 
-### Terminal-Bench 2.1 (`12` Official Docker Tasks, `1 h / task` — CPU-Only Evaluation)
+### Terminal-Bench 2.1 (`12` Official Docker Tasks — GPU `Strata` vs Pure CPU)
 
-We evaluated `Raw Base` vs `basic` (LoRA-Cartridge Swarm) vs `scientific_full` (+UltraTerminals agent LoRA & re-distilled Super-Mini) across `12` official Harbor Dockerized tasks from `terminal-bench-2-1` with a strict `3600 s` (`1 h`) wall-clock budget per task:
+We evaluated our deployed **GPU `Qwen4-35B-A3B`** (`ISTA-DASLab GSQ-RCO IQ3_XXS` + Dec-7 MTP + `scientific_full` `134` LoRAs / `278` `.kvtc` cartridges at `--lora-scale 0.08` on `Niko1221/Strata 7f7dda3`) alongside earlier CPU-only `Raw Base` vs `basic` vs `scientific_full` ablations across the exact same `12` official Harbor Dockerized tasks from `terminal-bench/terminal-bench-2-1@latest` (`configs/tbench21_12task_manifest.json`, agent `terminus-2`):
 
-| Model | Arm A: Raw Base | Arm B: `basic` (Swarm + KVTC) | Arm C: `scientific_full` (+UltraTerminals) | Token & Turn Efficiency (vs Raw Base) |
+| Model & Backend | Arm A: Raw Base | Arm B: `basic` (Swarm + KVTC) | Arm C: `scientific_full` (+UltraTerminals) | Notes & Efficiency |
 |---|---:|---:|---:|---|
-| **`Qwen3.8-27B`** (`IQ3_XXS-mtp`) | `8.3%` (`1/12`) | **`25.0%` (`3/12`, `3.0×`)** | **`25.0%` (`3/12`, `3.0×`)** | **`-7.0%` tool calls** (`200 -> 186`), **`-4.1%` output tokens** (`28,238 -> 27,093`), newly solved `nginx-request-logging` |
-| **`Inkling-2-Mini`** (`IQ3_S + dspark`, `3.4B` active MoE) | `41.7%` (`5/12`) | **`50.0%` (`6/12`, `+8.3 pp`)** | `41.7%` (`5/12`) *(16/16 on 16-case suite)* | **`-54.0%` output tokens** & **`-32.7%` fewer turns** on the `5` commonly solved tasks |
+| **`Qwen4-35B-A3B`** (`ISTA-DASLab GSQ-RCO IQ3_XXS`, **GPU `Strata`**) | — | — | **`75.0%` (`9/12`)** | `485.1 s` avg/task (`8.1 min`), solved `cancel-async-tasks`, `fix-code-vulnerability`, `fix-git`, `nginx-request-logging`, `openssl-selfsigned-cert`, `sanitize-git-repo`, `password-recovery`, `log-summary-date-ranges`, `regex-log` ([receipt](./artifacts/receipts/qwen4_tbench21_gpu_receipt.json)) |
+| **`Qwen3.8-27B`** (`IQ3_XXS-mtp`, pure CPU) | `8.3%` (`1/12`) | **`25.0%` (`3/12`, `3.0×`)** | **`25.0%` (`3/12`, `3.0×`)** | **`-7.0%` tool calls** (`200 -> 186`), **`-4.1%` output tokens** (`28,238 -> 27,093`), newly solved `nginx-request-logging` |
+| **`Inkling-2-Mini`** (`IQ3_S + dspark`, `3.4B` active MoE, pure CPU) | `41.7%` (`5/12`) | **`50.0%` (`6/12`, `+8.3 pp`)** | `41.7%` (`5/12`) *(16/16 on 16-case suite)* | **`-54.0%` output tokens** & **`-32.7%` fewer turns** on the `5` commonly solved tasks |
 
-> **Why are absolute Terminal-Bench 2.1 pass rates `25%–50%` here? (CPU-Only Speed & Timeout Context)**
-> These Terminal-Bench 2.1 runs were executed on **pure CPU-only inference (no GPU acceleration)** at low single-digit token generation speed (`~2.8` tokens per second on `Qwen3.8-27B` vs `~4.3` tokens per second on `Inkling-2-Mini + dspark`), with a hard **`1 hour` (`3600 s`) timeout per task**.
-> - On `Qwen3.8-27B`, **`7` to `11` out of `12` failures were `AgentTimeoutError` (hitting the 1-hour wall clock mid-debugging)** rather than logic failures. Because `Inkling-2-Mini` activates only `3.4B` MoE parameters, it executed **`2.5–3×` more terminal turns per hour** on CPU.
-> - Under a strict wall-clock budget, **cutting output tokens (`-54.0%` on Inkling's solved tasks) and reducing turn/tool-call count (`-32.7%` turns on Inkling, `-7.0%` tool calls on Qwen)** directly converts timeouts into solved tasks — tripling `Qwen3.8-27B`'s pass rate (`8.3% -> 25.0%`) and pushing `Inkling-2-Mini` to `50.0%` on CPU alone. On a GPU backend (`vLLM` / CUDA / Apple Metal), generation is an order of magnitude faster and wall-clock timeouts vanish.
+> **Why did GPU `Qwen4-35B-A3B` jump to `75.0%` (`9/12`) while pure-CPU runs scored `25%–50%`?**
+> The `Qwen3.8-27B` and `Inkling-2-Mini` rows above were measured on **pure CPU-only inference** (`~2.8–4.3` tokens per second) under a strict `1 h` (`3600 s`) timeout, where `7–11/12` failures on `Qwen3.8-27B` were `AgentTimeoutError`. Running `Qwen4-35B-A3B` (`ISTA-DASLab GSQ-RCO IQ3_XXS`) on **GPU `Strata` (`216.5` tps Gateway / `277.9` tps peak)** eliminates CPU wall-clock bottlenecks and solves **`9/12` (`75.0%`)** of the official Docker tasks in an average of **`8.1` minutes per task**.
 
 ### Science & UltraTerminals Expansion (`scientific_full` Delta Pack — `0` NC)
 
@@ -213,7 +224,7 @@ python install.py --install-dir ./swarm_runtime --with-mlx
 
 | Model (`--model`) | Recommended Default (3-bit) | Higher / Full Quantizations via `--quant` (or interactive menu) |
 |---|---|---|
-| **`Qwen4-35B-A3B`** (`qwen4`) | **`UD-IQ3_S`** (`27.76 GiB`, fits 16 GB VRAM) | `UD-IQ4_XS` (`29.84 GiB`), `UD-Q4_K_M` / `Q4_K_M` (`32.77 GiB`), `UD-Q4_K_XL` (`33.75 GiB`), `UD-Q6_K_XL` (`48.63 GiB`), `Q8_0` (`55.87 GiB`), `BF16` (`105.06 GiB`) |
+| **`Qwen4-35B-A3B`** (`qwen4`) | **`GSQ-RCO-IQ3_XXS`** (`14.47 GiB` + `10.73 GiB` PLE, `100%` VRAM on `20 GB` GPU) / **`UD-IQ3_S`** (`27.76 GiB`) | `GSQ-RCO-IQ2_S` (`13.20 GiB` + PLE), `GSQ-RCO-IQ3_S` (`16.58 GiB` + PLE), `UD-IQ4_XS` (`29.84 GiB`), `UD-Q4_K_M` / `Q4_K_M` (`32.77 GiB`), `UD-Q4_K_XL` (`33.75 GiB`), `UD-Q6_K_XL` (`48.63 GiB`), `Q8_0` (`55.87 GiB`), `BF16` (`105.06 GiB`) |
 | **`Qwen3.8-27B`** (`qwen`) | **`IQ3_XXS-mtp`** (`9.73 GiB`, fits 12–16 GB VRAM) | `IQ3_S-mtp` (`11.29 GiB`), `UD-IQ4_XS` (`13.37 GiB`), `UD-Q4_K_M` / `Q4_K_M` (`15.43 GiB`), `UD-Q4_K_XL` (`16.45 GiB`), `UD-Q6_K_XL` (`23.56 GiB`), `Q8_0` (`27.05 GiB`) |
 | **`Inkling-2-Mini`** (`inkling`) | **`IQ3_S`** (`10.64 GiB`, fits 12–16 GB VRAM) | `UD-IQ4_XS` (`14.65 GiB`), `UD-Q4_K_M` / `Q4_K_M` (`15.47 GiB`), `UD-Q4_K_XL` (`16.42 GiB`), `Q6_K` (`23.00 GiB`), `UD-Q8_K_XL` (`21.30 GiB`), `Q8_0` (`25.91 GiB`) *(broken `UD-Q3_K_XL` is blocked)* |
 
@@ -248,7 +259,7 @@ See **[`docs/en/TRAIN_YOUR_OWN_MODEL.md`](./docs/en/TRAIN_YOUR_OWN_MODEL.md)** f
 
 | Ecosystem Plugin | External Target | LoRA & Cartridge Mechanism |
 |---|---|---|
-| **`strata`** (`--engine strata`) | `Niko1221/Strata` (`7f7dda380ce3`) + `strata_lora` overlay | Applies `gguf_lora.{hpp,cu}` + 13-file CUDA patch (`-DSTRATA_ISA_FLOOR=avx` on AVX1 + SM80+ CUDA), mounts `--lora-scaled` hot-pool + Dec-7 Neural MTP (`--spec 3 --spec-min-p 0.5`) for MoE `Qwen4-35B-A3B` (**`213.4–240.3` tps**, `247.9` engine peak) and `Inkling-2-Mini` (`79.6` tps), and pairs with `SwarmGateway` `.kvtc` injection (`--lora-scale 0.12`). |
+| **`strata`** (`--engine strata`) | `Niko1221/Strata` (`7f7dda380ce3`) + `strata_lora` overlay | Applies `gguf_lora.{hpp,cu}` + 13-file CUDA patch (`-DSTRATA_ISA_FLOOR=avx` on AVX1 + SM80+ CUDA), mounts `--lora-scaled` hot-pool + Dec-7 Neural MTP (`--spec 3 --spec-min-p 0.5`) for MoE `Qwen4-35B-A3B` (`ISTA-DASLab GSQ-RCO IQ3_XXS`: **`258.1–277.9` tps**, `100%` VRAM experts) and `Inkling-2-Mini` (`79.6` tps), and pairs with `SwarmGateway` `.kvtc` injection (`--lora-scale 0.08`). |
 | **`llama.cpp`** (`--engine llama-cpp`) | `ggml-org/llama.cpp` (`llama-server`) | Pins LoRA GGUFs with `--lora-scaled <path>:0.0` (`0` idle FLOPs), hot-swaps scales via `POST /lora-adapters`, injects `--chat-template-file` Inkling Jinja cure, and anchors `[Cartridge Context]` at `first_user_idx` for `100% APC`. |
 | **`vllm`** | `vLLM V1` (`>= 0.11.0`) | Generates `LoRARequest`, composes multi-LoRA Direct-Sum PEFT `safetensors`, passes `E_cart` via `--enable-prompt-embeds`, and enforces `SM86` `awq_marlin` guards. |
 | **`tensorrt-llm`** | `NVIDIA TensorRT-LLM` (`PeftCacheManager`) | Converts single or Direct-Sum GGUF LoRAs to HF/TRT-LLM `adapter_model.safetensors` (`max_abs_diff < 1e-6`), emits `lora_config` task-UID descriptors, and enables `kv_cache_reuse=True`. |

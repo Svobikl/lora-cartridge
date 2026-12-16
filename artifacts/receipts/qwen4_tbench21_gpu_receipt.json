@@ -1,0 +1,122 @@
+{
+  "benchmark": "Terminal-Bench 2.1 (12 official Docker tasks)",
+  "dataset_id": "terminal-bench/terminal-bench-2-1@latest",
+  "manifest": "configs/tbench21_12task_manifest.json",
+  "agent": "terminus-2",
+  "harbor_version": "0.28.0",
+  "generated_at_utc": "2026-12-14T22:12:24Z",
+  "hardware_profile": "20 GB Ampere SM86+ GPU + AVX1 host CPU (local WSL2 Docker)",
+  "model": "ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF (IQ3_XXS + Dec-7 MTP)",
+  "engine": "Niko1221/Strata (7f7dda380ce3 + gguf_lora 12-LoRA CUDA overlay)",
+  "profile": "scientific_full (134 LoRAs + 278 KVTC cartridges, --lora-scale 0.08)",
+  "summary": {
+    "total_tasks": 12,
+    "executed_tasks": 12,
+    "passed_tasks": 9,
+    "pass_rate_pct": 75.0,
+    "agent_timeouts": 2,
+    "total_wall_seconds": 5821.68,
+    "avg_seconds_per_task": 485.14,
+    "total_input_tokens": 1858521,
+    "total_output_tokens": 176884,
+    "retry_note": "openssl-selfsigned-cert retried cleanly after transient docker.io DNS lookup timeout during initial pull (0 agent errors on retry)."
+  },
+  "tasks": {
+    "cancel-async-tasks": {
+      "reward": 1.0,
+      "passed": true,
+      "exception_type": null,
+      "duration_s": 562.92,
+      "input_tokens": 463559,
+      "output_tokens": 39032
+    },
+    "fix-code-vulnerability": {
+      "reward": 1.0,
+      "passed": true,
+      "exception_type": null,
+      "duration_s": 262.0,
+      "input_tokens": 56198,
+      "output_tokens": 3323
+    },
+    "build-cython-ext": {
+      "reward": 0.0,
+      "passed": false,
+      "exception_type": "AgentTimeoutError",
+      "duration_s": 1317.15,
+      "input_tokens": 701708,
+      "output_tokens": 25370
+    },
+    "fix-git": {
+      "reward": 1.0,
+      "passed": true,
+      "exception_type": null,
+      "duration_s": 276.37,
+      "input_tokens": 26264,
+      "output_tokens": 2508
+    },
+    "nginx-request-logging": {
+      "reward": 1.0,
+      "passed": true,
+      "exception_type": null,
+      "duration_s": 214.43,
+      "input_tokens": 32028,
+      "output_tokens": 5389
+    },
+    "configure-git-webserver": {
+      "reward": 0.0,
+      "passed": false,
+      "exception_type": null,
+      "duration_s": 478.43,
+      "input_tokens": 73286,
+      "output_tokens": 8555
+    },
+    "openssl-selfsigned-cert": {
+      "reward": 1.0,
+      "passed": true,
+      "exception_type": null,
+      "duration_s": 167.93,
+      "input_tokens": 37756,
+      "output_tokens": 8768
+    },
+    "sanitize-git-repo": {
+      "reward": 1.0,
+      "passed": true,
+      "exception_type": null,
+      "duration_s": 442.72,
+      "input_tokens": 258424,
+      "output_tokens": 7647
+    },
+    "password-recovery": {
+      "reward": 1.0,
+      "passed": true,
+      "exception_type": null,
+      "duration_s": 522.76,
+      "input_tokens": 97870,
+      "output_tokens": 17263
+    },
+    "log-summary-date-ranges": {
+      "reward": 1.0,
+      "passed": true,
+      "exception_type": null,
+      "duration_s": 211.41,
+      "input_tokens": 72032,
+      "output_tokens": 3666
+    },
+    "regex-log": {
+      "reward": 1.0,
+      "passed": true,
+      "exception_type": null,
+      "duration_s": 361.98,
+      "input_tokens": 21895,
+      "output_tokens": 18244
+    },
+    "sqlite-db-truncate": {
+      "reward": 0.0,
+      "passed": false,
+      "exception_type": "AgentTimeoutError",
+      "duration_s": 1003.58,
+      "input_tokens": 17501,
+      "output_tokens": 37119
+    }
+  }
+}

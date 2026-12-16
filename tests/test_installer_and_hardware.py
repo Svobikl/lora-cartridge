@@ -487,12 +487,12 @@ class TestQwen4InstallerPinAndShards:
         assert dry["llama_cpp"]["commit"] == expected_commit
         dl_pairs = {(d["repo_id"], d["filename"]) for d in dry["planned_downloads"]}
         assert (
-            "unsloth/Qwen4-35B-A3B-GGUF",
-            "UD-IQ3_S/Qwen4-35B-A3B-UD-IQ3_S-00001-of-00002.gguf",
+            "ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF",
+            "Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-00001-of-00002.gguf",
         ) in dl_pairs
         assert (
-            "unsloth/Qwen4-35B-A3B-GGUF",
-            "UD-IQ3_S/Qwen4-35B-A3B-UD-IQ3_S-00002-of-00002.gguf",
+            "ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF",
+            "ngram/Qwen4-35B-A3B-ngram-Q8_0.gguf",
         ) in dl_pairs
         assert not any("Qwen3.8" in fn or "Inkling" in fn for _, fn in dl_pairs)
 
@@ -533,15 +533,15 @@ class TestQwen4InstallerPinAndShards:
         )
         assert res["status"] == "INSTALLED"
         assert (
-            inst_dir / "models" / "qwen4-35b-a3b" / "Qwen4-35B-A3B-UD-IQ3_S-00001-of-00002.gguf"
+            inst_dir / "models" / "qwen4-35b-a3b" / "Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-00001-of-00002.gguf"
         ).is_file()
         assert (
-            inst_dir / "models" / "qwen4-35b-a3b" / "Qwen4-35B-A3B-UD-IQ3_S-00002-of-00002.gguf"
+            inst_dir / "models" / "qwen4-35b-a3b" / "Qwen4-35B-A3B-ngram-Q8_0.gguf"
         ).is_file()
         idx_rewritten = json.loads((inst_dir / "swarm_index.json").read_text(encoding="utf-8"))
         assert (
             idx_rewritten["qwen4_gguf"]
-            == "models/qwen4-35b-a3b/Qwen4-35B-A3B-UD-IQ3_S-00001-of-00002.gguf"
+            == "models/qwen4-35b-a3b/Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-00001-of-00002.gguf"
         )
         assert (
             idx_rewritten["loras"][0]["qwen4_35b_a3b_path"]
@@ -572,8 +572,8 @@ class TestQwen4InstallerPinAndShards:
         )
         basic_pairs = {(d["repo_id"], d["filename"]) for d in dry_basic["planned_downloads"]}
         basic_dests = {d["filename"]: d["dest_rel"] for d in dry_basic["planned_downloads"]}
-        assert ("unsloth/Qwen4-35B-A3B-GGUF", "UD-IQ3_S/Qwen4-35B-A3B-UD-IQ3_S-00001-of-00002.gguf") in basic_pairs
-        assert ("unsloth/Qwen4-35B-A3B-GGUF", "UD-IQ3_S/Qwen4-35B-A3B-UD-IQ3_S-00002-of-00002.gguf") in basic_pairs
+        assert ("ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF", "Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-00001-of-00002.gguf") in basic_pairs
+        assert ("ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF", "ngram/Qwen4-35B-A3B-ngram-Q8_0.gguf") in basic_pairs
         assert ("Svobikl/lora-cartridge", "swarm_index_qwen4.json") in basic_pairs
         assert basic_dests["swarm_index_qwen4.json"] == "swarm_index.json"
         assert ("Svobikl/lora-cartridge", "super_mini_qwen4.tar.gz") in basic_pairs
@@ -673,7 +673,7 @@ class TestQwen4InstallerPinAndShards:
         # Default recommended 3-bit quants across all 3 models
         assert resolve_model_quant("qwen")[0] == "IQ3_XXS-mtp"
         assert resolve_model_quant("inkling")[0] == "IQ3_S"
-        assert resolve_model_quant("qwen4")[0] == "UD-IQ3_S"
+        assert resolve_model_quant("qwen4")[0] == "GSQ-RCO-IQ3_XXS"
 
         # Higher-precision quantizations resolve cleanly
         q4_q, q4_repo, q4_shards = resolve_model_quant("qwen4", "Q8_0")
@@ -739,6 +739,30 @@ class TestQwen4InstallerPinAndShards:
         payload = json.loads(res.stdout)
         assert payload["qwen4_quant"] == "Q8_0"
         assert any("Q8_0/Qwen4-35B-A3B-Q8_0-00001-of-00002.gguf" == d["filename"] for d in payload["planned_downloads"])
+
+    def test_gsq_rco_quant_catalog_and_invalid_quant_edge_case(self) -> None:
+        from cartridge_forge.installer import resolve_model_quant
+
+        ista_q, ista_repo, ista_shards = resolve_model_quant("qwen4", "GSQ-RCO-IQ3_XXS")
+        assert ista_q == "GSQ-RCO-IQ3_XXS"
+        assert ista_repo == "ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF"
+        assert ista_shards == (
+            "Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-00001-of-00002.gguf",
+            "ngram/Qwen4-35B-A3B-ngram-Q8_0.gguf",
+        )
+        ista_s_q, ista_s_repo, ista_s_shards = resolve_model_quant("qwen4", "GSQ-RCO-IQ3_S")
+        assert ista_s_q == "GSQ-RCO-IQ3_S"
+        assert ista_s_repo == "ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF"
+        assert len(ista_s_shards) == 2
+
+        # Negative / invalid edge-case quantizations must fail closed
+        for bad_quant in ("GSQ-RCO-NONEXISTENT", "INVALID_QUANT_999", ""):
+            if bad_quant == "":
+                # Empty string resolves to default recommended quant
+                assert resolve_model_quant("qwen4", bad_quant)[0] == "GSQ-RCO-IQ3_XXS"
+            else:
+                with pytest.raises(ValueError):
+                    resolve_model_quant("qwen4", bad_quant)
 
 
 class TestEngineSelectorAndStrataLaunchers:

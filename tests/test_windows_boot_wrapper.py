@@ -83,7 +83,7 @@ def _build_temp_repo(tmp_path: Path, *, include_czech_lora: bool = False) -> Pat
         (
             "qwen4",
             "strata",
-            "qwen4-35b-a3b-trunk40.gguf",
+            "trunk40.gguf",
             "runtime_swarm/swarm_index_qwen4.json",
             "--qwen4-url http://127.0.0.1:8181",
         ),
@@ -130,8 +130,12 @@ def test_start_local_swarm_dry_run_models(
         assert "--max-context 262144" in out
         assert "--ple-io ram" in out
         assert "--qwen-url http://127.0.0.1:8181" in out
-        mtp_dense = REPO_ROOT / "runtime_engines" / "strata_packs" / "qwen4-trunk40" / "mtp-rt-dec7" / "dense.txt"
-        if mtp_dense.is_file():
+        ista_mtp_dense = REPO_ROOT / "runtime_engines" / "strata_packs" / "qwen4-ista-iq3xxs" / "mtp-rt" / "dense.txt"
+        legacy_mtp_dense = REPO_ROOT / "runtime_engines" / "strata_packs" / "qwen4-trunk40" / "mtp-rt-dec7" / "dense.txt"
+        if ista_mtp_dense.is_file():
+            assert "--mtp runtime_engines/strata_packs/qwen4-ista-iq3xxs/mtp-rt" in out
+            assert "--spec 3 --spec-min-p 0.5" in out
+        elif legacy_mtp_dense.is_file():
             assert "--mtp runtime_engines/strata_packs/qwen4-trunk40/mtp-rt-dec7" in out
             assert "--spec 3 --spec-min-p 0.5" in out
         else:

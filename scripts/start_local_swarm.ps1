@@ -248,12 +248,13 @@ if (-not [string]::IsNullOrWhiteSpace($ModelPath)) {
 
 # Resolve effective backend engine ("strata" vs "llama-cpp")
 $StrataQ4BinFull = Join-Path $ResolvedRepoRoot "runtime_engines\strata-q4-lite-avx-sm86\strata"
+$StrataQ4IstaTrunkFull = Join-Path $ResolvedRepoRoot "runtime_engines\strata_packs\qwen4-ista-iq3xxs\qwen4-ista-iq3xxs-trunk40.gguf"
 $StrataQ4TrunkFull = Join-Path $ResolvedRepoRoot "runtime_engines\strata_packs\qwen4-trunk40\qwen4-35b-a3b-trunk40.gguf"
 $StrataInkBinFull = Join-Path $ResolvedRepoRoot "runtime_engines\strata-inkling-avx-sm86\strata-inkling"
 
 $ResolvedBackend = $BackendEngine
 if ($BackendEngine -eq "auto") {
-    if (($Model -eq "qwen4") -and [string]::IsNullOrWhiteSpace($ModelPath) -and (Test-Path -LiteralPath $StrataQ4BinFull) -and (Test-Path -LiteralPath $StrataQ4TrunkFull)) {
+    if (($Model -eq "qwen4") -and [string]::IsNullOrWhiteSpace($ModelPath) -and (Test-Path -LiteralPath $StrataQ4BinFull) -and ((Test-Path -LiteralPath $StrataQ4IstaTrunkFull) -or (Test-Path -LiteralPath $StrataQ4TrunkFull))) {
         $ResolvedBackend = "strata"
     } elseif (($Model -eq "inkling") -and [string]::IsNullOrWhiteSpace($ModelPath) -and (Test-Path -LiteralPath $StrataInkBinFull)) {
         $ResolvedBackend = "strata"
@@ -282,7 +283,12 @@ $StrataTokenizerRel = ""
 
 switch ($Model) {
     "qwen4" {
-        $DefaultModelRel = "models/qwen4-35b-a3b/Qwen4-35B-A3B-UD-IQ3_S-00001-of-00002.gguf"
+        $IstaGgufFull = Join-Path $ResolvedRepoRoot "models\qwen4-35b-a3b-ista-iq3xxs\Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-00001-of-00002.gguf"
+        $DefaultModelRel = if (Test-Path -LiteralPath $IstaGgufFull) {
+            "models/qwen4-35b-a3b-ista-iq3xxs/Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-00001-of-00002.gguf"
+        } else {
+            "models/qwen4-35b-a3b/Qwen4-35B-A3B-UD-IQ3_S-00001-of-00002.gguf"
+        }
         $SuperMiniRel = "runtime_swarm/super_mini_adapters/lora-super-mini-qwen4-35b-a3b.gguf"
         $LoraDirRel = "runtime_swarm/loras_qwen4_35b_a3b"
         $SwarmIndexRel = "runtime_swarm/swarm_index_qwen4.json"
@@ -293,18 +299,27 @@ switch ($Model) {
         if ($ResolvedBackend -eq "strata") {
             $MaxLoraHotpool = 12
             $StrataBinaryRel = "runtime_engines/strata-q4-lite-avx-sm86/strata"
-            $PackRel = "runtime_engines/strata_packs/qwen4-trunk40/pack"
-            $TrunkRel = "runtime_engines/strata_packs/qwen4-trunk40/qwen4-35b-a3b-trunk40.gguf"
+            $UseIstaPack = Test-Path -LiteralPath $StrataQ4IstaTrunkFull
+            if ($UseIstaPack) {
+                $PackRel = "runtime_engines/strata_packs/qwen4-ista-iq3xxs/pack"
+                $TrunkRel = "runtime_engines/strata_packs/qwen4-ista-iq3xxs/qwen4-ista-iq3xxs-trunk40.gguf"
+                $ProfRel = "runtime_engines/strata_packs/qwen4-ista-iq3xxs/expert-profile.bin"
+                $MtpRel = "runtime_engines/strata_packs/qwen4-ista-iq3xxs/mtp-rt"
+                $StrataTokenizerRel = "runtime_engines/strata_packs/qwen4-ista-iq3xxs/pack/tokenizer"
+            } else {
+                $PackRel = "runtime_engines/strata_packs/qwen4-trunk40/pack"
+                $TrunkRel = "runtime_engines/strata_packs/qwen4-trunk40/qwen4-35b-a3b-trunk40.gguf"
+                $ProfRel = "runtime_engines/strata_packs/qwen4-trunk40/expert-profile.bin"
+                $MtpRel = "runtime_engines/strata_packs/qwen4-trunk40/mtp-rt-dec7"
+                $StrataTokenizerRel = "runtime_engines/strata_packs/qwen4-trunk40/pack/tokenizer"
+            }
             $PleRel = "models/qwen4-35b-a3b/Qwen4-35B-A3B-UD-IQ3_S-00002-of-00002.gguf"
-            $ProfRel = "runtime_engines/strata_packs/qwen4-trunk40/expert-profile.bin"
-            $MtpRel = "runtime_engines/strata_packs/qwen4-trunk40/mtp-rt-dec7"
             $MtpDenseFull = Join-Path $ResolvedRepoRoot (($MtpRel + "/dense.txt").Replace("/", "\"))
             $MtpSpecArgs = if (Test-Path -LiteralPath $MtpDenseFull) {
                 @("--mtp", $MtpRel, "--spec", "3", "--spec-min-p", "0.5")
             } else {
                 @("--spec", "2")
             }
-            $StrataTokenizerRel = "runtime_engines/strata_packs/qwen4-trunk40/pack/tokenizer"
             $RequiredFiles += @(
                 (Join-Path $ResolvedRepoRoot ($StrataBinaryRel.Replace("/", "\"))),
                 (Join-Path $ResolvedRepoRoot ($TrunkRel.Replace("/", "\"))),
@@ -451,7 +466,8 @@ if ($ResolvedBackend -eq "strata") {
     )
 }
 
-$GatewayLoraScaleFlags = if ($ResolvedBackend -eq "strata") { @("--lora-scale", "0.12") } else { @() }
+$StrataLoraScale = if (($Model -eq "qwen4") -and (Test-Path -LiteralPath $StrataQ4IstaTrunkFull)) { "0.08" } else { "0.12" }
+$GatewayLoraScaleFlags = if ($ResolvedBackend -eq "strata") { @("--lora-scale", $StrataLoraScale) } else { @() }
 $GatewayArgs = @(
     "-u",
     "-m", "cartridge_forge.cli",

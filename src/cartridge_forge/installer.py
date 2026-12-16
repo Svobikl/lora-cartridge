@@ -34,10 +34,11 @@ INKLING_GGUF_REPO = "ISTA-DASLab/Inkling-2-Mini-GSQ-RCO-GGUF"
 INKLING_GGUF_FILE = "Inkling-2-Mini-GSQ-RCO-IQ3_S.gguf"
 INKLING_DSPARK_FILE = "dspark-Inkling-2-Mini-Q8_0.gguf"
 
-QWEN4_GGUF_REPO = "unsloth/Qwen4-35B-A3B-GGUF"
+QWEN4_GGUF_REPO = "ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF"
+QWEN4_UNSLOTH_GGUF_REPO = "unsloth/Qwen4-35B-A3B-GGUF"
 QWEN_DEFAULT_QUANT = "IQ3_XXS-mtp"
 INKLING_DEFAULT_QUANT = "IQ3_S"
-QWEN4_DEFAULT_QUANT = "UD-IQ3_S"
+QWEN4_DEFAULT_QUANT = "GSQ-RCO-IQ3_XXS"
 
 QWEN_QUANT_CATALOG: dict[str, dict[str, Any]] = {
     "IQ3_XXS-mtp": {
@@ -144,11 +145,41 @@ INKLING_QUANT_CATALOG: dict[str, dict[str, Any]] = {
 }
 
 QWEN4_QUANT_CATALOG: dict[str, dict[str, Any]] = {
-    "UD-IQ3_S": {
+    "GSQ-RCO-IQ3_XXS": {
         "recommended": True,
         "repo_id": QWEN4_GGUF_REPO,
+        "size_gib": 25.20,
+        "vram_note": "Recommended default — 100% VRAM-resident 3.25-bpw GSQ-RCO + Dec-7 MTP (277.9 tps on 20 GB SM86)",
+        "shards": (
+            "Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-00001-of-00002.gguf",
+            "ngram/Qwen4-35B-A3B-ngram-Q8_0.gguf",
+        ),
+    },
+    "GSQ-RCO-IQ3_S": {
+        "recommended": False,
+        "repo_id": QWEN4_GGUF_REPO,
+        "size_gib": 26.20,
+        "vram_note": "3.50-bpw GSQ-RCO + Dec-7 MTP (24 GB VRAM)",
+        "shards": (
+            "Qwen4-35B-A3B-GSQ-RCO-IQ3_S-00001-of-00002.gguf",
+            "ngram/Qwen4-35B-A3B-ngram-Q8_0.gguf",
+        ),
+    },
+    "GSQ-RCO-IQ2_S": {
+        "recommended": False,
+        "repo_id": QWEN4_GGUF_REPO,
+        "size_gib": 23.20,
+        "vram_note": "Ultra-compact 2.75-bpw GSQ-RCO + Dec-7 MTP (16 GB VRAM)",
+        "shards": (
+            "Qwen4-35B-A3B-GSQ-RCO-IQ2_S-00001-of-00002.gguf",
+            "ngram/Qwen4-35B-A3B-ngram-Q8_0.gguf",
+        ),
+    },
+    "UD-IQ3_S": {
+        "recommended": False,
+        "repo_id": QWEN4_UNSLOTH_GGUF_REPO,
         "size_gib": 27.76,
-        "vram_note": "Recommended default — fits 16 GB VRAM + Q8_0 KV cache (MoE offload)",
+        "vram_note": "Unsloth 3-bit dynamic — fits 16 GB VRAM + Q8_0 KV cache (MoE offload)",
         "shards": (
             "UD-IQ3_S/Qwen4-35B-A3B-UD-IQ3_S-00001-of-00002.gguf",
             "UD-IQ3_S/Qwen4-35B-A3B-UD-IQ3_S-00002-of-00002.gguf",
@@ -156,7 +187,7 @@ QWEN4_QUANT_CATALOG: dict[str, dict[str, Any]] = {
     },
     "UD-IQ4_XS": {
         "recommended": False,
-        "repo_id": QWEN4_GGUF_REPO,
+        "repo_id": QWEN4_UNSLOTH_GGUF_REPO,
         "size_gib": 29.84,
         "vram_note": "4-bit dynamic IQ4_XS (24 GB+ VRAM or hybrid CPU/GPU)",
         "shards": (
@@ -166,7 +197,7 @@ QWEN4_QUANT_CATALOG: dict[str, dict[str, Any]] = {
     },
     "UD-Q4_K_M": {
         "recommended": False,
-        "repo_id": QWEN4_GGUF_REPO,
+        "repo_id": QWEN4_UNSLOTH_GGUF_REPO,
         "size_gib": 32.77,
         "vram_note": "4-bit standard Q4_K_M (24–32 GB VRAM or CPU/RAM)",
         "shards": (
@@ -176,7 +207,7 @@ QWEN4_QUANT_CATALOG: dict[str, dict[str, Any]] = {
     },
     "UD-Q4_K_XL": {
         "recommended": False,
-        "repo_id": QWEN4_GGUF_REPO,
+        "repo_id": QWEN4_UNSLOTH_GGUF_REPO,
         "size_gib": 33.75,
         "vram_note": "4-bit Unsloth Dynamic XL (32–48 GB VRAM or CPU/RAM)",
         "shards": (
@@ -186,7 +217,7 @@ QWEN4_QUANT_CATALOG: dict[str, dict[str, Any]] = {
     },
     "UD-Q6_K_XL": {
         "recommended": False,
-        "repo_id": QWEN4_GGUF_REPO,
+        "repo_id": QWEN4_UNSLOTH_GGUF_REPO,
         "size_gib": 48.63,
         "vram_note": "6-bit Unsloth Dynamic XL (48–64 GB VRAM/unified memory)",
         "shards": (
@@ -196,7 +227,7 @@ QWEN4_QUANT_CATALOG: dict[str, dict[str, Any]] = {
     },
     "Q8_0": {
         "recommended": False,
-        "repo_id": QWEN4_GGUF_REPO,
+        "repo_id": QWEN4_UNSLOTH_GGUF_REPO,
         "size_gib": 55.87,
         "vram_note": "8-bit near-lossless (64 GB+ VRAM/unified memory or server RAM)",
         "shards": (
@@ -206,7 +237,7 @@ QWEN4_QUANT_CATALOG: dict[str, dict[str, Any]] = {
     },
     "BF16": {
         "recommended": False,
-        "repo_id": QWEN4_GGUF_REPO,
+        "repo_id": QWEN4_UNSLOTH_GGUF_REPO,
         "size_gib": 105.06,
         "vram_note": "Full unquantized BF16 reference weights (128 GB+ RAM/VRAM)",
         "shards": (
@@ -270,8 +301,14 @@ _MODEL_QUANT_ALIASES: dict[str, dict[str, str]] = {
         "q8_0": "Q8_0",
     },
     "qwen4": {
-        "default": "UD-IQ3_S",
-        "3bit": "UD-IQ3_S",
+        "default": "GSQ-RCO-IQ3_XXS",
+        "3bit": "GSQ-RCO-IQ3_XXS",
+        "iq3_xxs": "GSQ-RCO-IQ3_XXS",
+        "gsq-rco-iq3_xxs": "GSQ-RCO-IQ3_XXS",
+        "ista-iq3_xxs": "GSQ-RCO-IQ3_XXS",
+        "gsq-rco-iq3_s": "GSQ-RCO-IQ3_S",
+        "iq2_s": "GSQ-RCO-IQ2_S",
+        "gsq-rco-iq2_s": "GSQ-RCO-IQ2_S",
         "iq3_s": "UD-IQ3_S",
         "ud-iq3_s": "UD-IQ3_S",
         "iq4_xs": "UD-IQ4_XS",
@@ -291,8 +328,8 @@ _MODEL_QUANT_ALIASES: dict[str, dict[str, str]] = {
 }
 
 QWEN4_GGUF_SHARDS: tuple[str, str] = (
-    "Qwen4-35B-A3B-UD-IQ3_S-00001-of-00002.gguf",
-    "Qwen4-35B-A3B-UD-IQ3_S-00002-of-00002.gguf",
+    "Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-00001-of-00002.gguf",
+    "ngram/Qwen4-35B-A3B-ngram-Q8_0.gguf",
 )
 
 
@@ -961,9 +998,21 @@ def rewrite_swarm_index_paths(index_path: str | Path, install_dir: str | Path) -
             data["qwen_gguf"], rel_set, by_name, fallback_prefix="models/qwen3.8-27b"
         )
     if isinstance(data.get("qwen4_gguf"), str) and data["qwen4_gguf"]:
-        data["qwen4_gguf"] = _rewrite_portable_path(
+        rewritten_q4 = _rewrite_portable_path(
             data["qwen4_gguf"], rel_set, by_name, fallback_prefix="models/qwen4-35b-a3b"
         )
+        if rewritten_q4 not in rel_set:
+            installed_q4 = sorted(
+                p
+                for p in rel_set
+                if p.startswith("models/qwen4-35b-a3b/")
+                and p.endswith(".gguf")
+                and "ngram" not in p.lower()
+                and ("00001-of-" in p or "00002-of-" not in p)
+            )
+            if installed_q4:
+                rewritten_q4 = installed_q4[0]
+        data["qwen4_gguf"] = rewritten_q4
     if isinstance(data.get("qwen4_gguf_shards"), list):
         data["qwen4_gguf_shards"] = [
             _rewrite_portable_path(s, rel_set, by_name, fallback_prefix="models/qwen4-35b-a3b")

@@ -50,11 +50,11 @@
       "enable_prompt_embeds": true
     },
     "qwen4-35b-a3b": {
-      "repo_id": "unsloth/Qwen4-35B-A3B-GGUF",
-      "filename": "UD-IQ3_S/Qwen4-35B-A3B-UD-IQ3_S-00001-of-00002.gguf",
+      "repo_id": "ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF",
+      "filename": "Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-00001-of-00002.gguf",
       "shard_filenames": [
-        "UD-IQ3_S/Qwen4-35B-A3B-UD-IQ3_S-00001-of-00002.gguf",
-        "UD-IQ3_S/Qwen4-35B-A3B-UD-IQ3_S-00002-of-00002.gguf"
+        "Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-00001-of-00002.gguf",
+        "ngram/Qwen4-35B-A3B-ngram-Q8_0.gguf"
       ],
       "target_subdir": "models/qwen4-35b-a3b",
       "vllm_repo_id": "Qwen/Qwen4-35B-A3B",

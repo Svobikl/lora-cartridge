@@ -106,25 +106,25 @@
       <animate attributeName="opacity" values="0.35;1.0;0.35" dur="1.8s" repeatCount="indefinite"/>
       <animateTransform attributeName="transform" type="scale" values="1;1.28;1" dur="1.8s" additive="sum" repeatCount="indefinite"/>
     </circle>
-    <text x="330" y="110" text-anchor="middle" font-size="11" fill="#A7F3D0" class="mono">Strata 4.92x</text>
+    <text x="330" y="110" text-anchor="middle" font-size="11" fill="#A7F3D0" class="mono">Strata 5.72x</text>
 
-    <text x="52" y="172" font-size="28" fill="#6EE7B7" class="kpi">277.9 tps</text>
-    <text x="220" y="162" font-size="11" fill="#34D399" class="mono">9.65x vs 28.8 tps</text>
+    <text x="52" y="172" font-size="28" fill="#6EE7B7" class="kpi">322.9 tps</text>
+    <text x="220" y="162" font-size="11" fill="#34D399" class="mono">11.21x vs 28.8 tps</text>
     <text x="220" y="178" font-size="10" fill="#94A3B8" class="body">WDDM spill baseline</text>
 
     <!-- Bar 1 -->
     <g class="bar-group" data-bar-row="qwen4-strata">
       <text x="52" y="205" font-size="11" fill="#E2E8F0" class="mono bar-label">Strata AVX1+SM86 (Dec-7 MTP)</text>
       <rect x="52" y="213" width="205" height="15" rx="4" fill="#1E293B" stroke="#334155" stroke-width="0.8" class="bar-track"/>
-      <rect x="52" y="213" width="162.8" height="15" rx="4" fill="url(#barStrataEmerald)" data-bar="qwen4-strata" class="anim-bar"/>
-      <text x="268" y="225" font-size="11" fill="#6EE7B7" class="mono bar-label">277.9 tps</text>
+      <rect x="52" y="213" width="165.5" height="15" rx="4" fill="url(#barStrataEmerald)" data-bar="qwen4-strata" class="anim-bar"/>
+      <text x="268" y="225" font-size="11" fill="#6EE7B7" class="mono bar-label">322.9 tps</text>
     </g>
 
     <!-- Bar 2 -->
     <g class="bar-group" data-bar-row="qwen4-llama-tuned">
       <text x="52" y="249" font-size="11" fill="#CBD5E1" class="mono bar-label">llama.cpp Tuned (AD-36/37)</text>
       <rect x="52" y="257" width="205" height="15" rx="4" fill="#1E293B" stroke="#334155" stroke-width="0.8" class="bar-track"/>
-      <rect x="52" y="257" width="33.1" height="15" rx="4" fill="url(#barLlamaViolet)" data-bar="qwen4-llama-tuned" class="anim-bar"/>
+      <rect x="52" y="257" width="28.9" height="15" rx="4" fill="url(#barLlamaViolet)" data-bar="qwen4-llama-tuned" class="anim-bar"/>
       <text x="268" y="269" font-size="11" fill="#DDD6FE" class="mono bar-label">56.5 tps</text>
     </g>
 
@@ -132,11 +132,11 @@
     <g class="bar-group" data-bar-row="qwen4-llama-baseline">
       <text x="52" y="293" font-size="11" fill="#94A3B8" class="mono bar-label">llama.cpp Baseline (spill)</text>
       <rect x="52" y="301" width="205" height="14" rx="4" fill="#1E293B" stroke="#334155" stroke-width="0.8" class="bar-track"/>
-      <rect x="52" y="301" width="16.9" height="14" rx="4" fill="url(#barLlamaMuted)" data-bar="qwen4-llama-baseline" class="anim-bar"/>
+      <rect x="52" y="301" width="14.8" height="14" rx="4" fill="url(#barLlamaMuted)" data-bar="qwen4-llama-baseline" class="anim-bar"/>
       <text x="268" y="312" font-size="11" fill="#94A3B8" class="mono bar-label">28.8 tps</text>
     </g>
 
-    <text x="52" y="340" font-size="10" fill="#A7F3D0" class="mono">219.4 ms TTFT · 245.5 tps &gt;16.8K · 17273 MiB</text>
+    <text x="52" y="340" font-size="10" fill="#A7F3D0" class="mono">277.3 ms TTFT · 245.5 tps &gt;16.8K · 17381 MiB</text>
   </g>
 
   <!-- ==================== CARD 2: Inkling-2-Mini ==================== -->
@@ -160,7 +160,7 @@
     <g class="bar-group" data-bar-row="inkling-strata">
       <text x="438" y="205" font-size="11" fill="#E2E8F0" class="mono bar-label">strata-inkling (FP8 KV)</text>
       <rect x="438" y="213" width="205" height="15" rx="4" fill="#1E293B" stroke="#334155" stroke-width="0.8" class="bar-track"/>
-      <rect x="438" y="213" width="46.6" height="15" rx="4" fill="url(#barStrataCyan)" data-bar="inkling-strata" class="anim-bar"/>
+      <rect x="438" y="213" width="40.8" height="15" rx="4" fill="url(#barStrataCyan)" data-bar="inkling-strata" class="anim-bar"/>
       <text x="654" y="225" font-size="11" fill="#7DD3FC" class="mono bar-label">79.6 tps</text>
     </g>
 
@@ -168,7 +168,7 @@
     <g class="bar-group" data-bar-row="inkling-llama">
       <text x="438" y="249" font-size="11" fill="#CBD5E1" class="mono bar-label">llama.cpp CUDA (AD-37)</text>
       <rect x="438" y="257" width="205" height="15" rx="4" fill="#1E293B" stroke="#334155" stroke-width="0.8" class="bar-track"/>
-      <rect x="438" y="257" width="27.1" height="15" rx="4" fill="url(#barLlamaViolet)" data-bar="inkling-llama" class="anim-bar"/>
+      <rect x="438" y="257" width="23.7" height="15" rx="4" fill="url(#barLlamaViolet)" data-bar="inkling-llama" class="anim-bar"/>
       <text x="654" y="269" font-size="11" fill="#DDD6FE" class="mono bar-label">46.2 tps</text>
     </g>
 
@@ -176,7 +176,7 @@
     <g class="bar-group" data-bar-row="inkling-post15k">
       <text x="438" y="293" font-size="11" fill="#94A3B8" class="mono bar-label">strata-inkling (&gt;15K ctx)</text>
       <rect x="438" y="301" width="205" height="14" rx="4" fill="#1E293B" stroke="#334155" stroke-width="0.8" class="bar-track"/>
-      <rect x="438" y="301" width="39.7" height="14" rx="4" fill="#0EA5E9" fill-opacity="0.72" data-bar="inkling-post15k" class="anim-bar"/>
+      <rect x="438" y="301" width="34.7" height="14" rx="4" fill="#0EA5E9" fill-opacity="0.72" data-bar="inkling-post15k" class="anim-bar"/>
       <text x="654" y="312" font-size="11" fill="#BAE6FD" class="mono bar-label">67.8 tps</text>
     </g>
 
@@ -204,7 +204,7 @@
     <g class="bar-group" data-bar-row="qwen38-llama-fast">
       <text x="824" y="205" font-size="11" fill="#E2E8F0" class="mono bar-label">llama.cpp 100% VRAM MTP</text>
       <rect x="824" y="213" width="205" height="15" rx="4" fill="#1E293B" stroke="#334155" stroke-width="0.8" class="bar-track"/>
-      <rect x="824" y="213" width="25.7" height="15" rx="4" fill="url(#barLlamaViolet)" data-bar="qwen38-llama-fast" class="anim-bar"/>
+      <rect x="824" y="213" width="22.5" height="15" rx="4" fill="url(#barLlamaViolet)" data-bar="qwen38-llama-fast" class="anim-bar"/>
       <text x="1040" y="225" font-size="11" fill="#DDD6FE" class="mono bar-label">43.9 tps</text>
     </g>
 
@@ -212,7 +212,7 @@
     <g class="bar-group" data-bar-row="qwen38-llama-post16k">
       <text x="824" y="249" font-size="11" fill="#CBD5E1" class="mono bar-label">llama.cpp (&gt;16.8K ctx)</text>
       <rect x="824" y="257" width="205" height="15" rx="4" fill="#1E293B" stroke="#334155" stroke-width="0.8" class="bar-track"/>
-      <rect x="824" y="257" width="31.4" height="15" rx="4" fill="#8B5CF6" fill-opacity="0.85" data-bar="qwen38-llama-post16k" class="anim-bar"/>
+      <rect x="824" y="257" width="27.5" height="15" rx="4" fill="#8B5CF6" fill-opacity="0.85" data-bar="qwen38-llama-post16k" class="anim-bar"/>
       <text x="1040" y="269" font-size="11" fill="#EDE9FE" class="mono bar-label">53.6 tps</text>
     </g>
 
@@ -245,11 +245,11 @@
   <g class="bar-group" data-row="qwen4-strata">
     <rect x="46" y="440" width="660" height="28" rx="6" fill="#0B241E" fill-opacity="0.72" class="bar-track"/>
     <text x="54" y="458" font-size="11" fill="#6EE7B7" class="mono bar-label">Qwen4 · Strata</text>
-    <text x="250" y="458" font-size="11" fill="#ECFDF5" class="mono">277.9 tps</text>
+    <text x="250" y="458" font-size="11" fill="#ECFDF5" class="mono">322.9 tps</text>
     <text x="345" y="458" font-size="11" fill="#6EE7B7" class="mono">245.5 tps</text>
     <text x="445" y="458" font-size="11" fill="#A7F3D0" class="mono">3863.9 tps</text>
-    <text x="545" y="458" font-size="11" fill="#CBD5E1" class="mono">219.4 ms</text>
-    <text x="632" y="458" font-size="11" fill="#CBD5E1" class="mono">17273 MiB</text>
+    <text x="545" y="458" font-size="11" fill="#CBD5E1" class="mono">277.3 ms</text>
+    <text x="632" y="458" font-size="11" fill="#CBD5E1" class="mono">17381 MiB</text>
   </g>
 
   <g class="bar-group" data-row="qwen4-llama">

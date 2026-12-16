@@ -315,8 +315,27 @@ switch ($Model) {
             }
             $PleRel = "models/qwen4-35b-a3b/Qwen4-35B-A3B-UD-IQ3_S-00002-of-00002.gguf"
             $MtpDenseFull = Join-Path $ResolvedRepoRoot (($MtpRel + "/dense.txt").Replace("/", "\"))
-            $MtpSpecArgs = if (Test-Path -LiteralPath $MtpDenseFull) {
-                @("--mtp", $MtpRel, "--spec", "3", "--spec-min-p", "0.5")
+            $Dflash2Rel = if ($UseIstaPack) {
+                "runtime_engines/strata_packs/qwen4-ista-iq3xxs/dflash2/dflash2-q4_0-sel4.pack"
+            } else {
+                ""
+            }
+            $Dflash2Full = if ($Dflash2Rel) { Join-Path $ResolvedRepoRoot ($Dflash2Rel.Replace("/", "\")) } else { "" }
+            $DraftVocabRel = "$MtpRel/draft_vocab.bin"
+            $DraftVocabFull = Join-Path $ResolvedRepoRoot ($DraftVocabRel.Replace("/", "\"))
+            $UseDflash2 = ($Dflash2Full -and (Test-Path -LiteralPath $Dflash2Full) -and (Test-Path -LiteralPath $DraftVocabFull))
+            $MtpSpecArgs = if ($UseDflash2) {
+                @(
+                    "--draft", "dflash2",
+                    "--draft-model", $Dflash2Rel,
+                    "--draft-tap", "block-input",
+                    "--draft-fallback", "none",
+                    "--mtp-draft-vocab", $DraftVocabRel,
+                    "--spec", "6",
+                    "--draft-conf", "0.35"
+                )
+            } elseif (Test-Path -LiteralPath $MtpDenseFull) {
+                @("--mtp", $MtpRel, "--spec", "6")
             } else {
                 @("--spec", "2")
             }
@@ -560,6 +579,7 @@ try {
         $cfgObj = [ordered]@{
             exe = "$WslRepoRoot/$StrataBinaryRel"
             log = $StrataEngLogWsl
+            drafting = "manual"
             args = $StrataEngineArgs
             gpu = @(0)
             env = @{
@@ -581,9 +601,11 @@ try {
         $launcherLines = @(
             "#!/usr/bin/env bash",
             "set -euo pipefail",
+            "ulimit -l unlimited 2>/dev/null || true",
             "cd '$WslRepoRoot'",
-            "export LD_LIBRARY_PATH=""`$HOME/.local/mamba/envs/cuda126/lib:`${LD_LIBRARY_PATH:-}""",
-            "PYBIN=""`$HOME/.venvs/czech-sft/bin/python""",
+            "USER_HOME=""`$(getent passwd 1000 | cut -d: -f6 || echo `$HOME)""",
+            "export LD_LIBRARY_PATH=""`${USER_HOME}/.local/mamba/envs/cuda126/lib:`${LD_LIBRARY_PATH:-}""",
+            "PYBIN=""`${USER_HOME}/.venvs/czech-sft/bin/python""",
             "if [ ! -x ""`$PYBIN"" ]; then PYBIN=python3; fi",
             "export PYTHONPATH='$WslRepoRoot/runtime_engines/strata-src/terminal'",
             "exec ""`$PYBIN"" -m serve.server --engine strata --config '$StrataCfgWsl' --host 127.0.0.1 --port $ServerPort --no-api-key$tokClause"
@@ -592,7 +614,7 @@ try {
         [System.IO.File]::WriteAllText($LauncherWin, $launcherContent, (New-Object System.Text.UTF8Encoding($false)))
 
         $srvProc = Start-Process -FilePath "wsl.exe" `
-            -ArgumentList "-d Ubuntu -- bash ""$LauncherWsl""" `
+            -ArgumentList "-d Ubuntu -u root -- bash ""$LauncherWsl""" `
             -WorkingDirectory $ResolvedRepoRoot `
             -RedirectStandardOutput $SrvOutLog `
             -RedirectStandardError $SrvErrLog `

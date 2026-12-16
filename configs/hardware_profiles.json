@@ -56,6 +56,8 @@
         "Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-00001-of-00002.gguf",
         "ngram/Qwen4-35B-A3B-ngram-Q8_0.gguf"
       ],
+      "dflash2_repo_id": "SuperLogic/Qwen4-35B-A3B-Dflash2-GGUF",
+      "dflash2_filename": "dflash2/dflash2-q4_0-sel4.pack",
       "target_subdir": "models/qwen4-35b-a3b",
       "vllm_repo_id": "Qwen/Qwen4-35B-A3B",
       "vllm_quantization": "awq_marlin",

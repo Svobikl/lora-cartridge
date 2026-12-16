@@ -1,0 +1,61 @@
+{
+  "benchmark": "Qwen4-35B-A3B DFlash2 vs Dec-7 MTP + RLIMIT_MEMLOCK=unlimited A/B Shootout",
+  "generated_at_utc": "2026-12-16T22:10:00Z",
+  "hardware_profile": "20 GB Ampere SM86+ GPU + AVX1 host CPU (WSL2)",
+  "model": "ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF (IQ3_XXS, 10240/10240 experts in VRAM)",
+  "engine": "Niko1221/Strata (7f7dda380ce3 + gguf_lora 12-LoRA CUDA overlay)",
+  "dflash2_pack": "dflash2-q4_0-sel4.pack (222,655,488 B, DF2P v1, Q4_0 weights + Q4_0 selector codebooks, 399 MiB VRAM)",
+  "winner": "dflash2_real_memlock",
+  "arms": {
+    "mtp_spec3_no_memlock": {
+      "flags": "--mtp mtp-rt --spec 3 --spec-min-p 0.5",
+      "memlock": "64 MiB (default)",
+      "peak_vram_mib": 17578,
+      "fast_code_sse_tps": 222.58,
+      "think_math_pell_tps": 211.82,
+      "greedy_lru_code_tps": 223.22,
+      "code_copy_edit_tps": 250.48,
+      "core_4task_mean_tps": 227.03,
+      "long_22k_prefill_tps": 3617.0,
+      "long_22k_decode_tps": 98.65
+    },
+    "mtp_spec6_memlock": {
+      "flags": "--mtp mtp-rt --spec 6",
+      "memlock": "unlimited (PLE 10.7 GiB + expert arena 11.28 GiB mlock-pinned in RAM)",
+      "peak_vram_mib": 17602,
+      "fast_code_sse_tps": 259.21,
+      "think_math_pell_tps": 208.75,
+      "greedy_lru_code_tps": 221.04,
+      "code_copy_edit_tps": 296.80,
+      "core_4task_mean_tps": 246.45,
+      "long_22k_prefill_tps": 3693.3,
+      "long_22k_decode_tps": 120.63
+    },
+    "dflash2_real_memlock": {
+      "flags": "--draft dflash2 --draft-model dflash2-q4_0-sel4.pack --draft-tap block-input --draft-fallback none --mtp-draft-vocab draft_vocab.bin --spec 6 --draft-conf 0.35",
+      "drafting_config": "manual",
+      "memlock": "unlimited (PLE 10.7 GiB + expert arena 11.28 GiB mlock-pinned in RAM)",
+      "peak_vram_mib": 17381,
+      "fast_code_sse_tps": 322.93,
+      "think_math_pell_tps": 246.75,
+      "greedy_lru_code_tps": 270.25,
+      "code_copy_edit_tps": 288.67,
+      "core_4task_mean_tps": 282.15,
+      "long_22k_prefill_tps": 3818.8,
+      "long_22k_decode_tps": 101.00,
+      "acceptance_rates": {
+        "fast_code_sse": "208/232 (89.7%)",
+        "think_math_pell": "268/379 (70.7%)",
+        "greedy_lru_code": "286/392 (73.0%)",
+        "code_copy_edit": "304/367 (82.8%)",
+        "long_22k": "150/180 (83.3%)"
+      }
+    }
+  },
+  "speedup_summary": {
+    "dflash2_vs_mtp_spec3_fast_code_pct": 45.08,
+    "dflash2_vs_mtp_spec3_4task_mean_pct": 24.28,
+    "dflash2_vs_mtp_spec6_4task_mean_pct": 14.49,
+    "vram_savings_vs_mtp_spec6_mib": 221
+  }
+}

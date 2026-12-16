@@ -59,15 +59,15 @@
     }
   },
   "qwen4_strata": {
-    "engine": "strata (q4_lite AVX1 + SM86, ISTA-DASLab GSQ-RCO IQ3_XXS, 100% VRAM + Dec-7 MTP spec=3, q4_0 elastic KV, RAM PLE)",
+    "engine": "strata (q4_lite AVX1 + SM86, ISTA-DASLab GSQ-RCO IQ3_XXS, 100% VRAM + DFlash2 spec=6 + MEMLOCK=unlimited, q4_0 elastic KV, RAM PLE)",
     "ctx_size": 262144,
-    "boot_s": 143.2,
+    "boot_s": 82.5,
     "loaded_lora_count": 12,
-    "vram_idle_mib": 17219,
-    "vram_peak_mib": 17273,
-    "mtp_drafter_vram_mib": 541,
+    "vram_idle_mib": 17310,
+    "vram_peak_mib": 17381,
+    "dflash2_drafter_vram_mib": 399,
     "resident_expert_slots": 10240,
-    "mean_4_workload_decode_tps": 258.13,
+    "mean_4_workload_decode_tps": 282.15,
     "gateway_multilora_kvtc_decode_tps": 216.5,
     "swarm_gateway_lora_kvtc": {
       "supports_runtime_lora": true,
@@ -95,10 +95,10 @@
       "selected_cartridges_count": 1
     },
     "fast_decode_lora_kvtc": {
-      "ttft_ms": 219.38,
-      "decode_tps": 277.91,
-      "engine_predicted_tps": 276.3,
-      "draft_accept_pct": 86.67,
+      "ttft_ms": 277.3,
+      "decode_tps": 322.93,
+      "engine_predicted_tps": 318.2,
+      "draft_accept_pct": 89.66,
       "completion_tokens": 256
     },
     "thinking_decode_lora_kvtc": {
@@ -117,13 +117,13 @@
   "per_model_summary": {
     "qwen4-35b-a3b": {
       "winner_engine": "strata",
-      "strata_decode_tps": 277.91,
-      "strata_4_workload_mean_tps": 258.13,
+      "strata_decode_tps": 322.93,
+      "strata_4_workload_mean_tps": 282.15,
       "strata_gateway_3lora_kvtc_tps": 216.5,
       "llama_zero_spill_decode_tps": 56.46,
-      "speedup_vs_tuned_llama_x": 4.92,
-      "speedup_mean_vs_tuned_llama_x": 4.57,
-      "speedup_vs_original_28_81_baseline_x": 9.65
+      "speedup_vs_tuned_llama_x": 5.72,
+      "speedup_mean_vs_tuned_llama_x": 5.00,
+      "speedup_vs_original_28_81_baseline_x": 11.21
     },
     "inkling-2-mini": {
       "winner_engine": "strata-inkling",

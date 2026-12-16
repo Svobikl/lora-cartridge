@@ -130,14 +130,21 @@ def test_start_local_swarm_dry_run_models(
         assert "--max-context 262144" in out
         assert "--ple-io ram" in out
         assert "--qwen-url http://127.0.0.1:8181" in out
+        ista_df2 = REPO_ROOT / "runtime_engines" / "strata_packs" / "qwen4-ista-iq3xxs" / "dflash2" / "dflash2-q4_0-sel4.pack"
+        ista_vocab = REPO_ROOT / "runtime_engines" / "strata_packs" / "qwen4-ista-iq3xxs" / "mtp-rt" / "draft_vocab.bin"
         ista_mtp_dense = REPO_ROOT / "runtime_engines" / "strata_packs" / "qwen4-ista-iq3xxs" / "mtp-rt" / "dense.txt"
         legacy_mtp_dense = REPO_ROOT / "runtime_engines" / "strata_packs" / "qwen4-trunk40" / "mtp-rt-dec7" / "dense.txt"
-        if ista_mtp_dense.is_file():
+        if ista_df2.is_file() and ista_vocab.is_file():
+            assert "--draft dflash2" in out
+            assert "--draft-model runtime_engines/strata_packs/qwen4-ista-iq3xxs/dflash2/dflash2-q4_0-sel4.pack" in out
+            assert "--draft-tap block-input --draft-fallback none" in out
+            assert "--spec 6 --draft-conf 0.35" in out
+        elif ista_mtp_dense.is_file():
             assert "--mtp runtime_engines/strata_packs/qwen4-ista-iq3xxs/mtp-rt" in out
-            assert "--spec 3 --spec-min-p 0.5" in out
+            assert "--spec 6" in out
         elif legacy_mtp_dense.is_file():
             assert "--mtp runtime_engines/strata_packs/qwen4-trunk40/mtp-rt-dec7" in out
-            assert "--spec 3 --spec-min-p 0.5" in out
+            assert "--spec 6" in out
         else:
             assert "--spec 2" in out
     elif model_key == "qwen38":
@@ -333,11 +340,32 @@ def test_start_local_swarm_mtp_dec7_toggle_and_incomplete_dir_fallback(tmp_path:
     assert "--mtp " not in proc_fallback.stdout
     assert "--spec 2" in proc_fallback.stdout
 
-    # Positive case: valid mtp-rt-dec7/dense.txt activates --mtp ... --spec 3 --spec-min-p 0.5
+    # Positive case: valid mtp-rt-dec7/dense.txt activates --mtp ... --spec 6
     (incomplete_mtp / "dense.txt").write_text("fc_embedding.weight q8_0 2048 2048 0 142606336\n", encoding="utf-8")
     proc_mtp = _run_ps(START_SCRIPT, "-DryRun", "-Model", "qwen4", "-RepoRoot", str(fake_repo))
     assert proc_mtp.returncode == 0, proc_mtp.stderr
     assert "--mtp runtime_engines/strata_packs/qwen4-trunk40/mtp-rt-dec7" in proc_mtp.stdout
-    assert "--spec 3 --spec-min-p 0.5" in proc_mtp.stdout
+    assert "--spec 6" in proc_mtp.stdout
+
+    # Positive & negative edge case for ISTA DFlash2 pack: requires both pack and draft_vocab.bin
+    ista_root = fake_repo / "runtime_engines" / "strata_packs" / "qwen4-ista-iq3xxs"
+    (ista_root / "pack" / "tokenizer").mkdir(parents=True, exist_ok=True)
+    (ista_root / "qwen4-ista-iq3xxs-trunk40.gguf").write_bytes(b"GGUF")
+    (ista_root / "expert-profile.bin").write_bytes(b"STRP")
+    (ista_root / "mtp-rt").mkdir(parents=True, exist_ok=True)
+    (ista_root / "mtp-rt" / "dense.txt").write_text("fc_embedding.weight q8_0 2048 2048 0 142606336\n", encoding="utf-8")
+    (ista_root / "dflash2").mkdir(parents=True, exist_ok=True)
+    (ista_root / "dflash2" / "dflash2-q4_0-sel4.pack").write_bytes(b"DF2P\x01\x00\x00\x00")
+    # Missing draft_vocab.bin must fail closed to MTP --spec 6
+    proc_no_vocab = _run_ps(START_SCRIPT, "-DryRun", "-Model", "qwen4", "-RepoRoot", str(fake_repo))
+    assert proc_no_vocab.returncode == 0, proc_no_vocab.stderr
+    assert "--draft dflash2" not in proc_no_vocab.stdout
+    assert "--mtp runtime_engines/strata_packs/qwen4-ista-iq3xxs/mtp-rt" in proc_no_vocab.stdout
+    # With draft_vocab.bin present, DFlash2 activates as default
+    (ista_root / "mtp-rt" / "draft_vocab.bin").write_bytes(b"VOCAB")
+    proc_df2 = _run_ps(START_SCRIPT, "-DryRun", "-Model", "qwen4", "-RepoRoot", str(fake_repo))
+    assert proc_df2.returncode == 0, proc_df2.stderr
+    assert "--draft dflash2" in proc_df2.stdout
+    assert "--spec 6 --draft-conf 0.35" in proc_df2.stdout
 
 

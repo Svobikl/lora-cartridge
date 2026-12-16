@@ -67,20 +67,19 @@ def test_generate_engine_shootout_svg_from_receipt(tmp_path: Path) -> None:
     assert forbidden_win_home not in raw
     assert not forbidden_sku_re.search(raw)
 
-    # Real empirical 262K shootout numbers across all 3 models (ISTA-DASLab GSQ-RCO IQ3_XXS + Dec-7 MTP)
+    # Real empirical 262K shootout numbers across all 3 models (ISTA-DASLab GSQ-RCO IQ3_XXS + DFlash2 + MEMLOCK)
     for token in (
         "Qwen4-35B-A3B",
         "3B",
         "Strata",
-        "Dec-7 MTP",
-        "277.9 tps",
+        "322.9 tps",
         "245.5 tps",
         "3863.9 tps",
-        "219.4 ms",
-        "17273 MiB",
-        "4.92x",
+        "277.3 ms",
+        "17381 MiB",
+        "5.72x",
         "56.5 tps",
-        "9.65x",
+        "11.21x",
         "28.8 tps",
         "Inkling-2-Mini",
         "strata-inkling",
@@ -112,9 +111,9 @@ def test_generate_engine_shootout_svg_reflects_receipt_changes(tmp_path: Path) -
     base_bar = next(e for e in base_xml.iter() if e.attrib.get("data-bar") == "qwen4-strata")
 
     custom = json.loads(SHOOTOUT_RECEIPT.read_text(encoding="utf-8"))
-    custom["qwen4_strata"]["fast_decode_lora_kvtc"]["decode_tps"] = 292.4
-    custom["per_model_summary"]["qwen4-35b-a3b"]["strata_decode_tps"] = 292.4
-    custom["per_model_summary"]["qwen4-35b-a3b"]["speedup_vs_tuned_llama_x"] = 5.18
+    custom["qwen4_strata"]["fast_decode_lora_kvtc"]["decode_tps"] = 355.0
+    custom["per_model_summary"]["qwen4-35b-a3b"]["strata_decode_tps"] = 355.0
+    custom["per_model_summary"]["qwen4-35b-a3b"]["speedup_vs_tuned_llama_x"] = 6.29
     custom_receipt = tmp_path / "custom_shootout.json"
     custom_receipt.write_text(json.dumps(custom), encoding="utf-8")
 
@@ -123,8 +122,8 @@ def test_generate_engine_shootout_svg_reflects_receipt_changes(tmp_path: Path) -
     validate_svg_file(custom_svg, require_shootout=True)
 
     custom_txt = custom_svg.read_text(encoding="utf-8")
-    assert "292.4 tps" in custom_txt
-    assert "5.18x" in custom_txt
+    assert "355.0 tps" in custom_txt
+    assert "6.29x" in custom_txt
     custom_xml = ET.fromstring(custom_txt)
     custom_bar = next(e for e in custom_xml.iter() if e.attrib.get("data-bar") == "qwen4-strata")
     assert float(custom_bar.attrib["width"]) > float(base_bar.attrib["width"])

@@ -494,12 +494,19 @@ class TestQwen4InstallerPinAndShards:
             "ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF",
             "ngram/Qwen4-35B-A3B-ngram-Q8_0.gguf",
         ) in dl_pairs
+        assert (
+            "SuperLogic/Qwen4-35B-A3B-Dflash2-GGUF",
+            "dflash2/dflash2-q4_0-sel4.pack",
+        ) in dl_pairs
         assert not any("Qwen3.8" in fn or "Inkling" in fn for _, fn in dl_pairs)
 
         def fake_download(repo_id: str, repo_type: str, filename: str, dest_path: Path) -> Path:
             dest_path.parent.mkdir(parents=True, exist_ok=True)
             if filename.endswith(".gguf"):
                 dest_path.write_bytes(b"GGUF_SHARD")
+                return dest_path
+            if filename.endswith(".pack"):
+                dest_path.write_bytes(b"DF2P\x01\x00\x00\x00")
                 return dest_path
             if filename in {"swarm_index.json", "swarm_index_qwen4.json"}:
                 dest_path.write_text(
@@ -1004,6 +1011,9 @@ class TestEngineSelectorAndStrataLaunchers:
             dest_path.parent.mkdir(parents=True, exist_ok=True)
             if filename.endswith(".gguf"):
                 dest_path.write_bytes(b"GGUF_STUB")
+                return dest_path
+            if filename.endswith(".pack"):
+                dest_path.write_bytes(b"DF2P\x01\x00\x00\x00")
                 return dest_path
             if filename in {"swarm_index.json", "swarm_index_qwen4.json"}:
                 dest_path.write_text(

@@ -36,6 +36,8 @@ INKLING_DSPARK_FILE = "dspark-Inkling-2-Mini-Q8_0.gguf"
 
 QWEN4_GGUF_REPO = "ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF"
 QWEN4_UNSLOTH_GGUF_REPO = "unsloth/Qwen4-35B-A3B-GGUF"
+QWEN4_DFLASH2_REPO = "SuperLogic/Qwen4-35B-A3B-Dflash2-GGUF"
+QWEN4_DFLASH2_FILE = "dflash2/dflash2-q4_0-sel4.pack"
 QWEN_DEFAULT_QUANT = "IQ3_XXS-mtp"
 INKLING_DEFAULT_QUANT = "IQ3_S"
 QWEN4_DEFAULT_QUANT = "GSQ-RCO-IQ3_XXS"
@@ -149,7 +151,7 @@ QWEN4_QUANT_CATALOG: dict[str, dict[str, Any]] = {
         "recommended": True,
         "repo_id": QWEN4_GGUF_REPO,
         "size_gib": 25.20,
-        "vram_note": "Recommended default — 100% VRAM-resident 3.25-bpw GSQ-RCO + Dec-7 MTP (277.9 tps on 20 GB SM86)",
+        "vram_note": "Recommended default — 100% VRAM-resident 3.25-bpw GSQ-RCO + DFlash2 (322.9 tps on 20 GB SM86)",
         "shards": (
             "Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-00001-of-00002.gguf",
             "ngram/Qwen4-35B-A3B-ngram-Q8_0.gguf",
@@ -1296,6 +1298,14 @@ def _append_qwen4_download_items(
             shard_fname,
             f"{qwen4['target_subdir']}/{PurePosixPath(shard_fname).name}",
         )
+    df2_repo = str(qwen4.get("dflash2_repo_id") or QWEN4_DFLASH2_REPO)
+    df2_file = str(qwen4.get("dflash2_filename") or QWEN4_DFLASH2_FILE)
+    append_item(
+        df2_repo,
+        "model",
+        df2_file,
+        f"{qwen4['target_subdir']}/dflash2/{PurePosixPath(df2_file).name}",
+    )
 
 
 def _append_qwen4_only_dataset_items(
@@ -1810,12 +1820,16 @@ def _build_qwen4_launcher_entry(
     _q4_q, _q4_repo, q4_shards = resolve_model_quant("qwen4", selected_quants.get("qwen4"))
     q4_sub = upstream["qwen4-35b-a3b"]["target_subdir"]
     shard_rels = [f"{q4_sub}/{PurePosixPath(s).name}" for s in q4_shards]
+    df2_file = str(upstream["qwen4-35b-a3b"].get("dflash2_filename") or QWEN4_DFLASH2_FILE)
+    dflash2_rel = f"{q4_sub}/dflash2/{PurePosixPath(df2_file).name}"
     q4_rel = str(swarm_data.get("qwen4_gguf") or shard_rels[0])
     q4_hot = _collect_hotpool_entries(dest_root, swarm_data, "qwen4")
     model_info = {
         "engine": engine,
         "gguf": q4_rel,
         "shards": shard_rels,
+        "dflash2_pack": dflash2_rel,
+        "drafting": "manual",
         "lora_dir": "loras_qwen4_35b_a3b",
         "port": port,
     }
@@ -1860,6 +1874,18 @@ def _build_qwen4_launcher_entry(
         "262144",
         "--kv",
         "q4_0",
+        "--draft",
+        "dflash2",
+        "--draft-model",
+        dflash2_rel,
+        "--draft-tap",
+        "block-input",
+        "--draft-fallback",
+        "none",
+        "--spec",
+        "6",
+        "--draft-conf",
+        "0.35",
         "--vram-reserve-mib",
         "768",
         "--lora-scaled",

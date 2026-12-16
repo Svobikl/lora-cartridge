@@ -66,7 +66,7 @@ Evaluated across all 3 models at full **`262144`-token context** with active run
 
 | Model (`262144` ctx) | Winner Engine | `Strata` Throughput & Latency | `llama.cpp` Reference | Speedup & VRAM Footprint |
 |---|---|---|---|---|
-| **`Qwen4-35B-A3B`** (`ISTA-DASLab GSQ-RCO IQ3_XXS`, `3B` active MoE, Dec-7 MTP) | **`strata`** | **`277.9` tps** fast code SSE (`219.4 ms` TTFT, `86.7%` MTP accept) / **`276.3` tps** `<think>` (`90.9%` MTP accept) / **`258.1` tps** 4-task avg / **`216.5` tps** 3-LoRA+KVTC Gateway / **`3,863.9` tps** 16.8K prefill (**`245.5` tps** post-16.8K) | `56.46` tps tuned zero-spill (`28.81` tps WDDM-spill baseline) | **`4.92×`** peak / **`4.57×`** 4-task avg vs tuned `llama.cpp` (**`9.65×`** vs baseline), **`17,273 MiB`** peak VRAM (`10,240/10,240` `100%` VRAM-resident experts) |
+| **`Qwen4-35B-A3B`** (`ISTA-DASLab GSQ-RCO IQ3_XXS`, `3B` active MoE, **`DFlash2` + `MEMLOCK`**) | **`strata`** | **`322.9` tps** fast code SSE (`318.2` engine, `89.7%` DFlash2 accept) / **`282.2` tps** 4-task avg / **`270.3` tps** LRU / **`288.7` tps** copy-edit / **`3,863.9` tps** 16.8K prefill | `56.46` tps tuned zero-spill (`28.81` tps WDDM-spill baseline) | **`5.72×`** peak / **`5.00×`** 4-task avg vs tuned `llama.cpp` (**`11.21×`** vs baseline), **`17,381 MiB`** peak VRAM (`100%` VRAM experts + `mlock` RAM PLE) |
 | **`Inkling-2-Mini`** (`IQ3_S + dspark`, `3.4B` active MoE) | **`strata-inkling`** | **`79.6` tps** fast (`24.8 ms` TTFT) / `78.0` tps thinking / `1,533.6` tps 15.2K prefill | `46.25` tps (`214.5 ms` TTFT, `18.22 GiB` peak VRAM) | **`1.72×`** faster at **`14.26 GiB`** VRAM (`-3.96 GiB` less VRAM) |
 | **`Qwen3.8-27B`** (`IQ3_XXS-mtp`, dense `qwen35`) | **`llama-cpp`** | *MoE-only (`qwen35` blocked by design)* | **`43.93` tps** fast / **`53.57` tps** post-16.8K / `1,006.44` tps prefill | `100%` GPU resident (`19,089 MiB` peak VRAM) with GPU MTP + `q4_0` KV |
 
@@ -97,6 +97,20 @@ Moving from `Unsloth UD-IQ3_S` (`17.03 GiB` shard 1, `19,843 MiB` VRAM with cold
 | `Niko1221/Strata` (`7f7dda3` + `12` LoRAs) + `UD-IQ3_S` | `240.3` tps | `236.1` tps | `204.2` tps | `3,461.1` / `180.4` tps | `172.9` tps | `19,843 MiB` | Superseded (`+21.0%` avg gain on `ISTA IQ3_XXS`) |
 
 *(Full shootout receipt: [`artifacts/receipts/alesha_vs_upstream_strata_sm86_shootout.json`](./artifacts/receipts/alesha_vs_upstream_strata_sm86_shootout.json). Note: `alesha-pro/Strata`'s advertised `1000 tps` applies only to lookup-heavy copy/edit `DFlash2` or multi-GPU batch serving; on real single-stream coding, reasoning, and `16.8K` context, upstream `Niko1221/Strata` `7f7dda3` was faster on every workload even with 12 GGUF LoRAs mounted.)*
+
+#### Default `DFlash2` Block Drafter (`dflash2-q4_0-sel4.pack`) + `RLIMIT_MEMLOCK=unlimited` (`322.9` tps, `-221 MiB` VRAM)
+
+Replacing Dec-7 MTP with **`DFlash2`** (`SuperLogic/Qwen4-35B-A3B-Dflash2-GGUF`, `222.7 MB` `DF2P v1` pack, `399 MiB` drafter VRAM, `--draft dflash2 --draft-tap block-input --draft-fallback none --spec 6 --draft-conf 0.35`, `"drafting": "manual"`) and unlocking `ulimit -l unlimited` (pinning both the `10.7 GiB` PLE table and `11.28 GiB` expert arena via `mlock` in physical RAM) lifts fast code SSE to **`322.93` tps (`+45.1%` vs MTP `--spec 3`)** and 4-workload average to **`282.15` tps (`+24.3%`)** while using **`221 MiB` less VRAM** (`17,381 MiB`):
+
+| Workload (`ISTA-DASLab GSQ-RCO IQ3_XXS`, `262K` ctx + LoRAs) | Dec-7 MTP (`--spec 3`, `64 MiB` memlock) | Dec-7 MTP (`--spec 6`, `MEMLOCK=unlimited`) | **`DFlash2` (`--spec 6 --draft-conf 0.35`, `MEMLOCK=unlimited`)** | Speedup vs MTP `--spec 3` |
+|---|---:|---:|---:|---:|
+| **Fast Python Binary Search** (`SSE`) | `222.58` tps | `259.21` tps | **`322.93` tps** *(engine `318.2`, `89.7%` accept)* | **`+45.1%`** |
+| **Math Pell Recurrence** (`<think>`) | `211.82` tps | `208.75` tps | **`246.75` tps** *(`70.7%` accept)* | **`+16.5%`** |
+| **Python LRU Cache + Tests** (`greedy`) | `223.22` tps | `221.04` tps | **`270.25` tps** *(`73.0%` accept)* | **`+21.1%`** |
+| **Code Copy-Edit Refactor** (`384` tok) | `250.48` tps | **`296.80` tps** | `288.67` tps *(`82.8%` accept)* | **`+15.2%`** |
+| **4-Task Mean / Peak VRAM** | `227.03` tps / `17,578 MiB` | `246.45` tps / `17,602 MiB` | **`282.15` tps** / **`17,381 MiB`** | **`+24.3%`** (`-197 MiB`) |
+
+*(Full DFlash2 + `MEMLOCK=unlimited` A/B receipt: [`artifacts/receipts/qwen4_dflash2_vs_mtp_memlock_receipt.json`](./artifacts/receipts/qwen4_dflash2_vs_mtp_memlock_receipt.json).)*
 
 ### SWE-bench Mini (`SWE-bench_Lite`) & Multi-SWE-bench Mini (8 Languages) — Live GPU `Strata` Evaluation
 
@@ -259,7 +273,7 @@ See **[`docs/en/TRAIN_YOUR_OWN_MODEL.md`](./docs/en/TRAIN_YOUR_OWN_MODEL.md)** f
 
 | Ecosystem Plugin | External Target | LoRA & Cartridge Mechanism |
 |---|---|---|
-| **`strata`** (`--engine strata`) | `Niko1221/Strata` (`7f7dda380ce3`) + `strata_lora` overlay | Applies `gguf_lora.{hpp,cu}` + 13-file CUDA patch (`-DSTRATA_ISA_FLOOR=avx` on AVX1 + SM80+ CUDA), mounts `--lora-scaled` hot-pool + Dec-7 Neural MTP (`--spec 3 --spec-min-p 0.5`) for MoE `Qwen4-35B-A3B` (`ISTA-DASLab GSQ-RCO IQ3_XXS`: **`258.1–277.9` tps**, `100%` VRAM experts) and `Inkling-2-Mini` (`79.6` tps), and pairs with `SwarmGateway` `.kvtc` injection (`--lora-scale 0.08`). |
+| **`strata`** (`--engine strata`) | `Niko1221/Strata` (`7f7dda380ce3`) + `strata_lora` overlay | Applies `gguf_lora.{hpp,cu}` + 13-file CUDA patch (`-DSTRATA_ISA_FLOOR=avx` on AVX1 + SM80+ CUDA), mounts `--lora-scaled` hot-pool + default **`DFlash2`** (`dflash2-q4_0-sel4.pack`, `--spec 6 --draft-conf 0.35`, `ulimit -l unlimited` RAM `mlock`) for MoE `Qwen4-35B-A3B` (`ISTA-DASLab GSQ-RCO IQ3_XXS`: **`282.2–322.9` tps**, `100%` VRAM experts) and `Inkling-2-Mini` (`79.6` tps), and pairs with `SwarmGateway` `.kvtc` injection (`--lora-scale 0.08`). |
 | **`llama.cpp`** (`--engine llama-cpp`) | `ggml-org/llama.cpp` (`llama-server`) | Pins LoRA GGUFs with `--lora-scaled <path>:0.0` (`0` idle FLOPs), hot-swaps scales via `POST /lora-adapters`, injects `--chat-template-file` Inkling Jinja cure, and anchors `[Cartridge Context]` at `first_user_idx` for `100% APC`. |
 | **`vllm`** | `vLLM V1` (`>= 0.11.0`) | Generates `LoRARequest`, composes multi-LoRA Direct-Sum PEFT `safetensors`, passes `E_cart` via `--enable-prompt-embeds`, and enforces `SM86` `awq_marlin` guards. |
 | **`tensorrt-llm`** | `NVIDIA TensorRT-LLM` (`PeftCacheManager`) | Converts single or Direct-Sum GGUF LoRAs to HF/TRT-LLM `adapter_model.safetensors` (`max_abs_diff < 1e-6`), emits `lora_config` task-UID descriptors, and enables `kv_cache_reuse=True`. |

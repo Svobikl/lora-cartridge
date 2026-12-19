@@ -1,0 +1,226 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 1500" width="1200" height="1500" role="img" aria-label="How I learned chinese model to speak czech again">
+  <defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#070B14"/>
+      <stop offset="50%" stop-color="#0C1426"/>
+      <stop offset="100%" stop-color="#08101E"/>
+    </linearGradient>
+    <linearGradient id="accentEmerald" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#10B981"/>
+      <stop offset="100%" stop-color="#38BDF8"/>
+    </linearGradient>
+    <linearGradient id="accentAmber" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#F59E0B"/>
+      <stop offset="100%" stop-color="#EF4444"/>
+    </linearGradient>
+    <linearGradient id="cardDark" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#111C33"/>
+      <stop offset="100%" stop-color="#0B1222"/>
+    </linearGradient>
+    <linearGradient id="cardGreen" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#08241E"/>
+      <stop offset="100%" stop-color="#0B1829"/>
+    </linearGradient>
+    <filter id="glow" x="-15%" y="-15%" width="130%" height="130%">
+      <feGaussianBlur stdDeviation="8" result="blur"/>
+      <feComposite in="SourceGraphic" in2="blur" operator="over"/>
+    </filter>
+    <style>
+      .h1 { font-family: 'Segoe UI', 'Inter', system-ui, sans-serif; font-weight: 800; fill: #F8FAFC; }
+      .h2 { font-family: 'Segoe UI', 'Inter', system-ui, sans-serif; font-weight: 700; fill: #E2E8F0; }
+      .h3 { font-family: 'Segoe UI', 'Inter', system-ui, sans-serif; font-weight: 700; fill: #CBD5E1; }
+      .body { font-family: 'Segoe UI', 'Inter', system-ui, sans-serif; font-weight: 400; fill: #94A3B8; }
+      .body-bright { font-family: 'Segoe UI', 'Inter', system-ui, sans-serif; font-weight: 500; fill: #E2E8F0; }
+      .mono { font-family: 'Cascadia Code', 'JetBrains Mono', Consolas, monospace; font-weight: 600; }
+      .kpi { font-family: 'Segoe UI', 'Inter', system-ui, sans-serif; font-weight: 800; }
+    </style>
+  </defs>
+
+  <!-- Background -->
+  <rect width="1200" height="1500" fill="url(#bgGrad)"/>
+  <!-- Subtle grid dots -->
+  <g opacity="0.08" fill="#38BDF8">
+    <circle cx="80" cy="80" r="2"/><circle cx="160" cy="80" r="2"/><circle cx="240" cy="80" r="2"/>
+    <circle cx="960" cy="80" r="2"/><circle cx="1040" cy="80" r="2"/><circle cx="1120" cy="80" r="2"/>
+    <circle cx="80" cy="1420" r="2"/><circle cx="1120" cy="1420" r="2"/>
+  </g>
+  <!-- Top accent bar -->
+  <rect x="0" y="0" width="1200" height="8" fill="url(#accentEmerald)"/>
+
+  <!-- ==================== HEADER ==================== -->
+  <rect x="56" y="42" width="338" height="32" rx="16" fill="#0F2942" stroke="#38BDF8" stroke-width="1.2"/>
+  <text x="225" y="63" text-anchor="middle" font-size="13" fill="#7DD3FC" class="mono">OPEN-SOURCE · LOCAL 20 GB GPU · APACHE-2.0</text>
+
+  <rect x="920" y="42" width="224" height="32" rx="16" fill="#064E3B" stroke="#10B981" stroke-width="1.2"/>
+  <text x="1032" y="63" text-anchor="middle" font-size="13" fill="#6EE7B7" class="mono">QWEN4-35B-A3B · 3B ACTIVE</text>
+
+  <text x="56" y="132" font-size="44" class="h1">How I learned chinese model</text>
+  <text x="56" y="186" font-size="44" class="h1">to speak <tspan fill="#34D399">czech again</tspan></text>
+  <text x="56" y="226" font-size="19" class="body">Why distilled 3-bit LLMs lose Czech grammar — and how a <tspan fill="#E2E8F0" font-weight="700">63.8 MB Hot-Plug LoRA</tspan> fixes it at <tspan fill="#34D399" font-weight="700">0 idle FLOPs</tspan></text>
+
+  <!-- ==================== SECTION 1: WHY DISTILLATION HURTS CZECH ==================== -->
+  <rect x="56" y="256" width="1088" height="290" rx="18" fill="url(#cardDark)" stroke="#1E293B" stroke-width="1.5"/>
+  <rect x="56" y="256" width="6" height="290" rx="3" fill="url(#accentAmber)"/>
+
+  <text x="84" y="294" font-size="21" class="h2">1. Why Distilled &amp; Quantized Models Lose Multilinguality</text>
+  <text x="84" y="320" font-size="15" class="body">During distillation + 3-bit quantization (IQ3), 100+ languages compete for tight parameter capacity:</text>
+
+  <!-- Diagram Box A: Base Pretraining -->
+  <rect x="84" y="344" width="295" height="174" rx="12" fill="#0F172A" stroke="#334155" stroke-width="1.2"/>
+  <text x="102" y="372" font-size="15" class="h3">Parameter Budget Squeeze</text>
+  <!-- Stacked Capacity Bar -->
+  <text x="102" y="398" font-size="12" fill="#94A3B8" class="mono">EN + Code (~58%)</text>
+  <rect x="102" y="406" width="255" height="14" rx="4" fill="#1E293B"/>
+  <rect x="102" y="406" width="148" height="14" rx="4" fill="#38BDF8"/>
+  <text x="102" y="442" font-size="12" fill="#94A3B8" class="mono">Chinese / ZH (~34%)</text>
+  <rect x="102" y="450" width="255" height="14" rx="4" fill="#1E293B"/>
+  <rect x="102" y="450" width="88" height="14" rx="4" fill="#F59E0B"/>
+  <text x="102" y="486" font-size="12" fill="#FCA5A5" class="mono">Czech &amp; Small Langs (&lt;1.5%)</text>
+  <rect x="102" y="494" width="255" height="14" rx="4" fill="#1E293B"/>
+  <rect x="102" y="494" width="12" height="14" rx="4" fill="#EF4444"/>
+
+  <!-- Arrow 1 -->
+  <path d="M 392 431 L 424 431" stroke="#F59E0B" stroke-width="3" fill="none"/>
+  <polygon points="424,424 438,431 424,438" fill="#F59E0B"/>
+
+  <!-- Diagram Box B: 3 Failure Modes -->
+  <rect x="448" y="344" width="320" height="174" rx="12" fill="#1A1019" stroke="#7F1D1D" stroke-width="1.2"/>
+  <text x="466" y="372" font-size="15" fill="#FCA5A5" class="h3">What Breaks in Czech (7 Cases)</text>
+  <text x="466" y="402" font-size="14" fill="#FECACA" class="body-bright">✗ Subject-verb gender (-i / -y / -a)</text>
+  <text x="466" y="424" font-size="13" fill="#94A3B8" class="body">   „Děti si hráli, psi štěkaly…“</text>
+  <text x="466" y="452" font-size="14" fill="#FECACA" class="body-bright">✗ Numeral agreement (3 vs 5+)</text>
+  <text x="466" y="474" font-size="13" fill="#94A3B8" class="body">   „tam byly už 5 souborů“</text>
+  <text x="466" y="502" font-size="14" fill="#FECACA" class="body-bright">✗ CJK script drift („zrychlí推理“)</text>
+
+  <!-- Arrow 2 -->
+  <path d="M 780 431 L 812 431" stroke="#10B981" stroke-width="3" fill="none"/>
+  <polygon points="812,424 826,431 812,438" fill="#10B981"/>
+
+  <!-- Diagram Box C: Hot-Plug LoRA Cure -->
+  <rect x="836" y="344" width="286" height="174" rx="12" fill="url(#cardGreen)" stroke="#10B981" stroke-width="1.5"/>
+  <text x="854" y="372" font-size="15" fill="#6EE7B7" class="h3">Our Modular LoRA Fix</text>
+  <text x="854" y="402" font-size="14" fill="#D1FAE5" class="body-bright">✓ Dedicated lora-lang-cs</text>
+  <text x="854" y="422" font-size="13" fill="#94A3B8" class="body">   r=32, α=64 · 63.8 MB GGUF</text>
+  <text x="854" y="450" font-size="14" fill="#D1FAE5" class="body-bright">✓ 100% Commercial-Clean SFT</text>
+  <text x="854" y="470" font-size="13" fill="#94A3B8" class="body">   CERMAT + GEC + 15% EN replay</text>
+  <text x="854" y="498" font-size="14" fill="#34D399" class="mono">Val Loss: 2.76 → 0.64 (-76.8%)</text>
+
+  <!-- ==================== SECTION 2: HOT-PLUG ARCHITECTURE ==================== -->
+  <rect x="56" y="572" width="1088" height="200" rx="18" fill="url(#cardDark)" stroke="#1E293B" stroke-width="1.5"/>
+  <rect x="56" y="572" width="6" height="200" rx="3" fill="url(#accentEmerald)"/>
+  <text x="84" y="610" font-size="21" class="h2">2. Zero-Overhead Hot-Plug Language Routing (0 Idle FLOPs on English)</text>
+
+  <!-- Flow Step 1 -->
+  <rect x="84" y="636" width="206" height="108" rx="12" fill="#0F172A" stroke="#38BDF8" stroke-width="1.2"/>
+  <text x="187" y="666" text-anchor="middle" font-size="14" fill="#7DD3FC" class="mono">USER PROMPT</text>
+  <text x="187" y="694" text-anchor="middle" font-size="14" class="body-bright">English / Code</text>
+  <text x="187" y="718" text-anchor="middle" font-size="14" fill="#34D399" class="body-bright">or Czech (CZ)</text>
+
+  <path d="M 294 690 L 326 690" stroke="#38BDF8" stroke-width="2.5" fill="none"/>
+  <polygon points="326,684 338,690 326,696" fill="#38BDF8"/>
+
+  <!-- Flow Step 2 -->
+  <rect x="342" y="636" width="236" height="108" rx="12" fill="#0F172A" stroke="#8B5CF6" stroke-width="1.2"/>
+  <text x="460" y="666" text-anchor="middle" font-size="14" fill="#C4B5FD" class="mono">&lt;1 ms DETECTOR</text>
+  <text x="460" y="694" text-anchor="middle" font-size="13" class="body-bright">Diacritics + CZ Bigrams</text>
+  <text x="460" y="718" text-anchor="middle" font-size="12" fill="#94A3B8" class="mono">SwarmGateway Router</text>
+
+  <!-- Split arrows -->
+  <path d="M 582 668 L 620 668" stroke="#64748B" stroke-width="2.5" fill="none"/>
+  <polygon points="620,662 632,668 620,674" fill="#64748B"/>
+  <path d="M 582 714 L 620 714" stroke="#10B981" stroke-width="2.5" fill="none"/>
+  <polygon points="620,708 632,714 620,720" fill="#10B981"/>
+
+  <!-- Branch EN -->
+  <rect x="636" y="636" width="248" height="48" rx="10" fill="#111827" stroke="#475569" stroke-width="1.2"/>
+  <text x="652" y="665" font-size="13" fill="#CBD5E1" class="mono">EN: scale=0.00 (0 FLOPs)</text>
+
+  <!-- Branch CZ -->
+  <rect x="636" y="696" width="248" height="48" rx="10" fill="#064E3B" stroke="#10B981" stroke-width="1.4"/>
+  <text x="652" y="725" font-size="13" fill="#6EE7B7" class="mono">CZ: scale=0.45 (Hot-Swap)</text>
+
+  <path d="M 888 690 L 916 690" stroke="#10B981" stroke-width="2.5" fill="none"/>
+  <polygon points="916,684 928,690 916,696" fill="#10B981"/>
+
+  <!-- Flow Step 4 -->
+  <rect x="932" y="636" width="190" height="108" rx="12" fill="url(#cardGreen)" stroke="#34D399" stroke-width="1.4"/>
+  <text x="1027" y="664" text-anchor="middle" font-size="13" fill="#6EE7B7" class="mono">QWEN4 UNBOUND</text>
+  <text x="1027" y="692" text-anchor="middle" font-size="13" class="body-bright">+ 134 Skill LoRAs</text>
+  <text x="1027" y="716" text-anchor="middle" font-size="13" fill="#34D399" class="mono">0 CJK · 358 tps</text>
+
+  <!-- ==================== SECTION 3: BEFORE vs AFTER REAL OUTPUTS ==================== -->
+  <rect x="56" y="798" width="1088" height="510" rx="18" fill="url(#cardDark)" stroke="#1E293B" stroke-width="1.5"/>
+  <text x="84" y="838" font-size="21" class="h2">3. Real Outputs on Qwen4-35B-A3B: BEFORE vs AFTER (Verbatim)</text>
+
+  <!-- Column headers -->
+  <rect x="84" y="856" width="504" height="32" rx="8" fill="#2A1215" stroke="#991B1B" stroke-width="1"/>
+  <text x="336" y="877" text-anchor="middle" font-size="13" fill="#FCA5A5" class="mono">BEFORE — Raw Base Model (scale = 0.00)</text>
+
+  <rect x="612" y="856" width="504" height="32" rx="8" fill="#063B2C" stroke="#10B981" stroke-width="1"/>
+  <text x="864" y="877" text-anchor="middle" font-size="13" fill="#6EE7B7" class="mono">AFTER — Unbound + lora-lang-cs (scale = 0.45)</text>
+
+  <!-- Example 1 -->
+  <rect x="84" y="902" width="504" height="86" rx="10" fill="#140D12" stroke="#451A1E" stroke-width="1"/>
+  <text x="100" y="924" font-size="12" fill="#F87171" class="mono">1. MIXED GENDER AGREEMENT (Děti / Psi / Stromy)</text>
+  <text x="100" y="948" font-size="14" fill="#FECACA" class="body-bright">„Věta je správně — Děti si <tspan fill="#EF4444" font-weight="700">hráli</tspan>, psi <tspan fill="#EF4444" font-weight="700">štěkaly</tspan>…</text>
+  <text x="100" y="970" font-size="13" fill="#94A3B8" class="body"><tspan fill="#EF4444" font-weight="700">podmiot</tspan> děti je rod rodný“ (wrong + Polish word!)</text>
+
+  <rect x="612" y="902" width="504" height="86" rx="10" fill="#081E1A" stroke="#065F46" stroke-width="1"/>
+  <text x="628" y="924" font-size="12" fill="#34D399" class="mono">✓ FIXED — Exact Czech Agreement (-y / -i / -y)</text>
+  <text x="628" y="948" font-size="14" fill="#D1FAE5" class="body-bright">„Děti si <tspan fill="#34D399" font-weight="700">hrály</tspan> na zahradě, psi <tspan fill="#34D399" font-weight="700">štěkali</tspan> na pošťáka</text>
+  <text x="628" y="970" font-size="14" fill="#D1FAE5" class="body-bright">a stromy se <tspan fill="#34D399" font-weight="700">kývaly</tspan> ve větru.“</text>
+
+  <!-- Example 2 -->
+  <rect x="84" y="1000" width="504" height="86" rx="10" fill="#140D12" stroke="#451A1E" stroke-width="1"/>
+  <text x="100" y="1022" font-size="12" fill="#F87171" class="mono">2. NUMERALS (3 vs 5+) &amp; DUAL BODY PARTS</text>
+  <text x="100" y="1046" font-size="14" fill="#FECACA" class="body-bright">„…po záloze tam <tspan fill="#EF4444" font-weight="700">byly</tspan> už 5 souborů.“</text>
+  <text x="100" y="1068" font-size="14" fill="#FECACA" class="body-bright">„…ruce se jí <tspan fill="#EF4444" font-weight="700">třásli</tspan>.“ (broken inflection)</text>
+
+  <rect x="612" y="1000" width="504" height="86" rx="10" fill="#081E1A" stroke="#065F46" stroke-width="1"/>
+  <text x="628" y="1022" font-size="12" fill="#34D399" class="mono">✓ FIXED — Native Neuter &amp; Feminine Agreement</text>
+  <text x="628" y="1046" font-size="14" fill="#D1FAE5" class="body-bright">„Na disku byly 3 soubory, ale tam <tspan fill="#34D399" font-weight="700">bylo</tspan> už 5 souborů.“</text>
+  <text x="628" y="1068" font-size="14" fill="#D1FAE5" class="body-bright">„Oči jí zářily radostí a ruce se jí <tspan fill="#34D399" font-weight="700">třásly</tspan>.“</text>
+
+  <!-- Example 3 -->
+  <rect x="84" y="1098" width="504" height="86" rx="10" fill="#140D12" stroke="#451A1E" stroke-width="1"/>
+  <text x="100" y="1120" font-size="12" fill="#F87171" class="mono">3. TECHNICAL CZECH &amp; CJK SCRIPT LEAKAGE</text>
+  <text x="100" y="1144" font-size="14" fill="#FECACA" class="body-bright">„…čímž se zmenší paměť a zrychlí<tspan fill="#EF4444" font-weight="700">推理</tspan>“</text>
+  <text x="100" y="1166" font-size="13" fill="#94A3B8" class="body">Chinese token leak + „# Plnění instrumentálu“ calque</text>
+
+  <rect x="612" y="1098" width="504" height="86" rx="10" fill="#081E1A" stroke="#065F46" stroke-width="1"/>
+  <text x="628" y="1120" font-size="12" fill="#34D399" class="mono">✓ FIXED — 0 Chinese Characters Across All 20 Tasks</text>
+  <text x="628" y="1144" font-size="14" fill="#D1FAE5" class="body-bright">„Srovnání provedli mezi <tspan fill="#34D399" font-weight="700">čtyřmi servery</tspan> a <tspan fill="#34D399" font-weight="700">pěti databázemi</tspan>.“</text>
+  <text x="628" y="1166" font-size="13" fill="#6EE7B7" class="body">Clean technical Czech · 0 CJK leaks (Unbound + CZ LoRA)</text>
+
+  <!-- Example 4 -->
+  <rect x="84" y="1196" width="504" height="86" rx="10" fill="#140D12" stroke="#451A1E" stroke-width="1"/>
+  <text x="100" y="1218" font-size="12" fill="#F87171" class="mono">4. NATURAL REGISTER &amp; HALLUCINATIONS</text>
+  <text x="100" y="1242" font-size="14" fill="#FECACA" class="body-bright">„Pojď k nám na 12:00, <tspan fill="#EF4444" font-weight="700">vařím sql, takže se sem vyber</tspan>.“</text>
+  <text x="100" y="1264" font-size="13" fill="#94A3B8" class="body">Literal hallucination + unnatural phrasing</text>
+
+  <rect x="612" y="1196" width="504" height="86" rx="10" fill="#081E1A" stroke="#065F46" stroke-width="1"/>
+  <text x="628" y="1218" font-size="12" fill="#34D399" class="mono">✓ FIXED — Natural Idiomatic Czech</text>
+  <text x="628" y="1242" font-size="14" fill="#D1FAE5" class="body-bright">„Ahoj! Plánuješ zítra oběd? Mám chuť si s tebou</text>
+  <text x="628" y="1264" font-size="14" fill="#D1FAE5" class="body-bright">zajít někam na jídlo. Dej vědět, jak to vidíš.“</text>
+
+  <!-- ==================== FOOTER KPI STRIP ==================== -->
+  <rect x="56" y="1332" width="254" height="114" rx="14" fill="#0B192C" stroke="#1E3A5F" stroke-width="1.2"/>
+  <text x="183" y="1378" text-anchor="middle" font-size="32" fill="#34D399" class="kpi">16 / 16</text>
+  <text x="183" y="1406" text-anchor="middle" font-size="13" fill="#CBD5E1" class="mono">100% SCIENCE &amp; CODE</text>
+  <text x="183" y="1428" text-anchor="middle" font-size="12" class="body">0.97 s avg · 0 EN regression</text>
+
+  <rect x="334" y="1332" width="254" height="114" rx="14" fill="#0B192C" stroke="#1E3A5F" stroke-width="1.2"/>
+  <text x="461" y="1378" text-anchor="middle" font-size="32" fill="#38BDF8" class="kpi">358 tps</text>
+  <text x="461" y="1406" text-anchor="middle" font-size="13" fill="#CBD5E1" class="mono">STRATA + DFLASH2</text>
+  <text x="461" y="1428" text-anchor="middle" font-size="12" class="body">20 GB SM86 · 262K ctx</text>
+
+  <rect x="612" y="1332" width="254" height="114" rx="14" fill="#0B192C" stroke="#1E3A5F" stroke-width="1.2"/>
+  <text x="739" y="1378" text-anchor="middle" font-size="32" fill="#A78BFA" class="kpi">0 CJK</text>
+  <text x="739" y="1406" text-anchor="middle" font-size="13" fill="#CBD5E1" class="mono">ZERO SCRIPT DRIFT</text>
+  <text x="739" y="1428" text-anchor="middle" font-size="12" class="body">Val Loss 2.76 → 0.64 (-76.8%)</text>
+
+  <rect x="890" y="1332" width="254" height="114" rx="14" fill="#06281F" stroke="#10B981" stroke-width="1.4"/>
+  <text x="1017" y="1376" text-anchor="middle" font-size="22" fill="#6EE7B7" class="mono">--lang_pack cz</text>
+  <text x="1017" y="1406" text-anchor="middle" font-size="13" fill="#CBD5E1" class="mono">hf.co/Svobikl</text>
+  <text x="1017" y="1428" text-anchor="middle" font-size="12" fill="#94A3B8" class="mono">/lora-cartridge</text>
+</svg>

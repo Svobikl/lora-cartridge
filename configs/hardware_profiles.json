@@ -99,7 +99,23 @@
     ],
     "archives_homelab_nc": [
       "cartridges_homelab_nc_15.tar.gz"
-    ]
+    ],
+    "lang_packs": {
+      "cz": {
+        "label": "Czech (CZ) — Full SFT Inflection & Morphology LoRA (lora-lang-cs)",
+        "aliases": [
+          "cs",
+          "czech"
+        ],
+        "archives": {
+          "qwen4": [
+            "loras_qwen4_lang_cz.tar.gz"
+          ],
+          "qwen": [],
+          "inkling": []
+        }
+      }
+    }
   },
   "cpu_profiles": {
     "x86_avx1_no_f16c": {

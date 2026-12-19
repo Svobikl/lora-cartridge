@@ -139,6 +139,13 @@ def _build_install_parser() -> argparse.ArgumentParser:
             "'strata', or 'llama-cpp'. Omit in an interactive terminal to choose from the engine menu."
         ),
     )
+    parser.add_argument(
+        "--lang_pack",
+        "--lang-pack",
+        dest="lang_pack",
+        default="none",
+        help="Optional language LoRA pack(s) outside basic/scientific_full: 'none' (default), 'cz' (Czech SFT LoRA), or 'full' (all language packs).",
+    )
     parser.add_argument("--include-homelab", action="store_true", help="Include 15 CC-BY-NC homelab cartridges")
     parser.add_argument("--dry-run", action="store_true", help="Print resolved hardware & download plan without I/O")
     parser.add_argument("--build-llama-cpp", action="store_true", help="Clone & build pinned llama.cpp")
@@ -226,6 +233,7 @@ def _build_run_install_kwargs(args: argparse.Namespace, normalized_argv: list[st
         "inkling_quant": inkling_q,
         "qwen4_quant": qwen4_q,
         "engine": str(eff_engine),
+        "lang_pack": str(args.lang_pack),
         "include_homelab": bool(args.include_homelab),
         "dry_run": bool(args.dry_run),
         "build_llama_cpp": bool(args.build_llama_cpp),

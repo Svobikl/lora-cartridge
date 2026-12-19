@@ -313,6 +313,7 @@ def _http_post_chat(base_url: str, model: str, prompt: str, timeout: float = 120
         "messages": [{"role": "user", "content": prompt}],
         "temperature": 0.0,
         "max_tokens": 256,
+        "reasoning_effort": "none",
     }
     raw = json.dumps(payload, ensure_ascii=False).encode("utf-8")
     req = urllib.request.Request(url, data=raw, headers={"Content-Type": "application/json"}, method="POST")
@@ -358,6 +359,7 @@ def _run_arm(label: str, base_url: str, model: str, suite: list[dict[str, Any]])
                 "category": case["category"],
                 "passed": passed,
                 "detail": detail,
+                "response": text,
                 "czech_lora_scale": cs_scale,
                 "latency_s": round(dt, 3),
             }

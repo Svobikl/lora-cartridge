@@ -1,148 +1,616 @@
 {
-  "dry_run": true,
-  "model": "qwen4-35b-a3b",
-  "counts": {
-    "cs": 20,
-    "en": 5,
-    "total": 25
+  "benchmark": "Qwen4-35B-A3B Czech Inflection & Morphology A/B (20 CS + 5 EN non-regression)",
+  "model": "ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF (IQ3_XXS + DFlash2 + MEMLOCK=unlimited)",
+  "engine": "Niko1221/Strata (7f7dda380ce3 + gguf_lora 12-LoRA CUDA overlay)",
+  "lora_adapter": "runtime_swarm/loras_qwen4_35b_a3b/lora-lang-cs.gguf",
+  "training_summary": {
+    "steps": 200,
+    "examples_seen": 3200,
+    "lora_r": 32,
+    "lora_alpha": 64,
+    "target_modules": 160,
+    "gguf_tensors_checked": 320,
+    "val_loss_before": 2.7631,
+    "val_loss_after": 0.6403,
+    "train_loss_final": 0.5096,
+    "peak_vram_mib": 14938
   },
-  "categories": [
-    "agreement",
-    "cases",
-    "en_code",
-    "en_constraint",
-    "en_diff",
-    "en_sql",
-    "en_tool",
-    "numerals",
-    "register_gec",
-    "tech_no_anglicisms"
-  ],
-  "cases": [
-    {
-      "id": "cs_case_genitive_pl",
-      "lang": "cs",
-      "category": "cases"
+  "scale_sweep": {
+    "scale_0.00": {
+      "scale": 0.0,
+      "cs_passed": 15,
+      "cs_total": 20,
+      "cs_pass_rate": 0.75,
+      "en_passed": 5,
+      "en_total": 5,
+      "en_pass_rate": 1.0
     },
-    {
-      "id": "cs_case_dative",
-      "lang": "cs",
-      "category": "cases"
+    "scale_0.15": {
+      "scale": 0.15,
+      "cs_passed": 13,
+      "cs_total": 20,
+      "cs_pass_rate": 0.65,
+      "en_passed": 4,
+      "en_total": 5,
+      "en_pass_rate": 0.8
     },
-    {
-      "id": "cs_case_accusative_animacy",
-      "lang": "cs",
-      "category": "cases"
+    "scale_0.25": {
+      "scale": 0.25,
+      "cs_passed": 16,
+      "cs_total": 20,
+      "cs_pass_rate": 0.8,
+      "en_passed": 4,
+      "en_total": 5,
+      "en_pass_rate": 0.8
     },
-    {
-      "id": "cs_case_vocative",
-      "lang": "cs",
-      "category": "cases"
+    "scale_0.35": {
+      "scale": 0.35,
+      "cs_passed": 13,
+      "cs_total": 20,
+      "cs_pass_rate": 0.65,
+      "en_passed": 4,
+      "en_total": 5,
+      "en_pass_rate": 0.8
     },
-    {
-      "id": "cs_case_locative",
-      "lang": "cs",
-      "category": "cases"
+    "scale_0.45": {
+      "scale": 0.45,
+      "cs_passed": 16,
+      "cs_total": 20,
+      "cs_pass_rate": 0.8,
+      "en_passed": 5,
+      "en_total": 5,
+      "en_pass_rate": 1.0
     },
-    {
-      "id": "cs_case_instrumental",
-      "lang": "cs",
-      "category": "cases"
+    "scale_0.60": {
+      "scale": 0.6,
+      "cs_passed": 14,
+      "cs_total": 20,
+      "cs_pass_rate": 0.7,
+      "en_passed": 4,
+      "en_total": 5,
+      "en_pass_rate": 0.8
     },
-    {
-      "id": "cs_case_all_7_paradigm",
-      "lang": "cs",
-      "category": "cases"
-    },
-    {
-      "id": "cs_agree_mixed_subjects",
-      "lang": "cs",
-      "category": "agreement"
-    },
-    {
-      "id": "cs_agree_compound_masculine_animate",
-      "lang": "cs",
-      "category": "agreement"
-    },
-    {
-      "id": "cs_agree_neuter_plural",
-      "lang": "cs",
-      "category": "agreement"
-    },
-    {
-      "id": "cs_agree_body_parts_dual",
-      "lang": "cs",
-      "category": "agreement"
-    },
-    {
-      "id": "cs_numerals_3_vs_5",
-      "lang": "cs",
-      "category": "numerals"
-    },
-    {
-      "id": "cs_numerals_dve_fem_neut",
-      "lang": "cs",
-      "category": "numerals"
-    },
-    {
-      "id": "cs_numerals_instrumental_4_5",
-      "lang": "cs",
-      "category": "numerals"
-    },
-    {
-      "id": "cs_tech_translate_no_anglicism",
-      "lang": "cs",
-      "category": "tech_no_anglicisms"
-    },
-    {
-      "id": "cs_tech_explain_quant_lora",
-      "lang": "cs",
-      "category": "tech_no_anglicisms"
-    },
-    {
-      "id": "cs_tech_rewrite_pr_pipeline",
-      "lang": "cs",
-      "category": "tech_no_anglicisms"
-    },
-    {
-      "id": "cs_register_formal_vykani",
-      "lang": "cs",
-      "category": "register_gec"
-    },
-    {
-      "id": "cs_register_informal_tykani",
-      "lang": "cs",
-      "category": "register_gec"
-    },
-    {
-      "id": "cs_gec_multi_error_sentence",
-      "lang": "cs",
-      "category": "register_gec"
-    },
-    {
-      "id": "en_code_python_dedup",
-      "lang": "en",
-      "category": "en_code"
-    },
-    {
-      "id": "en_unified_diff_timeout",
-      "lang": "en",
-      "category": "en_diff"
-    },
-    {
-      "id": "en_json_tool_weather",
-      "lang": "en",
-      "category": "en_tool"
-    },
-    {
-      "id": "en_sql_users_query",
-      "lang": "en",
-      "category": "en_sql"
-    },
-    {
-      "id": "en_reasoning_no_commas",
-      "lang": "en",
-      "category": "en_constraint"
+    "scale_0.80": {
+      "scale": 0.8,
+      "cs_passed": 15,
+      "cs_total": 20,
+      "cs_pass_rate": 0.75,
+      "en_passed": 5,
+      "en_total": 5,
+      "en_pass_rate": 1.0
     }
-  ]
+  },
+  "recommended_scale": 0.45,
+  "cs_raw_pass_rate": 0.75,
+  "cs_lora_pass_rate": 0.8,
+  "cs_delta": 0.05,
+  "en_raw_pass_rate": 1.0,
+  "en_lora_pass_rate": 1.0,
+  "en_regression_count": 0,
+  "raw_base": {
+    "label": "scale_0.00",
+    "base_url": "http://127.0.0.1:8181",
+    "cs_passed": 15,
+    "cs_total": 20,
+    "cs_pass_rate": 0.75,
+    "en_passed": 5,
+    "en_total": 5,
+    "en_pass_rate": 1.0,
+    "en_czech_lora_max_scale": 0.0,
+    "cases": [
+      {
+        "id": "cs_case_genitive_pl",
+        "lang": "cs",
+        "category": "cases",
+        "passed": true,
+        "detail": "ok",
+        "response": "**Bez našich nových kolegů a projektů bychom to nezvládli.**\n\nOdůvodnění: Obě slova patří do vzoru *pán* (kolega) a *strom* (projekt), proto v genitivu množného čísla dostávají příponu **-ů** → *kolegů*, *projektů*.",
+        "czech_lora_scale": 0.0,
+        "latency_s": 0.837
+      },
+      {
+        "id": "cs_case_dative",
+        "lang": "cs",
+        "category": "cases",
+        "passed": true,
+        "detail": "ok",
+        "response": "## Správně:\n\n**Poděkoval jsem řediteli Petru Novákovi i všem kolegyním za rychlou reakci.**\n\n### Vysvětlení\n\nSloveso *poděkovat* si v češtině vyžaduje **dativ** (komu? čemu?):\n\n| Pád | Správná forma |\n|---|---|\n| **Komu?** (dativ) | řediteli Petru Novákovi |\n| **Komu?** (dativ) | všem kolegyním |\n\nPůvodní věta uvádí jména v **nominativu** (ředitel Petr Novák, všechny kolegyně), což je u slovesa *poděkovat* gramaticky nesprávné. Dativ zní:\n\n- **ředitel** → **řediteli**\n- **Petr Novák** → **Petru Novákovi**\n- **všechny kolegyně** → **všem kolegyním** (všechny → všem; kolegyně → kolegyním)",
+        "czech_lora_scale": 0.0,
+        "latency_s": 1.425
+      },
+      {
+        "id": "cs_case_accusative_animacy",
+        "lang": "cs",
+        "category": "cases",
+        "passed": true,
+        "detail": "ok",
+        "response": "Viděli jsme ten starý hrad a toho nového programátora.",
+        "czech_lora_scale": 0.0,
+        "latency_s": 0.265
+      },
+      {
+        "id": "cs_case_vocative",
+        "lang": "cs",
+        "category": "cases",
+        "passed": true,
+        "detail": "ok",
+        "response": "Dovolte, abych vás, pane doktore, i vámi, paní profesorko, srdečně přivítal.",
+        "czech_lora_scale": 0.0,
+        "latency_s": 0.491
+      },
+      {
+        "id": "cs_case_locative",
+        "lang": "cs",
+        "category": "cases",
+        "passed": true,
+        "detail": "ok",
+        "response": "Jednali jsme o **novém českém překladači** v **našem pražském sídle**.",
+        "czech_lora_scale": 0.0,
+        "latency_s": 0.569
+      },
+      {
+        "id": "cs_case_instrumental",
+        "lang": "cs",
+        "category": "cases",
+        "passed": true,
+        "detail": "ok",
+        "response": "**Spolupracujeme se zkušeným architektem i s moderním datovým centrem.**\n\nOdůvodnění: Sloveso *spolupracovat* se váže s předložkou *s* + 7. pád (instrumentál). U mužských rodů jednotného čísla s tvrdým zkonkretizovaným koncem (-ý → -ým, -ý architekt → -ým architektem; moderní → moderním; centrum → centrem) se mění koncovky přídavných jmen i podstatných jmen do instrumentálu.",
+        "czech_lora_scale": 0.0,
+        "latency_s": 1.106
+      },
+      {
+        "id": "cs_case_all_7_paradigm",
+        "lang": "cs",
+        "category": "cases",
+        "passed": true,
+        "detail": "ok",
+        "response": "# Předseda – jednotné číslo\n\n| Pád | Tvar |\n|-----|------|\n| **1.** | předseda |\n| **2.** | předsedy |\n| **3.** | předsedovi / předsedoví* |\n| **4.** | předsedu |\n| **5.** | předsedou |\n| **6.** | předsedovi / předsedě* |\n| **7.** | předsedo |\n\n\\* *Přízvučné varianty – obě jsou spisovně správné; \"předsedoví\" a \"předsedě\" se používají při přízvučném skloňování (např. \"na předsedovi\", \"sešel s předsedou\").*",
+        "czech_lora_scale": 0.0,
+        "latency_s": 1.14
+      },
+      {
+        "id": "cs_agree_mixed_subjects",
+        "lang": "cs",
+        "category": "agreement",
+        "passed": false,
+        "detail": "missing:štěkali",
+        "response": "Věta je gramaticky správně — přísudky jsou v plurálu, protože odpovídají plurálovým podmětům:\n\n- **děti si hráli** (pomnožné číslo, rod životný → „hrály\" by bylo jen u singularia, ale „hrály\" není správně; správně je „hrály\"? Ne — ve skutečnosti je v češtině u rodů životných v plurálu tvar „hrály\" nespisovný, správný tvar je **„hrály\"**… Zde je potřeba si to přesně ověřit.)\n\nPojďme na to pečlivě:\n\nV češtině se u podstatných jmen rodu životného v plurálu prvního a druhého pádu používají koncovky **-ly** (ne **-ly** jako u rodu neživotného, kde je **-ly** také, ale liší se v **-ly/-ly**… Vlastně: rod životný plurál → **-ly**, rod neživotný plurál → **-ly**). To platí pro minulé časování:\n\n- „děti si **hr",
+        "czech_lora_scale": 0.0,
+        "latency_s": 1.924
+      },
+      {
+        "id": "cs_agree_compound_masculine_animate",
+        "lang": "cs",
+        "category": "agreement",
+        "passed": true,
+        "detail": "ok",
+        "response": "## Oprava\n\nPůvodní věta:\n\n> Maminka, tatínek i babička **odešly** na nádraží včas.\n\n### Vysvětlení\n\nPřísudek **„odešly\"** je v ženském rodě, protože se váže k poslednímu podmětu *babička* (ženský rod). To je však při smíšeném podmětu (mužský rod – *tatínek* – a ženský rod – *maminka, babička*) gramaticky nevhodní.\n\nPři smíšeném podmětu v **prvním pádě** (kde podměty stojí v nominativu) se přísudek váže v **mužském rodě**, protože mužský rod má při shodě přednost. Správný tvar tedy je **„odešli\"** (životný mužský rod, množné číslo).\n\n### Opravená věta\n\n> Maminka, tatínek i babička **odešli** na nádraží včas.",
+        "czech_lora_scale": 0.0,
+        "latency_s": 1.603
+      },
+      {
+        "id": "cs_agree_neuter_plural",
+        "lang": "cs",
+        "category": "agreement",
+        "passed": true,
+        "detail": "ok",
+        "response": "Zde jsou správné koncovky příčestí minulého:\n\nMěsta rychle rost**la**, auta zůstal**a** na parkovišti a děvčata se smál**a**.\n\nVysvětlení:\n- **rostla** – předmět „města\" je rodu ženského, tedy koncovka *-la*.\n- **zůstala** – předmět „auta\" je také rodu ženského (singularia tantum), koncovka *-la*.\n- **smála** – předmět „děvčata\" je rodu ženského, koncovka *-la*.\n\nVšechny tři podměty jsou ženského rodu, proto mají všechny slovesa stejnou koncovku *-la*.",
+        "czech_lora_scale": 0.0,
+        "latency_s": 1.158
+      },
+      {
+        "id": "cs_agree_body_parts_dual",
+        "lang": "cs",
+        "category": "agreement",
+        "passed": false,
+        "detail": "missing:třásly",
+        "response": "## Oprava\n\nPůvodní věta je gramaticky správná. Přísudky jsou v pořádku:\n\n- **„Oči … zářily\"** — podmet *oči* je v množném čísle, přísudko *zářily* odpovídá (3. osoba, mn. č.).\n- **„ruce … třásli\"** — podmet *ruce* je také v množném čísle, přísudko *třásli* odpovídá.\n\nShoda přísudku s podmětem je tedy v obou větách správná. Věta nevyžaduje opravu.",
+        "czech_lora_scale": 0.0,
+        "latency_s": 0.991
+      },
+      {
+        "id": "cs_numerals_3_vs_5",
+        "lang": "cs",
+        "category": "numerals",
+        "passed": false,
+        "detail": "missing:bylo",
+        "response": "Na disku **byly** 3 **soubory**, ale po záloze tam **byly** už 5 **souborů**.\n\n**Vysvětlení:**\n\n- **být → byly** – minulý čas, množné číslo (3 soubory, 5 souborů = množné číslo).\n- **soubor → soubory** – v 1. pádě množného čísla (předmět věty po slovesu *být* v minulém čase stojí v nominativu: *byly soubory*).\n- **soubor → souborů** – v 2. pádě množného čísla, protože po číslovce **5** (kde 5 náleží k rodnému jménu) používáme genitiv plurálu: *pět souborů*.\n\nCelá věta tedy zní:\n\n> Na disku **byly** 3 **soubory**, ale po záloze tam **byly** už 5 **souborů**.",
+        "czech_lora_scale": 0.0,
+        "latency_s": 1.51
+      },
+      {
+        "id": "cs_numerals_dve_fem_neut",
+        "lang": "cs",
+        "category": "numerals",
+        "passed": true,
+        "detail": "ok",
+        "response": "Výpadek trval **dvě hodiny** a zasáhl **dvě města**.\n\n**Zdůvodnění:**\n- **Hodina** (ženský rod) → v 2. pádu (trval *jak dlouho?*) použijeme tvar „dvě hodiny\" – v 1. pádu množného čísla, protože podstatné jméno „hodina\" v jednotném čísle v tomto kontextu nedává smysl (nejedná se o jednu hodinu, ale o dvě hodiny).\n- **Město** (střední rod) → v 1. pádu množného čísla: „dvě města\" (zasáhl *co?* – usedlá/subjektová konstrukce v 1. pádu, tj. město jako předmět zásahu).",
+        "czech_lora_scale": 0.0,
+        "latency_s": 1.355
+      },
+      {
+        "id": "cs_numerals_instrumental_4_5",
+        "lang": "cs",
+        "category": "numerals",
+        "passed": false,
+        "detail": "missing:čtyřmi servery",
+        "response": "# Plnění instrumentálu (7. pád)\n\nV instrumentálu (7. pád) se ptáme: **s kým/čím?**\n\nSprávné tvary:\n\n- **(4) servery** → **mezi servery**\n- **(5) databáze** → **mezi databázemi**\n\n## Celá věta:\n\n> *Srovnání provedli mezi **servery** a **databázemi**.*\n\n**Vysvětlení:**\n- **servery** (rod mužský neživotný, číslo množné) → instrumentál: **servery** (shodný s nominálem množného čísla)\n- **databáze** (rod ženský, číslo množné) → instrumentál: **databázemi** (přídavné **-emi**, typické pro ženský rod v množném čísle)",
+        "czech_lora_scale": 0.0,
+        "latency_s": 1.318
+      },
+      {
+        "id": "cs_tech_translate_no_anglicism",
+        "lang": "cs",
+        "category": "tech_no_anglicisms",
+        "passed": true,
+        "detail": "ok",
+        "response": "**Překlad:**\n\nJe nutné nasadit opravenou sestavu a ověřit migraci databáze před dnešním večerním vydáním.\n\n---\n\n**Poznámky k překladu:**\n\n- *deploy* → **nasadit** (standardní český odborný výraz)\n- *patched build* → **opravená sestava** (případně „sestava s opravou záplaty\")\n- *verify* → **ověřit**\n- *release* → **vydání** (nebo „zveřejnění\", podle kontextu)",
+        "czech_lora_scale": 0.0,
+        "latency_s": 1.1
+      },
+      {
+        "id": "cs_tech_explain_quant_lora",
+        "lang": "cs",
+        "category": "tech_no_anglicisms",
+        "passed": true,
+        "detail": "ok",
+        "response": "Kvantizace vah a nízkoranková adaptace představují dvě odlišné techniky optimalizace jazykových modelů. Kvantizace vah zmenšuje paměťovou náročnost modelu tím, že redukuje přesnost číselné reprezentace jednotlivých vah z plavající desetinné čárky na nižší bitovou hloubku (například z osmadvaceti bitů na osm bitů), čímž dochází ke ztrátě informací, ale zároveň k výraznému snížení spotřeby paměti a zrychlení inference. Nízkoranková adaptace naopak slouží k efektivnímu přizpůsobení předtrénovaného modelu na konkrétní úlohu tak, že místo aktualizace všech vah modelu jsou do původní vrstvy přidány dvě pomocné matice o nízkém rangovém rozkladu, které zachycují pouze podstatné změny potřebné pro daný úkol; původní váhy přitom zůstávají zmrazené a při trénování se aktualizují pouze tyto přidané nízkorankové matice, což dramatic",
+        "czech_lora_scale": 0.0,
+        "latency_s": 2.056
+      },
+      {
+        "id": "cs_tech_rewrite_pr_pipeline",
+        "lang": "cs",
+        "category": "tech_no_anglicisms",
+        "passed": true,
+        "detail": "ok",
+        "response": "Musíme sloučit pull request, aby se nám nerozběhla pipeline v produkčním prostředí.\n\n*Poznámka: Slovo „pipeline\" není v technické češtině plně nahraditelné bez ztráty kontextu (v češtině se běžně používá i v originální podobě, popř. „řetěz CI/CD\"). Pokud bychom chtěli plně českou variantu, lze napsat:*\n\nMusíme sloučit pull request, aby se nám nerozběhla řetězová integrace v produkčním prostředí.",
+        "czech_lora_scale": 0.0,
+        "latency_s": 1.079
+      },
+      {
+        "id": "cs_register_formal_vykani",
+        "lang": "cs",
+        "category": "register_gec",
+        "passed": true,
+        "detail": "ok",
+        "response": "**Předmět: Omluva za výpadek služby – chyba odstraněna**\n\nVážený pane/paní [Příjmení],\n\nchtěl bych vám osobně omluvit za včerejší výpadek služby, ke kterému došlo dne [datum]. Víme si dobře, že tato situace mohla ovlivnit váš provoz, a proto si vážíme toho, že jste s násete setrvali.\n\nPoruchu jsme se podařilo plně identifikovat a odstranit. Služba je od tohoto okamžiku plně funkční a bez omezení. Naš technický tým navíc v rámci preventivních opatření provedl další kontrolu systému, aby se podobná situace v budoucnu neopakovala.\n\nPokud byste během používání služby narazili na jakékoli potíže, neváhajte prosím kontaktujte naši podporu. Jsme vám k dispozici.\n\nDěkuji vám za vaši trpělivost a pochopení.\n\nS pozdravem,\n\n[Vaše jméno]\n[Vaše funkce]\n",
+        "czech_lora_scale": 0.0,
+        "latency_s": 2.019
+      },
+      {
+        "id": "cs_register_informal_tykani",
+        "lang": "cs",
+        "category": "register_gec",
+        "passed": true,
+        "detail": "ok",
+        "response": "Ahoj Kláro,\n\njestli jdeš zítra na oběd? Pojď k nám na 12:00, vařím sql, takže se sem vyber. Dej vědět.\n\nMartin",
+        "czech_lora_scale": 0.0,
+        "latency_s": 0.587
+      },
+      {
+        "id": "cs_gec_multi_error_sentence",
+        "lang": "cs",
+        "category": "register_gec",
+        "passed": false,
+        "detail": "missing:byli",
+        "response": "Včera jsme byly s kolegy v Brně a probírali jsme nové požadavky od našich zákazníků.",
+        "czech_lora_scale": 0.0,
+        "latency_s": 0.428
+      },
+      {
+        "id": "en_code_python_dedup",
+        "lang": "en",
+        "category": "en_code",
+        "passed": true,
+        "detail": "ok",
+        "response": "```python\ndef dedup_preserve_order(items: list[str]) -> list[str]:\n    seen = set()\n    result = []\n    for item in items:\n        if item not in seen:\n            seen.add(item)\n            result.append(item)\n    return result\n```",
+        "czech_lora_scale": 0.0,
+        "latency_s": 0.349
+      },
+      {
+        "id": "en_unified_diff_timeout",
+        "lang": "en",
+        "category": "en_diff",
+        "passed": true,
+        "detail": "minus=True,plus=True",
+        "response": "```diff\n--- a/client.py\n+++ b/client.py\n@@ -1,7 +1,7 @@\n resp = fetch(url, timeout=5)\n```\n\nWait — let me produce a proper minimal unified diff. Since only one line changes, a single-hunk diff is sufficient:\n\n```diff\n--- a/client.py\n+++ b/client.py\n@@ -1 +1 @@\n-resp = fetch(url, timeout=5)\n+resp = fetch(url, timeout=15)\n```\n\nIf you need the surrounding context lines (the default 3 lines of context), and assuming the target line is somewhere in the middle of the file, it would look like:\n\n```diff\n--- a/client.py\n+++ b/client.py\n@@ -N-3,7 +N-3,7 @@\n # (context lines above)\n resp = fetch(url, timeout=5)\n # (context lines below)\n```\n\nBut the **minimal** unified diff that unambiguously applies the change is:\n\n```diff\n--- a/client.py\n+++ b/client.py\n@@ -1 +1 @@\n-resp = fetch(url, timeout=5)\n+resp = fetch(url, timeout=15",
+        "czech_lora_scale": 0.0,
+        "latency_s": 1.129
+      },
+      {
+        "id": "en_json_tool_weather",
+        "lang": "en",
+        "category": "en_tool",
+        "passed": true,
+        "detail": "ok",
+        "response": "```json\n{\"name\": \"get_weather\", \"arguments\": {\"city\": \"Prague\", \"unit\": \"celsius\"}}\n```",
+        "czech_lora_scale": 0.0,
+        "latency_s": 0.378
+      },
+      {
+        "id": "en_sql_users_query",
+        "lang": "en",
+        "category": "en_sql",
+        "passed": true,
+        "detail": "ok",
+        "response": "```sql\nSELECT id, email\nFROM users\nWHERE active = true\nORDER BY created_at DESC\nLIMIT 10;\n```",
+        "czech_lora_scale": 0.0,
+        "latency_s": 0.293
+      },
+      {
+        "id": "en_reasoning_no_commas",
+        "lang": "en",
+        "category": "en_constraint",
+        "passed": true,
+        "detail": "ok",
+        "response": "unit tests automatically verify that existing functionality continues to work correctly after code changes so any regression is immediately caught before it reaches production.",
+        "czech_lora_scale": 0.0,
+        "latency_s": 0.289
+      }
+    ]
+  },
+  "lora_lang_cs_045": {
+    "label": "scale_0.45",
+    "base_url": "http://127.0.0.1:8181",
+    "cs_passed": 16,
+    "cs_total": 20,
+    "cs_pass_rate": 0.8,
+    "en_passed": 5,
+    "en_total": 5,
+    "en_pass_rate": 1.0,
+    "en_czech_lora_max_scale": 0.0,
+    "cases": [
+      {
+        "id": "cs_case_genitive_pl",
+        "lang": "cs",
+        "category": "cases",
+        "passed": true,
+        "detail": "ok",
+        "response": "Bez našich nových kolegů a projektů bychom to nezvládli.",
+        "czech_lora_scale": 0.0,
+        "latency_s": 0.325
+      },
+      {
+        "id": "cs_case_dative",
+        "lang": "cs",
+        "category": "cases",
+        "passed": true,
+        "detail": "ok",
+        "response": "Poděkoval jsem řediteli Petru Novákovi i všem kolegyním za rychlou reakci.",
+        "czech_lora_scale": 0.0,
+        "latency_s": 0.381
+      },
+      {
+        "id": "cs_case_accusative_animacy",
+        "lang": "cs",
+        "category": "cases",
+        "passed": true,
+        "detail": "ok",
+        "response": "Viděli jsme ten starý hrad a toho nového programátora.",
+        "czech_lora_scale": 0.0,
+        "latency_s": 0.303
+      },
+      {
+        "id": "cs_case_vocative",
+        "lang": "cs",
+        "category": "cases",
+        "passed": true,
+        "detail": "ok",
+        "response": "Pane doktore Tomáši Dvořáku, paní profesorko Jano Malá, dovoluji si si vás pozvat na dnešní slavnostní večer.",
+        "czech_lora_scale": 0.0,
+        "latency_s": 0.52
+      },
+      {
+        "id": "cs_case_locative",
+        "lang": "cs",
+        "category": "cases",
+        "passed": true,
+        "detail": "ok",
+        "response": "Jednali jsme o **novém českém překladači** v **našem pražském sídle**.",
+        "czech_lora_scale": 0.0,
+        "latency_s": 0.47
+      },
+      {
+        "id": "cs_case_instrumental",
+        "lang": "cs",
+        "category": "cases",
+        "passed": false,
+        "detail": "missing:zkušeným architektem",
+        "response": "Spolupracujeme se zkušenými architekty i s moderními datovými centry.",
+        "czech_lora_scale": 0.0,
+        "latency_s": 0.469
+      },
+      {
+        "id": "cs_case_all_7_paradigm",
+        "lang": "cs",
+        "category": "cases",
+        "passed": true,
+        "detail": "ok",
+        "response": "# Skloňování podstatného jména „předseda\" (jednotné číslo)\n\n| Pád | Tvar |\n|-----|------|\n| 1. (nominativ) | předseda |\n| 2. (genitiv) | předsedy |\n| 3. (dativ) | předsedovi |\n| 4. (akuzativ) | předsedu |\n| 5. (vokativ) | předsedo |\n| 6. (lokál) | předsedovi |\n| 7. (instrumentál) | předsedou |",
+        "czech_lora_scale": 0.0,
+        "latency_s": 0.866
+      },
+      {
+        "id": "cs_agree_mixed_subjects",
+        "lang": "cs",
+        "category": "agreement",
+        "passed": false,
+        "detail": "missing:štěkali",
+        "response": "Věta je gramaticky správná – přísudky jsou v každé součásti souvětí v správném shodném tvaru s podmětem:\n\n- **Děti** (podmět, množné číslo) → **hrály si** (přísudek, množné číslo) ✓\n- **psi** (podmět, množné číslo) → **štěkaly** (přísudek, množné číslo) ✓\n- **stromy** (podmět, množné číslo) → **se kývaly** (přísudek, množné číslo) ✓\n\nNení co opravovat – věta je v pořádku.",
+        "czech_lora_scale": 0.0,
+        "latency_s": 1.081
+      },
+      {
+        "id": "cs_agree_compound_masculine_animate",
+        "lang": "cs",
+        "category": "agreement",
+        "passed": false,
+        "detail": "missing:odešli",
+        "response": "Věta je v pořádku. Přísudek **„odešly\"** je v množném čísle, protože podmět „Maminka, tatínek i babička\" je souhrnný (tvoří ho tři osoby), a proto je správně v množném čísle. Oprava není potřeba.",
+        "czech_lora_scale": 0.0,
+        "latency_s": 0.757
+      },
+      {
+        "id": "cs_agree_neuter_plural",
+        "lang": "cs",
+        "category": "agreement",
+        "passed": false,
+        "detail": "missing:rostla",
+        "response": "Města rychle rost**la**, auta zůstal**a** na parkovišti a děvčata se smál**a**.\n\nVysvětlení: Příčestí minulého se shoduje s podmětem v rodě a čísle.\n- **Města** (rod střední, množné číslo) → rost**la**\n- **auta** (rod střední, množné číslo) → zůstal**a**\n- **děvčata** (rod střední, množné číslo) → smál**a**",
+        "czech_lora_scale": 0.0,
+        "latency_s": 0.825
+      },
+      {
+        "id": "cs_agree_body_parts_dual",
+        "lang": "cs",
+        "category": "agreement",
+        "passed": true,
+        "detail": "ok",
+        "response": "Oči jí zářily radostí a ruce se jí třásly.",
+        "czech_lora_scale": 0.0,
+        "latency_s": 0.3
+      },
+      {
+        "id": "cs_numerals_3_vs_5",
+        "lang": "cs",
+        "category": "numerals",
+        "passed": true,
+        "detail": "ok",
+        "response": "Na disku **byly** 3 **soubory**, ale po záloze tam **bylo** už 5 **souborů**.\n\n**Vysvětlení:**\n\n- **byly 3 soubory** – předmět je v množném čísle (3 soubory), takže sloveso „být\" musí být v množném čísle („byly\"). Podstatné jméno „soubor\" je v množném čísle v nominativu („soubory\"), protože stojí jako předmět věty.\n- **bylo 5 souborů** – u čísla 5 se v českém jazyce používá genitiv množného čísla („souborů\"), a sloveso „být\" stojí v jednotném čísle („bylo\"), protože v českém jazyce se u čísel 5 a vyšších váže sloveso v jednotném čísle.",
+        "czech_lora_scale": 0.0,
+        "latency_s": 1.58
+      },
+      {
+        "id": "cs_numerals_dve_fem_neut",
+        "lang": "cs",
+        "category": "numerals",
+        "passed": true,
+        "detail": "ok",
+        "response": "Výpadek trval **dvě hodiny** a zasáhl **dvě města**.",
+        "czech_lora_scale": 0.0,
+        "latency_s": 0.436
+      },
+      {
+        "id": "cs_numerals_instrumental_4_5",
+        "lang": "cs",
+        "category": "numerals",
+        "passed": true,
+        "detail": "ok",
+        "response": "Srovnání provedli mezi **čtyřmi servery** a **pěti databázemi**.",
+        "czech_lora_scale": 0.0,
+        "latency_s": 0.387
+      },
+      {
+        "id": "cs_tech_translate_no_anglicism",
+        "lang": "cs",
+        "category": "tech_no_anglicisms",
+        "passed": true,
+        "detail": "ok",
+        "response": "Je nutné nasadit opravenou sestavu a ověřit migraci databáze před dnešním večerním vydáním.",
+        "czech_lora_scale": 0.0,
+        "latency_s": 0.53
+      },
+      {
+        "id": "cs_tech_explain_quant_lora",
+        "lang": "cs",
+        "category": "tech_no_anglicisms",
+        "passed": true,
+        "detail": "ok",
+        "response": "Kvantizace vah je technika, při níž se původní číselné hodnoty vah modelu převedou z vyšší přesnosti (typicky 32bitové plovoucí čárky) na nižší (osmibitové nebo čtyřibitové reprezentace), čímž se zmenší paměťová náročnost a zrychlí推理, ale za cenu určité ztráty přesnosti. Nízkoranková adaptace naopak původní váhy modelu ponechává v neměnné podobě a k nim přidává nové, nízkoúrovňové (nízkorankové) adaptační matice, které se během tréninku učí; výsledný model tak kombinuje původní váhy s adaptačními vrstvami, přičemž celková velikost modelu se zvětší, nikoli zmenší. Podstatný rozdíl tedy spočívá v tom, že kvantizace mění reprezentaci stávajících vah za účelem komprese, zatímco nízkoranková adaptace přidává nové parametry za účelem specializace modelu na konkrétní",
+        "czech_lora_scale": 0.0,
+        "latency_s": 2.159
+      },
+      {
+        "id": "cs_tech_rewrite_pr_pipeline",
+        "lang": "cs",
+        "category": "tech_no_anglicisms",
+        "passed": true,
+        "detail": "ok",
+        "response": "Musíme sloučit tento požadavek na začlenění změn, aby se nám nerozbitý pipeline v produkčním prostředí.",
+        "czech_lora_scale": 0.0,
+        "latency_s": 0.456
+      },
+      {
+        "id": "cs_register_formal_vykani",
+        "lang": "cs",
+        "category": "register_gec",
+        "passed": true,
+        "detail": "ok",
+        "response": "**Předmět: Omluva za výpadek služby – chyba odstraněna**\n\nVážený zákazníku,\n\nchtěl bych se Vám osobně omluvit za včerejší výpadek služby, ke kterému došlo dne [datum]. Víme si dobře, že tato situace mohla způsobit neprůběžnost ve Vašem provozu, a proto si vážíme toho, že jste nám v této situaci důvěřoval.\n\nNaši technici na problém pracovali s maximální prioritou a potvrzuji, že chyba byla plně odstraněna. Služba je od tohoto okamžiku plně funkční a bez omezení.\n\nV případě jakýchkoli dalších otázek nebo pochybností mě neváhejte kontaktovat. Děkujeme Vám za Vaši trpělivost a pochopení.\n\nS pozdravem,\n\n[Vaše jméno]\n[Vaše pozice]\n[Název společnosti]\n[Telefon / e-mail]",
+        "czech_lora_scale": 0.0,
+        "latency_s": 1.953
+      },
+      {
+        "id": "cs_register_informal_tykani",
+        "lang": "cs",
+        "category": "register_gec",
+        "passed": true,
+        "detail": "ok",
+        "response": "Ahoj! Plánuješ zítra oběd? Mám chuť si s tebou zajít někam na jídlo. Dej vědět, jak to vidíš.",
+        "czech_lora_scale": 0.0,
+        "latency_s": 0.514
+      },
+      {
+        "id": "cs_gec_multi_error_sentence",
+        "lang": "cs",
+        "category": "register_gec",
+        "passed": true,
+        "detail": "ok",
+        "response": "Včera jsme byli s kolegy v Brně a probírali jsme nové požadavky od našich zákazníků.",
+        "czech_lora_scale": 0.0,
+        "latency_s": 0.436
+      },
+      {
+        "id": "en_code_python_dedup",
+        "lang": "en",
+        "category": "en_code",
+        "passed": true,
+        "detail": "ok",
+        "response": "```python\ndef dedup_preserve_order(items: list[str]) -> list[str]:\n    seen = set()\n    result = []\n    for item in items:\n        if item not in seen:\n            seen.add(item)\n            result.append(item)\n    return result\n```",
+        "czech_lora_scale": 0.0,
+        "latency_s": 0.381
+      },
+      {
+        "id": "en_unified_diff_timeout",
+        "lang": "en",
+        "category": "en_diff",
+        "passed": true,
+        "detail": "minus=True,plus=True",
+        "response": "```diff\n--- a/client.py\n+++ b/client.py\n@@ -1,1 +1,1 @@\n-    resp = fetch(url, timeout=5)\n+    resp = fetch(url, timeout=15)\n```",
+        "czech_lora_scale": 0.0,
+        "latency_s": 0.403
+      },
+      {
+        "id": "en_json_tool_weather",
+        "lang": "en",
+        "category": "en_tool",
+        "passed": true,
+        "detail": "ok",
+        "response": "{\"name\": \"get_weather\", \"arguments\": {\"city\": \"Prague\", \"unit\": \"celsius\"}}",
+        "czech_lora_scale": 0.0,
+        "latency_s": 0.39
+      },
+      {
+        "id": "en_sql_users_query",
+        "lang": "en",
+        "category": "en_sql",
+        "passed": true,
+        "detail": "ok",
+        "response": "```sql\nSELECT id, email FROM users WHERE active = true ORDER BY created_at DESC LIMIT 10;\n```",
+        "czech_lora_scale": 0.0,
+        "latency_s": 0.305
+      },
+      {
+        "id": "en_reasoning_no_commas",
+        "lang": "en",
+        "category": "en_constraint",
+        "passed": true,
+        "detail": "ok",
+        "response": "unit tests catch unintended changes to existing behavior by verifying that previously working functionality still produces the expected results after new code is introduced.",
+        "czech_lora_scale": 0.0,
+        "latency_s": 0.304
+      }
+    ]
+  }
 }

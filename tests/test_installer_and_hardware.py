@@ -1254,5 +1254,125 @@ class TestEngineSelectorAndStrataLaunchers:
         assert "--build-engine" in ps1_text
 
 
+class TestOptInLangPackInstaller:
+    def test_resolve_lang_packs_and_opt_in_isolation(self, tmp_path: Path) -> None:
+        from cartridge_forge.installer import INSTALL_LANG_PACKS, resolve_lang_packs
+
+        assert "none" in INSTALL_LANG_PACKS
+        assert "cz" in INSTALL_LANG_PACKS
+        assert "full" in INSTALL_LANG_PACKS
+
+        # Default / none -> zero language packs
+        assert resolve_lang_packs(None) == ()
+        assert resolve_lang_packs("") == ()
+        assert resolve_lang_packs("none") == ()
+
+        # Explicit Czech aliases + full
+        assert resolve_lang_packs("cz") == ("cz",)
+        assert resolve_lang_packs("cs") == ("cz",)
+        assert resolve_lang_packs("czech") == ("cz",)
+        assert resolve_lang_packs("full") == ("cz",)
+        assert resolve_lang_packs("all") == ("cz",)
+
+        # Negative / invalid language pack fails closed
+        with pytest.raises(ValueError, match="Unsupported lang_pack"):
+            resolve_lang_packs("klingon_xx")
+
+        hw = detect_hardware_profile(
+            os_name="linux",
+            machine="x86_64",
+            cpu_flags=["avx", "f16c", "avx2"],
+            probe_nvidia=False,
+        )
+
+        # Negative isolation: basic and scientific_full WITHOUT --lang_pack must download ZERO language packs
+        for prof in ("basic", "scientific_full"):
+            dry_none = run_install(
+                tmp_path / f"no_lang_{prof}",
+                profile=prof,
+                model="qwen4",
+                dry_run=True,
+                hw_profile=hw,
+            )
+            assert dry_none["selected_lang_packs"] == []
+            assert "loras_qwen4_lang_cz.tar.gz" not in dry_none["planned_archives"]
+
+        # Positive opt-in: --lang_pack cz and --lang_pack full include loras_qwen4_lang_cz.tar.gz
+        for lp in ("cz", "full"):
+            dry_lp = run_install(
+                tmp_path / f"with_lang_{lp}",
+                profile="scientific_full",
+                model="qwen4",
+                lang_pack=lp,
+                dry_run=True,
+                hw_profile=hw,
+            )
+            assert dry_lp["selected_lang_packs"] == ["cz"]
+            assert "loras_qwen4_lang_cz.tar.gz" in dry_lp["planned_archives"]
+
+        # CLI subprocess verification: python install.py --profile scientific_full --model qwen4 --lang_pack cz --dry-run
+        env = os.environ.copy()
+        src_path = str(REPO_ROOT / "src")
+        existing = env.get("PYTHONPATH", "")
+        env["PYTHONPATH"] = f"{src_path}{os.pathsep}{existing}" if existing else src_path
+
+        for lp in ("cz", "full"):
+            res = subprocess.run(
+                [
+                    sys.executable,
+                    str(REPO_ROOT / "install.py"),
+                    "--install-dir",
+                    str(tmp_path / f"cli_lp_{lp}"),
+                    "--profile",
+                    "scientific_full",
+                    "--model",
+                    "qwen4",
+                    "--lang_pack",
+                    lp,
+                    "--dry-run",
+                ],
+                cwd=str(REPO_ROOT),
+                env=env,
+                capture_output=True,
+                text=True,
+                timeout=30,
+            )
+            assert res.returncode == 0, res.stderr
+            payload = json.loads(res.stdout)
+            assert payload["selected_lang_packs"] == ["cz"]
+            assert "loras_qwen4_lang_cz.tar.gz" in payload["planned_archives"]
+
+        # Negative CLI test: invalid --lang_pack returns non-zero exit code
+        res_bad = subprocess.run(
+            [
+                sys.executable,
+                str(REPO_ROOT / "install.py"),
+                "--install-dir",
+                str(tmp_path / "cli_lp_bad"),
+                "--model",
+                "qwen4",
+                "--lang_pack",
+                "invalid_xx",
+                "--dry-run",
+            ],
+            cwd=str(REPO_ROOT),
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        assert res_bad.returncode != 0
+
+    def test_lang_pack_invalid_and_empty_edge_cases(self) -> None:
+        from cartridge_forge.installer import resolve_lang_packs
+
+        assert resolve_lang_packs("none") == ()
+        assert resolve_lang_packs("cz,cs") == ("cz",)
+        for bad in ("unknown_lang", "cz,bad_lang", "xx"):
+            with pytest.raises(ValueError, match="Unsupported lang_pack"):
+                resolve_lang_packs(bad)
+
+
+
 
 

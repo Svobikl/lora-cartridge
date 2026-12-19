@@ -223,6 +223,10 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1 -Model qwen4 -Engine stra
 powershell -ExecutionPolicy Bypass -File .\swarm_runtime\launch_local_swarm.ps1
 bash ./swarm_runtime/launch_local_swarm.sh
 
+# Optional: add opt-in language LoRA packs (excluded from basic and scientific_full by default):
+python install.py --install-dir ./swarm_runtime --profile scientific_full --model qwen4 --lang_pack cz
+python install.py --install-dir ./swarm_runtime --profile scientific_full --model qwen4 --lang_pack full
+
 # Optional: include the 15 isolated CC-BY-NC-SA-4.0 Home Assistant / ESPHome packs
 python install.py --install-dir ./swarm_runtime --profile scientific_full --include-homelab
 # Optional (experimental, opt-in): integrate external Apple Silicon MLX backend + MLX adapters

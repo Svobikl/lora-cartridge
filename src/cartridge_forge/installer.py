@@ -1150,6 +1150,47 @@ def _default_hf_download(repo_id: str, repo_type: str, filename: str, dest_path:
 
 
 INSTALL_PROFILES = ("basic", "scientific_full")
+INSTALL_LANG_PACKS: tuple[str, ...] = ("none", "cz", "full")
+
+LANG_PACK_CATALOG: dict[str, dict[str, Any]] = {
+    "cz": {
+        "label": "Czech (CZ) — Full SFT Inflection & Morphology LoRA (lora-lang-cs)",
+        "aliases": ("cz", "cs", "czech"),
+        "archives": {
+            "qwen4": ("loras_qwen4_lang_cz.tar.gz",),
+            "qwen": (),
+            "inkling": (),
+        },
+    },
+}
+
+_LANG_PACK_ALIASES: dict[str, str] = {
+    alias: code
+    for code, meta in LANG_PACK_CATALOG.items()
+    for alias in (code, *meta["aliases"])
+}
+
+
+def resolve_lang_packs(lang_pack: str | None = None) -> tuple[str, ...]:
+    """Normalize opt-in --lang_pack ('none'|'cz'|'full' or comma list) -> canonical pack codes."""
+    raw = str(lang_pack or "none").strip().lower()
+    if not raw or raw in {"none", "off", "0", "false"}:
+        return ()
+    tokens = [tok.strip() for tok in raw.split(",") if tok.strip()]
+    resolved: list[str] = []
+    for tok in tokens:
+        if tok in {"full", "all"}:
+            for code in sorted(LANG_PACK_CATALOG.keys()):
+                if code not in resolved:
+                    resolved.append(code)
+            continue
+        code = _LANG_PACK_ALIASES.get(tok)
+        if code is None:
+            supported = ", ".join(INSTALL_LANG_PACKS)
+            raise ValueError(f"Unsupported lang_pack '{lang_pack}'. Choose from: {supported}.")
+        if code not in resolved:
+            resolved.append(code)
+    return tuple(resolved)
 INSTALL_MODELS = ("both", "all", "inkling", "qwen", "qwen4")
 INSTALL_ENGINES: tuple[str, ...] = ("auto", "strata", "llama-cpp")
 _ENGINE_ALIASES: dict[str, str] = {
@@ -1385,6 +1426,7 @@ def _build_download_plan(
     inkling_quant: str | None = None,
     qwen4_quant: str | None = None,
     skip_qwen4_gguf: bool = False,
+    lang_packs: tuple[str, ...] = (),
 ) -> list[dict[str, str]]:
     if install_profile not in INSTALL_PROFILES:
         raise ValueError(f"Unsupported install profile '{install_profile}'. Choose from {INSTALL_PROFILES}.")
@@ -1448,6 +1490,20 @@ def _build_download_plan(
     if include_homelab:
         for arch in ds_repo.get("archives_homelab_nc", []):
             _append_item(ds_repo_id, ds_repo_type, arch, f"downloads/{arch}")
+
+    if lang_packs:
+        cfg_lang_packs = ds_repo.get("lang_packs") or {}
+        active_model_keys = [
+            mk
+            for mk, enabled in (("qwen4", want_qwen4), ("qwen", want_qwen), ("inkling", want_inkling))
+            if enabled
+        ]
+        for lp_code in lang_packs:
+            lp_entry = cfg_lang_packs.get(lp_code) or LANG_PACK_CATALOG.get(lp_code) or {}
+            archives_map = lp_entry.get("archives") or {}
+            for mk in active_model_keys:
+                for arch in archives_map.get(mk, ()):
+                    _append_item(ds_repo_id, ds_repo_type, str(arch), f"downloads/{arch}")
 
     return plan
 
@@ -2687,6 +2743,7 @@ def _build_dry_run_payload(
     selected_engine: str,
     resolved_model_engines: dict[str, str],
     selected_quants: dict[str, str],
+    selected_lang_packs: list[str],
     include_homelab: bool,
     eff_with_mlx: bool,
     mlx_only: bool,
@@ -2718,6 +2775,7 @@ def _build_dry_run_payload(
         "selected_engine": selected_engine,
         "resolved_model_engines": resolved_model_engines,
         "selected_quants": selected_quants,
+        "selected_lang_packs": selected_lang_packs,
         "qwen4_quant": selected_quants.get("qwen4"),
         "include_homelab": bool(include_homelab),
         "mlx_enabled": bool(eff_with_mlx),
@@ -2750,6 +2808,7 @@ def run_install(
     inkling_quant: str | None = None,
     qwen4_quant: str | None = None,
     engine: str = "auto",
+    lang_pack: str = "none",
     include_homelab: bool = False,
     dry_run: bool = False,
     build_llama_cpp: bool = False,
@@ -2770,6 +2829,7 @@ def run_install(
     if profile not in INSTALL_PROFILES:
         raise ValueError(f"Unsupported install profile '{profile}'. Choose from {INSTALL_PROFILES}.")
     canonical_model = _normalize_model_selection(model)
+    resolved_lang_packs = resolve_lang_packs(lang_pack)
     selected_quants = _resolve_selected_quants(
         canonical_model, quant, qwen_quant, inkling_quant, qwen4_quant
     )
@@ -2800,6 +2860,7 @@ def run_install(
         inkling_quant=selected_quants.get("inkling"),
         qwen4_quant=selected_quants.get("qwen4"),
         skip_qwen4_gguf=skip_qwen4_gguf,
+        lang_packs=resolved_lang_packs,
     )
 
     install_path_arg = Path(install_dir)
@@ -2818,6 +2879,7 @@ def run_install(
             selected_engine=selected_engine,
             resolved_model_engines=resolved_model_engines,
             selected_quants=selected_quants,
+            selected_lang_packs=list(resolved_lang_packs),
             include_homelab=include_homelab,
             eff_with_mlx=eff_with_mlx,
             mlx_only=mlx_only,
@@ -2887,6 +2949,7 @@ def run_install(
         "selected_engine": selected_engine,
         "resolved_model_engines": resolved_model_engines,
         "selected_quants": selected_quants,
+        "selected_lang_packs": list(resolved_lang_packs),
         "qwen4_quant": selected_quants.get("qwen4"),
         "include_homelab": bool(include_homelab),
         "mlx_enabled": bool(eff_with_mlx),
@@ -2927,8 +2990,10 @@ __all__ = [
     "INKLING_GGUF_REPO",
     "INKLING_QUANT_CATALOG",
     "INSTALL_ENGINES",
+    "INSTALL_LANG_PACKS",
     "INSTALL_MODELS",
     "INSTALL_PROFILES",
+    "LANG_PACK_CATALOG",
     "InstallerError",
     "LLAMA_CPP_COMMIT",
     "LLAMA_CPP_REPO_URL",
@@ -2955,6 +3020,7 @@ __all__ = [
     "omlx_wheel_url_for_python",
     "patch_inkling_template_from_install",
     "resolve_install_engine",
+    "resolve_lang_packs",
     "resolve_llama_cmake_flags",
     "resolve_model_quant",
     "resolve_qwen4_quant_shards",

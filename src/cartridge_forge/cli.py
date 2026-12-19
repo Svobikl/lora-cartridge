@@ -619,6 +619,13 @@ def _build_parser() -> argparse.ArgumentParser:
         default="auto",
         help="Inference engine (auto|strata|llama-cpp)",
     )
+    p_install.add_argument(
+        "--lang_pack",
+        "--lang-pack",
+        dest="lang_pack",
+        default="none",
+        help="Optional language LoRA pack(s) outside basic/scientific_full: none (default), cz, or full",
+    )
     p_install.add_argument("--include-homelab", action="store_true", help="Also download 15 CC-BY-NC homelab cartridges")
     p_install.add_argument("--dry-run", action="store_true", help="Resolve hardware & download plan without network I/O")
     p_install.add_argument("--build-llama-cpp", action="store_true", help="Clone & build pinned llama.cpp with ISA-safe flags")
@@ -727,6 +734,7 @@ def _cmd_install(args: argparse.Namespace, argv: list[str] | None) -> dict[str, 
         inkling_quant=args.inkling_quant,
         qwen4_quant=args.qwen4_quant,
         engine=str(args.engine),
+        lang_pack=str(args.lang_pack),
         include_homelab=bool(args.include_homelab),
         dry_run=bool(args.dry_run),
         build_llama_cpp=bool(args.build_llama_cpp),

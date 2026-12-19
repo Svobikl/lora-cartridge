@@ -478,16 +478,23 @@ def _create_gateway_http_server(
                 )
                 return
             if path == "/v1/models":
+                qwen4_primary = (
+                    gateway.backend_engine == "strata"
+                    or (gateway.qwen4_backend_url and gateway.qwen4_backend_url == gateway.qwen_backend_url)
+                    or ("qwen4" in str(gateway.swarm_index_path).lower())
+                )
+                ordered_ids = (
+                    ["qwen4-35b-a3b", "qwen3.8-27b", "inkling-2-mini", "auto", "auto-inkling"]
+                    if qwen4_primary
+                    else ["qwen3.8-27b", "qwen4-35b-a3b", "inkling-2-mini", "auto", "auto-inkling"]
+                )
                 self._send_json(
                     200,
                     {
                         "object": "list",
                         "data": [
-                            {"id": "qwen3.8-27b", "object": "model", "owned_by": "swarm-gateway"},
-                            {"id": "qwen4-35b-a3b", "object": "model", "owned_by": "swarm-gateway"},
-                            {"id": "inkling-2-mini", "object": "model", "owned_by": "swarm-gateway"},
-                            {"id": "auto", "object": "model", "owned_by": "swarm-gateway"},
-                            {"id": "auto-inkling", "object": "model", "owned_by": "swarm-gateway"},
+                            {"id": mid, "object": "model", "owned_by": "swarm-gateway"}
+                            for mid in ordered_ids
                         ],
                     },
                 )

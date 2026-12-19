@@ -130,11 +130,18 @@ def test_start_local_swarm_dry_run_models(
         assert "--max-context 262144" in out
         assert "--ple-io ram" in out
         assert "--qwen-url http://127.0.0.1:8181" in out
+        unbound_df2 = REPO_ROOT / "runtime_engines" / "strata_packs" / "qwen4-unbound-iq3xxs" / "dflash2" / "dflash2-q4_0-sel4.pack"
+        unbound_vocab = REPO_ROOT / "runtime_engines" / "strata_packs" / "qwen4-unbound-iq3xxs" / "mtp-rt" / "draft_vocab.bin"
         ista_df2 = REPO_ROOT / "runtime_engines" / "strata_packs" / "qwen4-ista-iq3xxs" / "dflash2" / "dflash2-q4_0-sel4.pack"
         ista_vocab = REPO_ROOT / "runtime_engines" / "strata_packs" / "qwen4-ista-iq3xxs" / "mtp-rt" / "draft_vocab.bin"
         ista_mtp_dense = REPO_ROOT / "runtime_engines" / "strata_packs" / "qwen4-ista-iq3xxs" / "mtp-rt" / "dense.txt"
         legacy_mtp_dense = REPO_ROOT / "runtime_engines" / "strata_packs" / "qwen4-trunk40" / "mtp-rt-dec7" / "dense.txt"
-        if ista_df2.is_file() and ista_vocab.is_file():
+        if unbound_df2.is_file() and unbound_vocab.is_file():
+            assert "--draft dflash2" in out
+            assert "--draft-model runtime_engines/strata_packs/qwen4-unbound-iq3xxs/dflash2/dflash2-q4_0-sel4.pack" in out
+            assert "--draft-tap block-input --draft-fallback none" in out
+            assert "--spec 6 --draft-conf 0.35" in out
+        elif ista_df2.is_file() and ista_vocab.is_file():
             assert "--draft dflash2" in out
             assert "--draft-model runtime_engines/strata_packs/qwen4-ista-iq3xxs/dflash2/dflash2-q4_0-sel4.pack" in out
             assert "--draft-tap block-input --draft-fallback none" in out

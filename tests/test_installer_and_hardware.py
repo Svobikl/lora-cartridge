@@ -487,12 +487,12 @@ class TestQwen4InstallerPinAndShards:
         assert dry["llama_cpp"]["commit"] == expected_commit
         dl_pairs = {(d["repo_id"], d["filename"]) for d in dry["planned_downloads"]}
         assert (
-            "ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF",
-            "Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-00001-of-00002.gguf",
+            "nokeepai/Qwen4-35B-A3B-Unbound-GGUF",
+            "RCO-IQ3_XXS/Qwen4-35B-A3B-Unbound-RCO-IQ3_XXS-00001-of-00002.gguf",
         ) in dl_pairs
         assert (
-            "ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF",
-            "ngram/Qwen4-35B-A3B-ngram-Q8_0.gguf",
+            "nokeepai/Qwen4-35B-A3B-Unbound-GGUF",
+            "RCO-IQ3_XXS/Qwen4-35B-A3B-Unbound-RCO-IQ3_XXS-00002-of-00002.gguf",
         ) in dl_pairs
         assert (
             "SuperLogic/Qwen4-35B-A3B-Dflash2-GGUF",
@@ -540,15 +540,15 @@ class TestQwen4InstallerPinAndShards:
         )
         assert res["status"] == "INSTALLED"
         assert (
-            inst_dir / "models" / "qwen4-35b-a3b" / "Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-00001-of-00002.gguf"
+            inst_dir / "models" / "qwen4-35b-a3b" / "Qwen4-35B-A3B-Unbound-RCO-IQ3_XXS-00001-of-00002.gguf"
         ).is_file()
         assert (
-            inst_dir / "models" / "qwen4-35b-a3b" / "Qwen4-35B-A3B-ngram-Q8_0.gguf"
+            inst_dir / "models" / "qwen4-35b-a3b" / "Qwen4-35B-A3B-Unbound-RCO-IQ3_XXS-00002-of-00002.gguf"
         ).is_file()
         idx_rewritten = json.loads((inst_dir / "swarm_index.json").read_text(encoding="utf-8"))
         assert (
             idx_rewritten["qwen4_gguf"]
-            == "models/qwen4-35b-a3b/Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-00001-of-00002.gguf"
+            == "models/qwen4-35b-a3b/Qwen4-35B-A3B-Unbound-RCO-IQ3_XXS-00001-of-00002.gguf"
         )
         assert (
             idx_rewritten["loras"][0]["qwen4_35b_a3b_path"]
@@ -579,8 +579,8 @@ class TestQwen4InstallerPinAndShards:
         )
         basic_pairs = {(d["repo_id"], d["filename"]) for d in dry_basic["planned_downloads"]}
         basic_dests = {d["filename"]: d["dest_rel"] for d in dry_basic["planned_downloads"]}
-        assert ("ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF", "Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-00001-of-00002.gguf") in basic_pairs
-        assert ("ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF", "ngram/Qwen4-35B-A3B-ngram-Q8_0.gguf") in basic_pairs
+        assert ("nokeepai/Qwen4-35B-A3B-Unbound-GGUF", "RCO-IQ3_XXS/Qwen4-35B-A3B-Unbound-RCO-IQ3_XXS-00001-of-00002.gguf") in basic_pairs
+        assert ("nokeepai/Qwen4-35B-A3B-Unbound-GGUF", "RCO-IQ3_XXS/Qwen4-35B-A3B-Unbound-RCO-IQ3_XXS-00002-of-00002.gguf") in basic_pairs
         assert ("Svobikl/lora-cartridge", "swarm_index_qwen4.json") in basic_pairs
         assert basic_dests["swarm_index_qwen4.json"] == "swarm_index.json"
         assert ("Svobikl/lora-cartridge", "super_mini_qwen4.tar.gz") in basic_pairs
@@ -680,7 +680,7 @@ class TestQwen4InstallerPinAndShards:
         # Default recommended 3-bit quants across all 3 models
         assert resolve_model_quant("qwen")[0] == "IQ3_XXS-mtp"
         assert resolve_model_quant("inkling")[0] == "IQ3_S"
-        assert resolve_model_quant("qwen4")[0] == "GSQ-RCO-IQ3_XXS"
+        assert resolve_model_quant("qwen4")[0] == "UNBOUND-RCO-IQ3_XXS"
 
         # Higher-precision quantizations resolve cleanly
         q4_q, q4_repo, q4_shards = resolve_model_quant("qwen4", "Q8_0")
@@ -766,7 +766,7 @@ class TestQwen4InstallerPinAndShards:
         for bad_quant in ("GSQ-RCO-NONEXISTENT", "INVALID_QUANT_999", ""):
             if bad_quant == "":
                 # Empty string resolves to default recommended quant
-                assert resolve_model_quant("qwen4", bad_quant)[0] == "GSQ-RCO-IQ3_XXS"
+                assert resolve_model_quant("qwen4", bad_quant)[0] == "UNBOUND-RCO-IQ3_XXS"
             else:
                 with pytest.raises(ValueError):
                     resolve_model_quant("qwen4", bad_quant)
@@ -1371,6 +1371,16 @@ class TestOptInLangPackInstaller:
         for bad in ("unknown_lang", "cz,bad_lang", "xx"):
             with pytest.raises(ValueError, match="Unsupported lang_pack"):
                 resolve_lang_packs(bad)
+
+    def test_unbound_default_and_invalid_quant_edge_cases(self) -> None:
+        from cartridge_forge.installer import resolve_model_quant
+
+        q_name, repo, shards = resolve_model_quant("qwen4", None)
+        assert q_name == "UNBOUND-RCO-IQ3_XXS"
+        assert repo == "nokeepai/Qwen4-35B-A3B-Unbound-GGUF"
+        assert len(shards) == 2
+        with pytest.raises(ValueError):
+            resolve_model_quant("qwen4", "UNBOUND-NONEXISTENT-999")
 
 
 

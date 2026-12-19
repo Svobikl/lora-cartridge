@@ -248,13 +248,14 @@ if (-not [string]::IsNullOrWhiteSpace($ModelPath)) {
 
 # Resolve effective backend engine ("strata" vs "llama-cpp")
 $StrataQ4BinFull = Join-Path $ResolvedRepoRoot "runtime_engines\strata-q4-lite-avx-sm86\strata"
+$StrataQ4UnboundTrunkFull = Join-Path $ResolvedRepoRoot "runtime_engines\strata_packs\qwen4-unbound-iq3xxs\qwen4-unbound-iq3xxs-trunk40.gguf"
 $StrataQ4IstaTrunkFull = Join-Path $ResolvedRepoRoot "runtime_engines\strata_packs\qwen4-ista-iq3xxs\qwen4-ista-iq3xxs-trunk40.gguf"
 $StrataQ4TrunkFull = Join-Path $ResolvedRepoRoot "runtime_engines\strata_packs\qwen4-trunk40\qwen4-35b-a3b-trunk40.gguf"
 $StrataInkBinFull = Join-Path $ResolvedRepoRoot "runtime_engines\strata-inkling-avx-sm86\strata-inkling"
 
 $ResolvedBackend = $BackendEngine
 if ($BackendEngine -eq "auto") {
-    if (($Model -eq "qwen4") -and [string]::IsNullOrWhiteSpace($ModelPath) -and (Test-Path -LiteralPath $StrataQ4BinFull) -and ((Test-Path -LiteralPath $StrataQ4IstaTrunkFull) -or (Test-Path -LiteralPath $StrataQ4TrunkFull))) {
+    if (($Model -eq "qwen4") -and [string]::IsNullOrWhiteSpace($ModelPath) -and (Test-Path -LiteralPath $StrataQ4BinFull) -and ((Test-Path -LiteralPath $StrataQ4UnboundTrunkFull) -or (Test-Path -LiteralPath $StrataQ4IstaTrunkFull) -or (Test-Path -LiteralPath $StrataQ4TrunkFull))) {
         $ResolvedBackend = "strata"
     } elseif (($Model -eq "inkling") -and [string]::IsNullOrWhiteSpace($ModelPath) -and (Test-Path -LiteralPath $StrataInkBinFull)) {
         $ResolvedBackend = "strata"
@@ -283,8 +284,11 @@ $StrataTokenizerRel = ""
 
 switch ($Model) {
     "qwen4" {
+        $UnboundGgufFull = Join-Path $ResolvedRepoRoot "models\qwen4-35b-a3b-unbound-iq3xxs\Qwen4-35B-A3B-Unbound-RCO-IQ3_XXS-00001-of-00002.gguf"
         $IstaGgufFull = Join-Path $ResolvedRepoRoot "models\qwen4-35b-a3b-ista-iq3xxs\Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-00001-of-00002.gguf"
-        $DefaultModelRel = if (Test-Path -LiteralPath $IstaGgufFull) {
+        $DefaultModelRel = if (Test-Path -LiteralPath $UnboundGgufFull) {
+            "models/qwen4-35b-a3b-unbound-iq3xxs/Qwen4-35B-A3B-Unbound-RCO-IQ3_XXS-00001-of-00002.gguf"
+        } elseif (Test-Path -LiteralPath $IstaGgufFull) {
             "models/qwen4-35b-a3b-ista-iq3xxs/Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-00001-of-00002.gguf"
         } else {
             "models/qwen4-35b-a3b/Qwen4-35B-A3B-UD-IQ3_S-00001-of-00002.gguf"
@@ -299,8 +303,15 @@ switch ($Model) {
         if ($ResolvedBackend -eq "strata") {
             $MaxLoraHotpool = 12
             $StrataBinaryRel = "runtime_engines/strata-q4-lite-avx-sm86/strata"
-            $UseIstaPack = Test-Path -LiteralPath $StrataQ4IstaTrunkFull
-            if ($UseIstaPack) {
+            $UseUnboundPack = Test-Path -LiteralPath $StrataQ4UnboundTrunkFull
+            $UseIstaPack = (-not $UseUnboundPack) -and (Test-Path -LiteralPath $StrataQ4IstaTrunkFull)
+            if ($UseUnboundPack) {
+                $PackRel = "runtime_engines/strata_packs/qwen4-unbound-iq3xxs/pack"
+                $TrunkRel = "runtime_engines/strata_packs/qwen4-unbound-iq3xxs/qwen4-unbound-iq3xxs-trunk40.gguf"
+                $ProfRel = "runtime_engines/strata_packs/qwen4-unbound-iq3xxs/expert-profile.bin"
+                $MtpRel = "runtime_engines/strata_packs/qwen4-unbound-iq3xxs/mtp-rt"
+                $StrataTokenizerRel = "runtime_engines/strata_packs/qwen4-unbound-iq3xxs/pack/tokenizer"
+            } elseif ($UseIstaPack) {
                 $PackRel = "runtime_engines/strata_packs/qwen4-ista-iq3xxs/pack"
                 $TrunkRel = "runtime_engines/strata_packs/qwen4-ista-iq3xxs/qwen4-ista-iq3xxs-trunk40.gguf"
                 $ProfRel = "runtime_engines/strata_packs/qwen4-ista-iq3xxs/expert-profile.bin"
@@ -315,7 +326,9 @@ switch ($Model) {
             }
             $PleRel = "models/qwen4-35b-a3b/Qwen4-35B-A3B-UD-IQ3_S-00002-of-00002.gguf"
             $MtpDenseFull = Join-Path $ResolvedRepoRoot (($MtpRel + "/dense.txt").Replace("/", "\"))
-            $Dflash2Rel = if ($UseIstaPack) {
+            $Dflash2Rel = if ($UseUnboundPack) {
+                "runtime_engines/strata_packs/qwen4-unbound-iq3xxs/dflash2/dflash2-q4_0-sel4.pack"
+            } elseif ($UseIstaPack) {
                 "runtime_engines/strata_packs/qwen4-ista-iq3xxs/dflash2/dflash2-q4_0-sel4.pack"
             } else {
                 ""
@@ -485,7 +498,7 @@ if ($ResolvedBackend -eq "strata") {
     )
 }
 
-$StrataLoraScale = if (($Model -eq "qwen4") -and (Test-Path -LiteralPath $StrataQ4IstaTrunkFull)) { "0.08" } else { "0.12" }
+$StrataLoraScale = if (($Model -eq "qwen4") -and ((Test-Path -LiteralPath $StrataQ4UnboundTrunkFull) -or (Test-Path -LiteralPath $StrataQ4IstaTrunkFull))) { "0.08" } else { "0.12" }
 $GatewayLoraScaleFlags = if ($ResolvedBackend -eq "strata") { @("--lora-scale", $StrataLoraScale) } else { @() }
 $GatewayArgs = @(
     "-u",
@@ -642,12 +655,19 @@ try {
 
     $env:PYTHONPATH = Join-Path $ResolvedRepoRoot "src"
     $gwArgStr = Format-CommandArgs -ArgList $GatewayArgs
-    $gwProc = Start-Process -FilePath $PythonExe `
+    $GwPythonExe = $PythonExe
+    try {
+        $resolvedPy = (Get-Command $PythonExe -ErrorAction Stop).Source
+        $candidatePyw = Join-Path (Split-Path -Parent $resolvedPy) "pythonw.exe"
+        if (Test-Path -LiteralPath $candidatePyw) {
+            $GwPythonExe = $candidatePyw
+        }
+    } catch {}
+    $gwProc = Start-Process -FilePath $GwPythonExe `
         -ArgumentList $gwArgStr `
         -WorkingDirectory $ResolvedRepoRoot `
         -RedirectStandardOutput $GwOutLog `
         -RedirectStandardError $GwErrLog `
-        -WindowStyle Hidden `
         -PassThru
 
     $gwTimeout = [Math]::Max(180, $HealthTimeoutSec)

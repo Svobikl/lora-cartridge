@@ -34,13 +34,14 @@ INKLING_GGUF_REPO = "ISTA-DASLab/Inkling-2-Mini-GSQ-RCO-GGUF"
 INKLING_GGUF_FILE = "Inkling-2-Mini-GSQ-RCO-IQ3_S.gguf"
 INKLING_DSPARK_FILE = "dspark-Inkling-2-Mini-Q8_0.gguf"
 
-QWEN4_GGUF_REPO = "ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF"
+QWEN4_GGUF_REPO = "nokeepai/Qwen4-35B-A3B-Unbound-GGUF"
+QWEN4_ISTA_GGUF_REPO = "ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF"
 QWEN4_UNSLOTH_GGUF_REPO = "unsloth/Qwen4-35B-A3B-GGUF"
 QWEN4_DFLASH2_REPO = "SuperLogic/Qwen4-35B-A3B-Dflash2-GGUF"
 QWEN4_DFLASH2_FILE = "dflash2/dflash2-q4_0-sel4.pack"
 QWEN_DEFAULT_QUANT = "IQ3_XXS-mtp"
 INKLING_DEFAULT_QUANT = "IQ3_S"
-QWEN4_DEFAULT_QUANT = "GSQ-RCO-IQ3_XXS"
+QWEN4_DEFAULT_QUANT = "UNBOUND-RCO-IQ3_XXS"
 
 QWEN_QUANT_CATALOG: dict[str, dict[str, Any]] = {
     "IQ3_XXS-mtp": {
@@ -147,11 +148,21 @@ INKLING_QUANT_CATALOG: dict[str, dict[str, Any]] = {
 }
 
 QWEN4_QUANT_CATALOG: dict[str, dict[str, Any]] = {
-    "GSQ-RCO-IQ3_XXS": {
+    "UNBOUND-RCO-IQ3_XXS": {
         "recommended": True,
         "repo_id": QWEN4_GGUF_REPO,
         "size_gib": 25.20,
-        "vram_note": "Recommended default — 100% VRAM-resident 3.25-bpw GSQ-RCO + DFlash2 (322.9 tps on 20 GB SM86)",
+        "vram_note": "Recommended default — Unbound v1.4 (0 CJK drift, 16/16 in 0.97s, 358–360 tps DFlash2 on 20 GB SM86)",
+        "shards": (
+            "RCO-IQ3_XXS/Qwen4-35B-A3B-Unbound-RCO-IQ3_XXS-00001-of-00002.gguf",
+            "RCO-IQ3_XXS/Qwen4-35B-A3B-Unbound-RCO-IQ3_XXS-00002-of-00002.gguf",
+        ),
+    },
+    "GSQ-RCO-IQ3_XXS": {
+        "recommended": False,
+        "repo_id": QWEN4_ISTA_GGUF_REPO,
+        "size_gib": 25.20,
+        "vram_note": "ISTA-DASLab 100% VRAM-resident 3.25-bpw GSQ-RCO + DFlash2 (322.9 tps on 20 GB SM86)",
         "shards": (
             "Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-00001-of-00002.gguf",
             "ngram/Qwen4-35B-A3B-ngram-Q8_0.gguf",
@@ -159,7 +170,7 @@ QWEN4_QUANT_CATALOG: dict[str, dict[str, Any]] = {
     },
     "GSQ-RCO-IQ3_S": {
         "recommended": False,
-        "repo_id": QWEN4_GGUF_REPO,
+        "repo_id": QWEN4_ISTA_GGUF_REPO,
         "size_gib": 26.20,
         "vram_note": "3.50-bpw GSQ-RCO + Dec-7 MTP (24 GB VRAM)",
         "shards": (
@@ -169,7 +180,7 @@ QWEN4_QUANT_CATALOG: dict[str, dict[str, Any]] = {
     },
     "GSQ-RCO-IQ2_S": {
         "recommended": False,
-        "repo_id": QWEN4_GGUF_REPO,
+        "repo_id": QWEN4_ISTA_GGUF_REPO,
         "size_gib": 23.20,
         "vram_note": "Ultra-compact 2.75-bpw GSQ-RCO + Dec-7 MTP (16 GB VRAM)",
         "shards": (
@@ -303,8 +314,11 @@ _MODEL_QUANT_ALIASES: dict[str, dict[str, str]] = {
         "q8_0": "Q8_0",
     },
     "qwen4": {
-        "default": "GSQ-RCO-IQ3_XXS",
-        "3bit": "GSQ-RCO-IQ3_XXS",
+        "default": "UNBOUND-RCO-IQ3_XXS",
+        "3bit": "UNBOUND-RCO-IQ3_XXS",
+        "unbound": "UNBOUND-RCO-IQ3_XXS",
+        "unbound-rco-iq3_xxs": "UNBOUND-RCO-IQ3_XXS",
+        "rco-iq3_xxs": "UNBOUND-RCO-IQ3_XXS",
         "iq3_xxs": "GSQ-RCO-IQ3_XXS",
         "gsq-rco-iq3_xxs": "GSQ-RCO-IQ3_XXS",
         "ista-iq3_xxs": "GSQ-RCO-IQ3_XXS",
@@ -330,8 +344,8 @@ _MODEL_QUANT_ALIASES: dict[str, dict[str, str]] = {
 }
 
 QWEN4_GGUF_SHARDS: tuple[str, str] = (
-    "Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-00001-of-00002.gguf",
-    "ngram/Qwen4-35B-A3B-ngram-Q8_0.gguf",
+    "RCO-IQ3_XXS/Qwen4-35B-A3B-Unbound-RCO-IQ3_XXS-00001-of-00002.gguf",
+    "RCO-IQ3_XXS/Qwen4-35B-A3B-Unbound-RCO-IQ3_XXS-00002-of-00002.gguf",
 )
 
 

@@ -1750,17 +1750,24 @@ class SwarmGateway:
             return
 
         if method == "GET" and path == "/v1/models":
+            qwen4_primary = (
+                self.backend_engine == "strata"
+                or (self.qwen4_backend_url and self.qwen4_backend_url == self.qwen_backend_url)
+                or ("qwen4" in str(self.swarm_index_path).lower())
+            )
+            ordered_ids = (
+                ["qwen4-35b-a3b", "qwen3.8-27b", "inkling-2-mini", "auto", "auto-inkling"]
+                if qwen4_primary
+                else ["qwen3.8-27b", "qwen4-35b-a3b", "inkling-2-mini", "auto", "auto-inkling"]
+            )
             await self._send_json(
                 send,
                 200,
                 {
                     "object": "list",
                     "data": [
-                        {"id": "qwen3.8-27b", "object": "model", "owned_by": "swarm-gateway"},
-                        {"id": "qwen4-35b-a3b", "object": "model", "owned_by": "swarm-gateway"},
-                        {"id": "inkling-2-mini", "object": "model", "owned_by": "swarm-gateway"},
-                        {"id": "auto", "object": "model", "owned_by": "swarm-gateway"},
-                        {"id": "auto-inkling", "object": "model", "owned_by": "swarm-gateway"},
+                        {"id": mid, "object": "model", "owned_by": "swarm-gateway"}
+                        for mid in ordered_ids
                     ],
                 },
             )

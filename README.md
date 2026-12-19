@@ -50,7 +50,7 @@ Evaluated end-to-end against real `llama-server` + `SwarmGateway` HTTP endpoints
 
 | Model Checkpoint | Raw Base GGUF | `basic` (Swarm + KVTC) | `scientific_full` (+UltraTerminals & Science) | Lift | Key Breakthrough |
 |---|---:|---:|---:|---:|---|
-| **`ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF`** (`IQ3_XXS` + `UD-IQ3_S`, `3B` active MoE) | `81.2%` (`13/16`) | **`93.8%` (`15/16`)** | **`100.0%` (`16/16`)** | **`+18.75 pp`** | `BFCL_v3` `4/6 -> 6/6`, `HumanEvalFix` `2/3 -> 3/3`, `16/16` in `1.31 s` avg (`--lora-scale 0.08`), `Super-Mini` `99.78%` spectral energy |
+| **`nokeepai/Qwen4-35B-A3B-Unbound-GGUF`** (`RCO-IQ3_XXS`, `3B` active MoE) | `81.2%` (`13/16`) | **`93.8%` (`15/16`)** | **`100.0%` (`16/16`)** | **`+18.75 pp`** | `BFCL_v3` `6/6`, `HumanEvalFix` `3/3`, **`16/16` in `0.97 s` avg** (`--lora-scale 0.08`), **`0` CJK drift**, `Super-Mini` `99.78%` spectral energy |
 | **`UkisAI/Swift-1.5-Qwen3.8-27B-GSQ-RCO-GGUF`** (`IQ3_XXS-mtp`) | `50.0%` (`8/16`) | **`100.0%` (`16/16`)** | **`100.0%` (`16/16`)** | **`+50.0 pp`** | `HumanEvalFix` `0/3 -> 3/3`, `IFEval` `1/3 -> 3/3`, `LongContext_SWA` `0/1 -> 1/1` |
 | **`ISTA-DASLab/Inkling-2-Mini-GSQ-RCO-GGUF`** (`IQ3_S + dspark`) | `25.0%` (`4/16`) | **`87.5%` (`14/16`)** *(v1: `62.5%`)* | **`100.0%` (`16/16`)** | **`+75.0 pp`** | `BFCL_v3` `6/6`, `HumanEvalFix` `3/3`, `IFEval` `3/3`, `MultiTurn_Agent` `2/2`, `LongContext_SWA` `1/1` |
 | **Multi-Turn APC Prefix Reuse** | Full Prefill (Turn 1) | **`100% APC` Hit (Turn 2+)** | **`100% APC` Hit (Turn 2+)** | **`-68.4%` prefill cost** | `first_user_idx` prompt-embed injection keeps shared prefix immutable |
@@ -66,7 +66,7 @@ Evaluated across all 3 models at full **`262144`-token context** with active run
 
 | Model (`262144` ctx) | Winner Engine | `Strata` Throughput & Latency | `llama.cpp` Reference | Speedup & VRAM Footprint |
 |---|---|---|---|---|
-| **`Qwen4-35B-A3B`** (`ISTA-DASLab GSQ-RCO IQ3_XXS`, `3B` active MoE, **`DFlash2` + `MEMLOCK`**) | **`strata`** | **`322.9` tps** fast code SSE (`318.2` engine, `89.7%` DFlash2 accept) / **`282.2` tps** 4-task avg / **`270.3` tps** LRU / **`288.7` tps** copy-edit / **`3,863.9` tps** 16.8K prefill | `56.46` tps tuned zero-spill (`28.81` tps WDDM-spill baseline) | **`5.72×`** peak / **`5.00×`** 4-task avg vs tuned `llama.cpp` (**`11.21×`** vs baseline), **`17,381 MiB`** peak VRAM (`100%` VRAM experts + `mlock` RAM PLE) |
+| **`Qwen4-35B-A3B`** (`Unbound RCO-IQ3_XXS`, `3B` active MoE, **`DFlash2` + `MEMLOCK`**) | **`strata`** | **`358.1` tps** fast code SSE (`353.5` engine) / **`360.1` tps** copy-edit / **`297.4` tps** `<think>` / **`327.7` tps** 4-task avg / **`3,863.9` tps** 16.8K prefill | `56.46` tps tuned zero-spill (`28.81` tps WDDM-spill baseline) | **`6.34×`** peak / **`5.80×`** 4-task avg vs tuned `llama.cpp` (**`12.43×`** vs baseline), **`17,381 MiB`** peak VRAM (`100%` VRAM experts + `mlock` RAM PLE) |
 | **`Inkling-2-Mini`** (`IQ3_S + dspark`, `3.4B` active MoE) | **`strata-inkling`** | **`79.6` tps** fast (`24.8 ms` TTFT) / `78.0` tps thinking / `1,533.6` tps 15.2K prefill | `46.25` tps (`214.5 ms` TTFT, `18.22 GiB` peak VRAM) | **`1.72×`** faster at **`14.26 GiB`** VRAM (`-3.96 GiB` less VRAM) |
 | **`Qwen3.8-27B`** (`IQ3_XXS-mtp`, dense `qwen35`) | **`llama-cpp`** | *MoE-only (`qwen35` blocked by design)* | **`43.93` tps** fast / **`53.57` tps** post-16.8K / `1,006.44` tps prefill | `100%` GPU resident (`19,089 MiB` peak VRAM) with GPU MTP + `q4_0` KV |
 
@@ -242,7 +242,7 @@ python install.py --install-dir ./swarm_runtime --with-mlx
 
 | Model (`--model`) | Recommended Default (3-bit) | Higher / Full Quantizations via `--quant` (or interactive menu) |
 |---|---|---|
-| **`Qwen4-35B-A3B`** (`qwen4`) | **`GSQ-RCO-IQ3_XXS`** (`14.47 GiB` + `10.73 GiB` PLE, `100%` VRAM on `20 GB` GPU) / **`UD-IQ3_S`** (`27.76 GiB`) | `GSQ-RCO-IQ2_S` (`13.20 GiB` + PLE), `GSQ-RCO-IQ3_S` (`16.58 GiB` + PLE), `UD-IQ4_XS` (`29.84 GiB`), `UD-Q4_K_M` / `Q4_K_M` (`32.77 GiB`), `UD-Q4_K_XL` (`33.75 GiB`), `UD-Q6_K_XL` (`48.63 GiB`), `Q8_0` (`55.87 GiB`), `BF16` (`105.06 GiB`) |
+| **`Qwen4-35B-A3B`** (`qwen4`) | **`UNBOUND-RCO-IQ3_XXS`** (`14.47 GiB` + `10.73 GiB` PLE, `0` CJK drift, `358–360` tps `DFlash2`) | `GSQ-RCO-IQ3_XXS` (`25.20 GiB`), `GSQ-RCO-IQ2_S` (`23.20 GiB`), `GSQ-RCO-IQ3_S` (`26.20 GiB`), `UD-IQ3_S` (`27.76 GiB`), `UD-IQ4_XS` (`29.84 GiB`), `UD-Q4_K_M` / `Q4_K_M` (`32.77 GiB`), `UD-Q4_K_XL` (`33.75 GiB`), `UD-Q6_K_XL` (`48.63 GiB`), `Q8_0` (`55.87 GiB`), `BF16` (`105.06 GiB`) |
 | **`Qwen3.8-27B`** (`qwen`) | **`IQ3_XXS-mtp`** (`9.73 GiB`, fits 12–16 GB VRAM) | `IQ3_S-mtp` (`11.29 GiB`), `UD-IQ4_XS` (`13.37 GiB`), `UD-Q4_K_M` / `Q4_K_M` (`15.43 GiB`), `UD-Q4_K_XL` (`16.45 GiB`), `UD-Q6_K_XL` (`23.56 GiB`), `Q8_0` (`27.05 GiB`) |
 | **`Inkling-2-Mini`** (`inkling`) | **`IQ3_S`** (`10.64 GiB`, fits 12–16 GB VRAM) | `UD-IQ4_XS` (`14.65 GiB`), `UD-Q4_K_M` / `Q4_K_M` (`15.47 GiB`), `UD-Q4_K_XL` (`16.42 GiB`), `Q6_K` (`23.00 GiB`), `UD-Q8_K_XL` (`21.30 GiB`), `Q8_0` (`25.91 GiB`) *(broken `UD-Q3_K_XL` is blocked)* |
 
@@ -277,7 +277,7 @@ See **[`docs/en/TRAIN_YOUR_OWN_MODEL.md`](./docs/en/TRAIN_YOUR_OWN_MODEL.md)** f
 
 | Ecosystem Plugin | External Target | LoRA & Cartridge Mechanism |
 |---|---|---|
-| **`strata`** (`--engine strata`) | `Niko1221/Strata` (`7f7dda380ce3`) + `strata_lora` overlay | Applies `gguf_lora.{hpp,cu}` + 13-file CUDA patch (`-DSTRATA_ISA_FLOOR=avx` on AVX1 + SM80+ CUDA), mounts `--lora-scaled` hot-pool + default **`DFlash2`** (`dflash2-q4_0-sel4.pack`, `--spec 6 --draft-conf 0.35`, `ulimit -l unlimited` RAM `mlock`) for MoE `Qwen4-35B-A3B` (`ISTA-DASLab GSQ-RCO IQ3_XXS`: **`282.2–322.9` tps**, `100%` VRAM experts) and `Inkling-2-Mini` (`79.6` tps), and pairs with `SwarmGateway` `.kvtc` injection (`--lora-scale 0.08`). |
+| **`strata`** (`--engine strata`) | `Niko1221/Strata` (`7f7dda380ce3`) + `strata_lora` overlay | Applies `gguf_lora.{hpp,cu}` + 13-file CUDA patch (`-DSTRATA_ISA_FLOOR=avx` on AVX1 + SM80+ CUDA), mounts `--lora-scaled` hot-pool + default **`DFlash2`** (`dflash2-q4_0-sel4.pack`, `--spec 6 --draft-conf 0.35`, `ulimit -l unlimited` RAM `mlock`) for MoE `Qwen4-35B-A3B` (`Unbound RCO-IQ3_XXS`: **`327.7–360.1` tps**, `100%` VRAM experts, `0` CJK drift) and `Inkling-2-Mini` (`79.6` tps), and pairs with `SwarmGateway` `.kvtc` injection (`--lora-scale 0.08`). |
 | **`llama.cpp`** (`--engine llama-cpp`) | `ggml-org/llama.cpp` (`llama-server`) | Pins LoRA GGUFs with `--lora-scaled <path>:0.0` (`0` idle FLOPs), hot-swaps scales via `POST /lora-adapters`, injects `--chat-template-file` Inkling Jinja cure, and anchors `[Cartridge Context]` at `first_user_idx` for `100% APC`. |
 | **`vllm`** | `vLLM V1` (`>= 0.11.0`) | Generates `LoRARequest`, composes multi-LoRA Direct-Sum PEFT `safetensors`, passes `E_cart` via `--enable-prompt-embeds`, and enforces `SM86` `awq_marlin` guards. |
 | **`tensorrt-llm`** | `NVIDIA TensorRT-LLM` (`PeftCacheManager`) | Converts single or Direct-Sum GGUF LoRAs to HF/TRT-LLM `adapter_model.safetensors` (`max_abs_diff < 1e-6`), emits `lora_config` task-UID descriptors, and enables `kv_cache_reuse=True`. |

@@ -1,0 +1,106 @@
+{
+  "benchmark": "nokeepai/Qwen4-35B-A3B-Unbound-GGUF RCO-IQ3_XXS Full Evaluation (16-case scientific_full + DFlash2 Speed + 25-case Czech/CJK)",
+  "model": "nokeepai/Qwen4-35B-A3B-Unbound-GGUF (RCO-IQ3_XXS + DFlash2 + MEMLOCK=unlimited)",
+  "engine": "Niko1221/Strata (7f7dda380ce3 + gguf_lora 12-LoRA CUDA overlay)",
+  "scientific_full_16case": {
+    "passed": 16,
+    "total": 16,
+    "pass_rate": 1.0,
+    "avg_latency_s": 0.97,
+    "by_suite": {
+      "BFCL_v3": {
+        "passed": 6,
+        "total": 6
+      },
+      "MultiTurn_Agent": {
+        "passed": 2,
+        "total": 2
+      },
+      "IFEval": {
+        "passed": 3,
+        "total": 3
+      },
+      "HumanEvalFix": {
+        "passed": 3,
+        "total": 3
+      },
+      "Diff_SearchReplace": {
+        "passed": 1,
+        "total": 1
+      },
+      "LongContext_SWA_MRCR": {
+        "passed": 1,
+        "total": 1
+      }
+    }
+  },
+  "dflash2_speed": {
+    "mean_4task_sse_tps": 327.67,
+    "workloads": {
+      "fast_code_sse": {
+        "completion_tokens": 182,
+        "prompt_tokens": 42,
+        "ttft_ms": 244.78,
+        "wall_s": 0.753,
+        "sse_tps": 358.08,
+        "total_tps": 241.68,
+        "engine_tps": 353.5,
+        "prompt_tps": 181.7
+      },
+      "think_math_pell": {
+        "completion_tokens": 384,
+        "prompt_tokens": 54,
+        "ttft_ms": 229.27,
+        "wall_s": 1.521,
+        "sse_tps": 297.36,
+        "total_tps": 252.53,
+        "engine_tps": 296.0,
+        "prompt_tps": 249.8
+      },
+      "greedy_lru_code": {
+        "completion_tokens": 384,
+        "prompt_tokens": 57,
+        "ttft_ms": 222.57,
+        "wall_s": 1.524,
+        "sse_tps": 295.14,
+        "total_tps": 252.03,
+        "engine_tps": 294.0,
+        "prompt_tps": 272.5
+      },
+      "code_copy_edit": {
+        "completion_tokens": 384,
+        "prompt_tokens": 334,
+        "ttft_ms": 444.86,
+        "wall_s": 1.511,
+        "sse_tps": 360.11,
+        "total_tps": 254.1,
+        "engine_tps": 358.1,
+        "prompt_tps": 777.5
+      }
+    }
+  },
+  "czech_and_cjk": {
+    "raw_scale_0.00": {
+      "cs_passed": 16,
+      "cs_total": 20,
+      "en_passed": 4,
+      "en_total": 5,
+      "cjk_leaks": {
+        "cases_with_cjk": 0,
+        "total_cjk_chars": 0,
+        "hits": []
+      }
+    },
+    "lora_lang_cs_scale_0.45": {
+      "cs_passed": 16,
+      "cs_total": 20,
+      "en_passed": 4,
+      "en_total": 5,
+      "cjk_leaks": {
+        "cases_with_cjk": 0,
+        "total_cjk_chars": 0,
+        "hits": []
+      }
+    }
+  }
+}

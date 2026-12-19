@@ -1051,7 +1051,7 @@ def _extract_shootout_metrics(shootout_receipt_path: Path) -> dict[str, Any]:
 
 def _render_engine_shootout_svg(m: dict[str, Any]) -> str:
     esc = html.escape
-    decode_scale_max = max(400.0, m["q4_strata_decode"] * 1.10)
+    decode_scale_max = max(450.0, m["q4_strata_decode"] * 1.10)
     card_bar_max = 205.0
 
     def _dw(val: float) -> float:

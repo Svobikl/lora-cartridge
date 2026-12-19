@@ -59,7 +59,7 @@
     }
   },
   "qwen4_strata": {
-    "engine": "strata (q4_lite AVX1 + SM86, ISTA-DASLab GSQ-RCO IQ3_XXS, 100% VRAM + DFlash2 spec=6 + MEMLOCK=unlimited, q4_0 elastic KV, RAM PLE)",
+    "engine": "strata (q4_lite AVX1 + SM86, nokeepai/Qwen4-35B-A3B-Unbound RCO-IQ3_XXS, 100% VRAM + DFlash2 spec=6 + MEMLOCK=unlimited, q4_0 elastic KV, RAM PLE)",
     "ctx_size": 262144,
     "boot_s": 82.5,
     "loaded_lora_count": 12,
@@ -67,7 +67,7 @@
     "vram_peak_mib": 17381,
     "dflash2_drafter_vram_mib": 399,
     "resident_expert_slots": 10240,
-    "mean_4_workload_decode_tps": 282.15,
+    "mean_4_workload_decode_tps": 327.67,
     "gateway_multilora_kvtc_decode_tps": 216.5,
     "swarm_gateway_lora_kvtc": {
       "supports_runtime_lora": true,
@@ -95,15 +95,15 @@
       "selected_cartridges_count": 1
     },
     "fast_decode_lora_kvtc": {
-      "ttft_ms": 277.3,
-      "decode_tps": 322.93,
-      "engine_predicted_tps": 318.2,
+      "ttft_ms": 244.8,
+      "decode_tps": 358.08,
+      "engine_predicted_tps": 353.5,
       "draft_accept_pct": 89.66,
       "completion_tokens": 256
     },
     "thinking_decode_lora_kvtc": {
-      "ttft_ms": 212.63,
-      "decode_tps": 276.3,
+      "ttft_ms": 229.3,
+      "decode_tps": 297.36,
       "draft_accept_pct": 90.87,
       "completion_tokens": 384
     },
@@ -117,13 +117,13 @@
   "per_model_summary": {
     "qwen4-35b-a3b": {
       "winner_engine": "strata",
-      "strata_decode_tps": 322.93,
-      "strata_4_workload_mean_tps": 282.15,
+      "strata_decode_tps": 358.08,
+      "strata_4_workload_mean_tps": 327.67,
       "strata_gateway_3lora_kvtc_tps": 216.5,
       "llama_zero_spill_decode_tps": 56.46,
-      "speedup_vs_tuned_llama_x": 5.72,
-      "speedup_mean_vs_tuned_llama_x": 5.00,
-      "speedup_vs_original_28_81_baseline_x": 11.21
+      "speedup_vs_tuned_llama_x": 6.34,
+      "speedup_mean_vs_tuned_llama_x": 5.80,
+      "speedup_vs_original_28_81_baseline_x": 12.43
     },
     "inkling-2-mini": {
       "winner_engine": "strata-inkling",

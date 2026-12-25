@@ -111,7 +111,11 @@ def test_start_local_swarm_dry_run_models(
     expected_url_flag: str,
 ) -> None:
     assert START_SCRIPT.is_file(), f"Missing launcher script: {START_SCRIPT}"
-    extra = ["-BackendEngine", "llama-cpp"] if model_key == "inkling" else []
+    extra = (
+        ["-BackendEngine", "llama-cpp"]
+        if model_key == "inkling"
+        else (["-BackendEngine", "strata"] if model_key == "qwen4" else [])
+    )
     proc = _run_ps(START_SCRIPT, "-DryRun", "-Model", model_key, *extra)
     assert proc.returncode == 0, f"DryRun failed for {model_key}:\nSTDOUT:\n{proc.stdout}\nSTDERR:\n{proc.stderr}"
 

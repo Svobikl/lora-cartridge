@@ -479,7 +479,7 @@ def _create_gateway_http_server(
                 return
             if path == "/v1/models":
                 qwen4_primary = (
-                    gateway.backend_engine == "strata"
+                    gateway.backend_engine in {"strata", "seppia"}
                     or (gateway.qwen4_backend_url and gateway.qwen4_backend_url == gateway.qwen_backend_url)
                     or ("qwen4" in str(gateway.swarm_index_path).lower())
                 )
@@ -598,7 +598,7 @@ def _build_parser() -> argparse.ArgumentParser:
     p_serve.add_argument(
         "--backend-engine",
         default="llama-cpp",
-        choices=["llama-cpp", "llama.cpp", "vllm", "strata", "sglang"],
+        choices=["llama-cpp", "llama.cpp", "vllm", "strata", "seppia", "sglang"],
         help="Upstream inference backend engine (default: llama-cpp)",
     )
     p_serve.add_argument("--lora-scale", type=float, default=0.35, help="Active LoRA adapter scale (default: 0.35)")

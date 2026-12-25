@@ -2,7 +2,7 @@
 param(
     [ValidateSet("qwen4", "qwen38", "inkling")]
     [string]$Model = "qwen4",
-    [ValidateSet("auto", "strata", "llama-cpp")]
+    [ValidateSet("auto", "seppia", "strata", "llama-cpp")]
     [string]$BackendEngine = "auto",
     [int]$ServerPort = 8181,
     [int]$GatewayPort = 8090,
@@ -246,7 +246,12 @@ if (-not [string]::IsNullOrWhiteSpace($ModelPath)) {
     }
 }
 
-# Resolve effective backend engine ("strata" vs "llama-cpp")
+# Resolve effective backend engine ("seppia" vs "strata" vs "llama-cpp")
+$SeppiaV085BinFull = Join-Path $ResolvedRepoRoot "runtime_engines\seppia-win-v085-sm86\seppia.exe"
+$SeppiaWinBinFull = Join-Path $ResolvedRepoRoot "runtime_engines\seppia-win\bin\seppia.exe"
+$SeppiaBinFull = if (Test-Path -LiteralPath $SeppiaV085BinFull) { $SeppiaV085BinFull } else { $SeppiaWinBinFull }
+$SeppiaQ4Iq4Full = Join-Path $ResolvedRepoRoot "models\qwen4-35b-a3b-unbound-iq4xs\Qwen4-35B-A3B-Unbound-IQ4_XS-00001-of-00002.gguf"
+$SeppiaQ4Iq3Full = Join-Path $ResolvedRepoRoot "models\qwen4-35b-a3b-unbound-iq3xxs\Qwen4-35B-A3B-Unbound-RCO-IQ3_XXS-00001-of-00002.gguf"
 $StrataQ4BinFull = Join-Path $ResolvedRepoRoot "runtime_engines\strata-q4-lite-avx-sm86\strata"
 $StrataQ4UnboundTrunkFull = Join-Path $ResolvedRepoRoot "runtime_engines\strata_packs\qwen4-unbound-iq3xxs\qwen4-unbound-iq3xxs-trunk40.gguf"
 $StrataQ4IstaTrunkFull = Join-Path $ResolvedRepoRoot "runtime_engines\strata_packs\qwen4-ista-iq3xxs\qwen4-ista-iq3xxs-trunk40.gguf"
@@ -255,7 +260,9 @@ $StrataInkBinFull = Join-Path $ResolvedRepoRoot "runtime_engines\strata-inkling-
 
 $ResolvedBackend = $BackendEngine
 if ($BackendEngine -eq "auto") {
-    if (($Model -eq "qwen4") -and [string]::IsNullOrWhiteSpace($ModelPath) -and (Test-Path -LiteralPath $StrataQ4BinFull) -and ((Test-Path -LiteralPath $StrataQ4UnboundTrunkFull) -or (Test-Path -LiteralPath $StrataQ4IstaTrunkFull) -or (Test-Path -LiteralPath $StrataQ4TrunkFull))) {
+    if (($Model -eq "qwen4") -and [string]::IsNullOrWhiteSpace($ModelPath) -and (Test-Path -LiteralPath $SeppiaBinFull) -and ((Test-Path -LiteralPath $SeppiaQ4Iq4Full) -or (Test-Path -LiteralPath $SeppiaQ4Iq3Full))) {
+        $ResolvedBackend = "seppia"
+    } elseif (($Model -eq "qwen4") -and [string]::IsNullOrWhiteSpace($ModelPath) -and (Test-Path -LiteralPath $StrataQ4BinFull) -and ((Test-Path -LiteralPath $StrataQ4UnboundTrunkFull) -or (Test-Path -LiteralPath $StrataQ4IstaTrunkFull) -or (Test-Path -LiteralPath $StrataQ4TrunkFull))) {
         $ResolvedBackend = "strata"
     } elseif (($Model -eq "inkling") -and [string]::IsNullOrWhiteSpace($ModelPath) -and (Test-Path -LiteralPath $StrataInkBinFull)) {
         $ResolvedBackend = "strata"
@@ -264,6 +271,9 @@ if ($BackendEngine -eq "auto") {
     }
 } elseif (($BackendEngine -eq "strata") -and ($Model -eq "qwen38")) {
     [Console]::Error.WriteLine("[ERROR] Model 'qwen38' (dense qwen35 architecture) is not supported by Strata MoE engine; use -BackendEngine llama-cpp.")
+    exit 1
+} elseif (($BackendEngine -eq "seppia") -and ($Model -ne "qwen4")) {
+    [Console]::Error.WriteLine("[ERROR] Seppia autostart profile currently targets model 'qwen4'; use -BackendEngine strata or llama-cpp for '$Model'.")
     exit 1
 }
 
@@ -475,7 +485,43 @@ $EngineRel = ""
 $EngineFull = ""
 $ServerArgs = @()
 
-if ($ResolvedBackend -eq "strata") {
+if ($ResolvedBackend -eq "seppia") {
+    $EngineFull = $SeppiaBinFull
+    $EngineRel = ConvertTo-RelPosix -FullPath $EngineFull -BaseDir $ResolvedRepoRoot
+    $SeppiaModelFull = if (-not [string]::IsNullOrWhiteSpace($ModelPath)) {
+        $EffectiveModelFull
+    } elseif (Test-Path -LiteralPath $SeppiaQ4Iq4Full) {
+        $SeppiaQ4Iq4Full
+    } else {
+        $SeppiaQ4Iq3Full
+    }
+    $SeppiaKvDiskDir = Join-Path $StateDir "seppia_kv_cartridges"
+    $SeppiaDFlash2Dir = Join-Path $ResolvedRepoRoot "models\qwen4-35b-a3b-dflash2-hf"
+    $RequiredFiles += @($EngineFull, $SeppiaModelFull)
+    $ServerArgs = @(
+        "serve", $SeppiaModelFull,
+        "--host", "127.0.0.1",
+        "--port", "$ServerPort",
+        "--vram-budget", "17.5gb",
+        "--ple-io", "ram",
+        "--kv-host-budget", "off",
+        "--max-batch", "1",
+        "--checkpoint-slots", "0",
+        "--cache-isolation", "global",
+        "--kv-disk", $SeppiaKvDiskDir,
+        "--min-park-tokens", "128",
+        "--ctx", "262144",
+        "--quant", "kv=seal4,drafter=int4",
+        "--spill-mode", "gpu",
+        "--kv-grow", "on",
+        "--cuda-graphs", "on"
+    )
+    if (Test-Path -LiteralPath (Join-Path $SeppiaDFlash2Dir "model.safetensors")) {
+        $ServerArgs += @("--drafter", "hybrid", "--drafter-path", $SeppiaDFlash2Dir)
+    } else {
+        $ServerArgs += @("--drafter", "mtp")
+    }
+} elseif ($ResolvedBackend -eq "strata") {
     $EngineRel = $StrataBinaryRel
     $StrataEngineArgs += @("--lora-scaled", $LoraScaledArg)
     $ServerArgs = @("--serve", "--port", "$ServerPort") + $StrataEngineArgs
@@ -498,8 +544,8 @@ if ($ResolvedBackend -eq "strata") {
     )
 }
 
-$StrataLoraScale = if (($Model -eq "qwen4") -and ((Test-Path -LiteralPath $StrataQ4UnboundTrunkFull) -or (Test-Path -LiteralPath $StrataQ4IstaTrunkFull))) { "0.08" } else { "0.12" }
-$GatewayLoraScaleFlags = if ($ResolvedBackend -eq "strata") { @("--lora-scale", $StrataLoraScale) } else { @() }
+$StrataLoraScale = if (($Model -eq "qwen4") -and ((Test-Path -LiteralPath $StrataQ4UnboundTrunkFull) -or (Test-Path -LiteralPath $StrataQ4IstaTrunkFull) -or ($ResolvedBackend -eq "seppia"))) { "0.08" } else { "0.12" }
+$GatewayLoraScaleFlags = if ($ResolvedBackend -in @("strata", "seppia")) { @("--lora-scale", $StrataLoraScale) } else { @() }
 $GatewayArgs = @(
     "-u",
     "-m", "cartridge_forge.cli",
@@ -518,6 +564,9 @@ if ($DryRun) {
     Write-Output "[DRY-RUN] Model: $Model"
     Write-Output "[DRY-RUN] BackendEngine: $ResolvedBackend"
     Write-Output "[DRY-RUN] ServerCmd: $srvCmdStr"
+    if ($ResolvedBackend -eq "seppia") {
+        Write-Output "[DRY-RUN] SeppiaLoraOverlay: $LoraScaledArg"
+    }
     Write-Output "[DRY-RUN] GatewayCmd: $gwCmdStr"
     Write-Output "[DRY-RUN] ServerHealth: http://127.0.0.1:$ServerPort/health"
     Write-Output "[DRY-RUN] GatewayHealth: http://127.0.0.1:$GatewayPort/health"
@@ -581,9 +630,24 @@ $GwErrLog = Join-Path $LogDir "swarm_gateway_${ts}.err.log"
 $srvProc = $null
 $gwProc = $null
 $prevPythonPath = $env:PYTHONPATH
+$prevSeppiaPin = $env:SEPPIA_HOST_PIN_LIMIT_MB
+$prevSeppiaOverlay = $env:SEPPIA_LORA_OVERLAY
 
 try {
-    if ($ResolvedBackend -eq "strata") {
+    if ($ResolvedBackend -eq "seppia") {
+        $SeppiaKvDiskDir = Join-Path $StateDir "seppia_kv_cartridges"
+        New-Item -ItemType Directory -Force -Path $SeppiaKvDiskDir | Out-Null
+        $env:SEPPIA_HOST_PIN_LIMIT_MB = "32000"
+        $env:SEPPIA_LORA_OVERLAY = $LoraScaledArg
+        $srvArgStr = Format-CommandArgs -ArgList $ServerArgs
+        $srvProc = Start-Process -FilePath $EngineFull `
+            -ArgumentList $srvArgStr `
+            -WorkingDirectory $ResolvedRepoRoot `
+            -RedirectStandardOutput $SrvOutLog `
+            -RedirectStandardError $SrvErrLog `
+            -WindowStyle Hidden `
+            -PassThru
+    } elseif ($ResolvedBackend -eq "strata") {
         $WslRepoRoot = ConvertTo-WslPath -WinPath $ResolvedRepoRoot
         $StrataCfgWin = Join-Path $StateDir "strata_autostart_${Model}_${ServerPort}.json"
         $StrataCfgWsl = ConvertTo-WslPath -WinPath $StrataCfgWin
@@ -724,4 +788,6 @@ try {
     exit 1
 } finally {
     $env:PYTHONPATH = $prevPythonPath
+    $env:SEPPIA_HOST_PIN_LIMIT_MB = $prevSeppiaPin
+    $env:SEPPIA_LORA_OVERLAY = $prevSeppiaOverlay
 }

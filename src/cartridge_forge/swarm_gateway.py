@@ -38,7 +38,7 @@ from cartridge_forge.vllm_orchestrator import (
 _TOOL_CALL_BLOCK_RE = re.compile(r"<tool_call\b[^>]*>.*?</tool_call>", re.DOTALL)
 _LORA_SCALE_MATCH_TOL = 1e-6
 QWEN4_ALLOWED_REASONING_EFFORTS: tuple[str, ...] = ("xhigh", "high", "low", "off")
-SUPPORTED_GATEWAY_ENGINES: tuple[str, ...] = ("llama-cpp", "vllm", "strata", "sglang")
+SUPPORTED_GATEWAY_ENGINES: tuple[str, ...] = ("llama-cpp", "vllm", "strata", "seppia", "sglang")
 _GATEWAY_ENGINE_ALIASES: dict[str, str] = {
     "llama-cpp": "llama-cpp",
     "llama.cpp": "llama-cpp",
@@ -46,6 +46,7 @@ _GATEWAY_ENGINE_ALIASES: dict[str, str] = {
     "llamacpp": "llama-cpp",
     "vllm": "vllm",
     "strata": "strata",
+    "seppia": "seppia",
     "sglang": "sglang",
 }
 
@@ -613,7 +614,7 @@ class SwarmGateway:
         if supports_runtime_lora is not None:
             self.supports_runtime_lora = bool(supports_runtime_lora)
         else:
-            self.supports_runtime_lora = self.backend_engine in {"llama-cpp", "strata"}
+            self.supports_runtime_lora = self.backend_engine in {"llama-cpp", "strata", "seppia"}
         self.invalidate_lora_scale_cache()
 
     @staticmethod
@@ -1751,7 +1752,7 @@ class SwarmGateway:
 
         if method == "GET" and path == "/v1/models":
             qwen4_primary = (
-                self.backend_engine == "strata"
+                self.backend_engine in {"strata", "seppia"}
                 or (self.qwen4_backend_url and self.qwen4_backend_url == self.qwen_backend_url)
                 or ("qwen4" in str(self.swarm_index_path).lower())
             )

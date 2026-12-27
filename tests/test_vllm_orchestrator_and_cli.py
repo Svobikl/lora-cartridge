@@ -293,8 +293,7 @@ class TestAutoOrchestratorMiddlewareM4M5:
         assert meta1["cartridge_margin"] >= 0.15
         assert meta1["first_user_idx"] == 1
         assert "</tool_call>" in r1["stop"]
-        assert r1["reasoning_effort"] in {"low", "medium"}
-        assert r1["reasoning_effort"] != "xhigh"
+        assert r1["reasoning_effort"] == "xhigh"
         # Anti-loop sampler rewrite on free chat
         assert r1["temperature"] > 0.0
         assert r1["presence_penalty"] >= 0.4

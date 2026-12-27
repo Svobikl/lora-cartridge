@@ -9,6 +9,7 @@ import re
 from typing import Any
 
 from cartridge_forge.trajectory_ir import repair_tool_call_quotes
+from cartridge_forge.vllm_orchestrator import UNIVERSAL_ALLOWED_REASONING_EFFORTS
 
 _INKLING_INVOKE_RE = re.compile(
     r"(?:<\|message_model\|>[A-Za-z0-9_.\-]*)?<\|content_invoke_tool_json\|>(.*?)(?:<\|end_message\|>|<\|content_model_end_sampling\|>|$)",
@@ -84,6 +85,59 @@ def _is_lower_effort(value: Any) -> bool:
         fval = float(value)
         return math.isfinite(fval) and 0.0 <= fval <= 0.2
     return False
+
+
+def _parse_inkling_effort(value: Any) -> str | float | int | None:
+    if value is None:
+        return None
+    if isinstance(value, bool):
+        raise InklingCureError(
+            f"Invalid reasoning_effort {value!r}; boolean is not allowed."
+        )
+    if isinstance(value, str):
+        norm = value.strip().lower()
+        if not norm:
+            return None
+        if norm in UNIVERSAL_ALLOWED_REASONING_EFFORTS:
+            return norm
+        raise InklingCureError(
+            f"Invalid reasoning_effort {value!r}; allowed: {UNIVERSAL_ALLOWED_REASONING_EFFORTS}."
+        )
+    if isinstance(value, (int, float)):
+        fval = float(value)
+        if math.isfinite(fval) and 0.0 <= fval <= 1.0:
+            return value
+        raise InklingCureError(
+            f"Numeric reasoning_effort must be finite in [0.0, 1.0], got {value!r}."
+        )
+    raise InklingCureError(
+        f"Invalid reasoning_effort type {type(value).__name__}: {value!r}."
+    )
+
+
+def _apply_inkling_effort_config(
+    cured: dict[str, Any], ensure_ct_kwargs: bool
+) -> None:
+    raw_ctk = cured.get("chat_template_kwargs")
+    if raw_ctk is not None and not isinstance(raw_ctk, dict):
+        raise InklingCureError("chat_template_kwargs must be a dictionary.")
+    ct_kwargs = dict(raw_ctk) if isinstance(raw_ctk, dict) else None
+
+    top_eff = _parse_inkling_effort(cured.get("reasoning_effort"))
+    ctk_eff = (
+        _parse_inkling_effort(ct_kwargs.get("reasoning_effort"))
+        if ct_kwargs is not None
+        else None
+    )
+
+    resolved_eff = top_eff if top_eff is not None else (ctk_eff if ctk_eff is not None else "low")
+    cured["reasoning_effort"] = resolved_eff
+
+    if ensure_ct_kwargs and ct_kwargs is None:
+        ct_kwargs = {}
+    if ct_kwargs is not None:
+        ct_kwargs["reasoning_effort"] = ctk_eff if ctk_eff is not None else resolved_eff
+        cured["chat_template_kwargs"] = ct_kwargs
 
 
 def _build_tool_guidance(tools: list[dict[str, Any]]) -> str:
@@ -185,22 +239,10 @@ def normalize_inkling_request(payload: dict[str, Any]) -> dict[str, Any]:
     tool_choice_none = tool_choice == "none" or (
         isinstance(tool_choice, dict) and tool_choice.get("type") == "none"
     )
+    has_active_tools = isinstance(tools, list) and bool(tools) and not tool_choice_none
+    _apply_inkling_effort_config(cured, ensure_ct_kwargs=has_active_tools)
 
-    if isinstance(tools, list) and tools and not tool_choice_none:
-        eff = cured.get("reasoning_effort")
-        if isinstance(eff, str) and eff.strip().lower() in {"none", "minimal"}:
-            cured["reasoning_effort"] = eff.strip().lower()
-        elif not _is_lower_effort(eff):
-            cured["reasoning_effort"] = "low"
-
-        ct_kwargs = cured.get("chat_template_kwargs")
-        if not isinstance(ct_kwargs, dict):
-            ct_kwargs = {}
-        else:
-            ct_kwargs = dict(ct_kwargs)
-        if "reasoning_effort" not in ct_kwargs or not _is_lower_effort(ct_kwargs["reasoning_effort"]):
-            ct_kwargs["reasoning_effort"] = cured["reasoning_effort"]
-        cured["chat_template_kwargs"] = ct_kwargs
+    if has_active_tools:
 
         temp = cured.get("temperature")
         if temp is None:

@@ -1163,3 +1163,183 @@ def test_routing_suite_passes_without_local_swarm_index_file(
     test_u4_u5_u6_u7_unified_metadata_routing_and_structural_hooks()
 
 
+def _make_mock_swarm_gateway(captured: list[dict[str, Any]]) -> SwarmGateway:
+    import httpx
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/lora-adapters":
+            return httpx.Response(200, json=[])
+        import json
+
+        body = json.loads(request.content.decode("utf-8"))
+        captured.append(body)
+        return httpx.Response(
+            200,
+            json={
+                "id": "chatcmpl-universal",
+                "choices": [
+                    {
+                        "index": 0,
+                        "finish_reason": "stop",
+                        "message": {"role": "assistant", "content": "OK"},
+                    }
+                ],
+            },
+        )
+
+    return SwarmGateway(
+        qwen_backend_url="http://127.0.0.1:8080",
+        inkling_backend_url="http://127.0.0.1:8081",
+        qwen4_backend_url="http://127.0.0.1:8082",
+        transport=httpx.MockTransport(handler),
+    )
+
+
+def test_universal_allowed_reasoning_efforts_exported_and_preserved_across_all_models() -> None:
+    from cartridge_forge.swarm_gateway import (
+        QWEN4_ALLOWED_REASONING_EFFORTS,
+        UNIVERSAL_ALLOWED_REASONING_EFFORTS as GW_EFFORTS,
+    )
+    from cartridge_forge.vllm_orchestrator import (
+        UNIVERSAL_ALLOWED_REASONING_EFFORTS as ORCH_EFFORTS,
+        OrchestratorError,
+    )
+
+    expected = ("off", "none", "minimal", "low", "medium", "high", "xhigh")
+    assert ORCH_EFFORTS == expected
+    assert GW_EFFORTS == expected
+    assert QWEN4_ALLOWED_REASONING_EFFORTS == ("xhigh", "high", "low", "off")
+
+    captured: list[dict[str, Any]] = []
+    gw = _make_mock_swarm_gateway(captured)
+
+    # Backend selection checks including future/generic models
+    assert gw._select_backend("inkling-2-mini") == ("inkling", "http://127.0.0.1:8081")
+    assert gw._select_backend("qwen4-35b-a3b") == ("qwen4", "http://127.0.0.1:8082")
+    assert gw._select_backend("qwen35moe-35b") == ("qwen4", "http://127.0.0.1:8082")
+    assert gw._select_backend("qwen3.8-27b") == ("qwen3.8", "http://127.0.0.1:8080")
+    assert gw._select_backend("qwen35-9b") == ("qwen3.8", "http://127.0.0.1:8080")
+    assert gw._select_backend("qwen3.5-27b") == ("qwen3.8", "http://127.0.0.1:8080")
+    assert gw._select_backend("auto") == ("qwen3.8", "http://127.0.0.1:8080")
+    for future_model in ("mistral-5-nano", "muse-glimmer-1.5", "qwen5-72b", "llama-4", "custom-gguf"):
+        assert gw._select_backend(future_model) == ("generic", "http://127.0.0.1:8080")
+
+    # All 7 efforts preserved verbatim on qwen3.8-27b, inkling-2-mini, and unseen generic models
+    models_and_backends = [
+        ("qwen3.8-27b", "qwen3.8"),
+        ("inkling-2-mini", "inkling"),
+        ("mistral-5-nano", "generic"),
+        ("muse-glimmer-1.5", "generic"),
+        ("qwen5-72b", "generic"),
+    ]
+    for model_id, expected_backend in models_and_backends:
+        for effort in expected:
+            st, resp = gw.handle_chat_completions(
+                {
+                    "model": model_id,
+                    "reasoning_effort": effort,
+                    "messages": [{"role": "user", "content": "Say hello."}],
+                }
+            )
+            assert st == 200, (model_id, effort, resp)
+            assert resp["_swarm_meta"]["backend"] == expected_backend
+            fwd = captured[-1]
+            assert fwd["reasoning_effort"] == effort
+            assert fwd["chat_template_kwargs"]["reasoning_effort"] == effort
+            if expected_backend in {"qwen3.8", "generic"}:
+                assert fwd["chat_template_kwargs"]["enable_thinking"] is (effort not in {"off", "none"})
+
+    # Generic model preserves explicit chat_template_kwargs verbatim even with effort="high"
+    st_ctk, _ = gw.handle_chat_completions(
+        {
+            "model": "qwen5-72b",
+            "reasoning_effort": "high",
+            "chat_template_kwargs": {"enable_thinking": False, "custom_hint": "abc"},
+            "messages": [{"role": "user", "content": "Hi"}],
+        }
+    )
+    assert st_ctk == 200
+    assert captured[-1]["reasoning_effort"] == "high"
+    assert captured[-1]["chat_template_kwargs"]["enable_thinking"] is False
+    assert captured[-1]["chat_template_kwargs"]["custom_hint"] == "abc"
+
+    # Orchestrator accepts numeric float in [0.0, 1.0] and rejects invalid efforts
+    orch = AutoOrchestratorMiddleware(cartridge_specs=[])
+    r_num = orch.route_chat_request(
+        {
+            "model": "auto",
+            "reasoning_effort": 0.5,
+            "messages": [{"role": "user", "content": "Write quicksort."}],
+        }
+    )
+    assert r_num["reasoning_effort"] == 0.5
+    for bad_eff in ("turbo", True, -0.1, 1.5, float("nan")):
+        with pytest.raises((OrchestratorError, ValueError)):
+            orch.route_chat_request(
+                {
+                    "model": "auto",
+                    "reasoning_effort": bad_eff,
+                    "messages": [{"role": "user", "content": "Hi"}],
+                }
+            )
+
+
+def test_swarm_default_reasoning_effort_env_and_invalid_400_across_backends(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    captured: list[dict[str, Any]] = []
+    gw = _make_mock_swarm_gateway(captured)
+
+    # 1. Omitted reasoning_effort on inkling-2-mini safely defaults to "low"
+    st_ink_def, _ = gw.handle_chat_completions(
+        {
+            "model": "inkling-2-mini",
+            "messages": [{"role": "user", "content": "Summarize."}],
+        }
+    )
+    assert st_ink_def == 200
+    assert captured[-1]["reasoning_effort"] == "low"
+    assert captured[-1]["chat_template_kwargs"]["reasoning_effort"] == "low"
+
+    # 2. SWARM_DEFAULT_REASONING_EFFORT applies to generic & qwen3.8 when caller omits effort
+    monkeypatch.setenv("SWARM_DEFAULT_REASONING_EFFORT", "high")
+    for model_id in ("mistral-5-nano", "muse-glimmer-1.5", "qwen3.8-27b"):
+        st_env, _ = gw.handle_chat_completions(
+            {
+                "model": model_id,
+                "messages": [{"role": "user", "content": "Explain briefly."}],
+            }
+        )
+        assert st_env == 200
+        assert captured[-1]["reasoning_effort"] == "high"
+        assert captured[-1]["chat_template_kwargs"]["reasoning_effort"] == "high"
+        assert captured[-1]["chat_template_kwargs"]["enable_thinking"] is True
+
+    # For qwen4, SWARM_DEFAULT_QWEN4_EFFORT takes precedence over SWARM_DEFAULT_REASONING_EFFORT
+    monkeypatch.setenv("SWARM_DEFAULT_QWEN4_EFFORT", "low")
+    st_q4_prec, _ = gw.handle_chat_completions(
+        {
+            "model": "qwen4-35b-a3b",
+            "messages": [{"role": "user", "content": "Explain briefly."}],
+        }
+    )
+    assert st_q4_prec == 200
+    assert captured[-1]["reasoning_effort"] == "low"
+    monkeypatch.delenv("SWARM_DEFAULT_QWEN4_EFFORT", raising=False)
+    monkeypatch.delenv("SWARM_DEFAULT_REASONING_EFFORT", raising=False)
+
+    # 3. Invalid effort -> HTTP 400 on generic, qwen3.8, inkling, and qwen4
+    for model_id in ("mistral-5-nano", "qwen3.8-27b", "inkling-2-mini", "qwen4-35b-a3b"):
+        for bad_effort in ("turbo", 123, True):
+            st_bad, err_bad = gw.handle_chat_completions(
+                {
+                    "model": model_id,
+                    "reasoning_effort": bad_effort,
+                    "messages": [{"role": "user", "content": "Hi"}],
+                }
+            )
+            assert st_bad == 400, (model_id, bad_effort, err_bad)
+            assert err_bad["error"]["code"] == 400
+
+
+

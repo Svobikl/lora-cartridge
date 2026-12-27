@@ -27,6 +27,15 @@ _DEFAULT_DATASETS_PATH = (
     Path(__file__).resolve().parents[2] / "configs" / "commercial_datasets_v5.json"
 )
 _TOOL_CALL_STOP = "</tool_call>"
+UNIVERSAL_ALLOWED_REASONING_EFFORTS: tuple[str, ...] = (
+    "off",
+    "none",
+    "minimal",
+    "low",
+    "medium",
+    "high",
+    "xhigh",
+)
 _TOOL_CALL_BLOCK_RE = re.compile(r"<tool_call\b[^>]*>.*?</tool_call>", re.DOTALL)
 _TOKEN_RE = re.compile(r"[\w.\-§]+", re.UNICODE)
 _STOPWORDS: frozenset[str] = frozenset(
@@ -457,6 +466,38 @@ _CARTRIDGE_PILLAR_KEYWORDS: dict[int, list[str]] = {
 
 class OrchestratorError(Exception):
     """Raised when Direct-Sum composition, LRU eviction, or routing safety guards fail."""
+
+
+def _resolve_orchestrator_reasoning_effort(
+    raw_effort: Any,
+    selected_cartridges: list[str],
+    selected_loras: list[str],
+) -> str | float | int:
+    if raw_effort is None:
+        return "medium" if (selected_cartridges or len(selected_loras) >= 2) else "low"
+    if isinstance(raw_effort, bool):
+        raise OrchestratorError(
+            f"Invalid reasoning_effort {raw_effort!r}; boolean is not allowed."
+        )
+    if isinstance(raw_effort, str):
+        norm = raw_effort.strip().lower()
+        if not norm:
+            return "medium" if (selected_cartridges or len(selected_loras) >= 2) else "low"
+        if norm in UNIVERSAL_ALLOWED_REASONING_EFFORTS:
+            return norm
+        raise OrchestratorError(
+            f"Invalid reasoning_effort {raw_effort!r}; allowed: {UNIVERSAL_ALLOWED_REASONING_EFFORTS}."
+        )
+    if isinstance(raw_effort, (int, float)):
+        fval = float(raw_effort)
+        if math.isfinite(fval) and 0.0 <= fval <= 1.0:
+            return raw_effort
+        raise OrchestratorError(
+            f"Numeric reasoning_effort must be finite in [0.0, 1.0], got {raw_effort!r}."
+        )
+    raise OrchestratorError(
+        f"Invalid reasoning_effort type {type(raw_effort).__name__}: {raw_effort!r}."
+    )
 
 
 def _deterministic_seed(label: str) -> int:
@@ -1791,20 +1832,16 @@ class AutoOrchestratorMiddleware:
         routed["stop"] = stop_list
         self.validate_routed_payload(routed)
 
-        req_effort = str(routed.get("reasoning_effort", "")).strip().lower()
-        if req_effort in {"off", "none", "low", "medium"}:
-            routed["reasoning_effort"] = req_effort
-        elif req_effort in {"xhigh", "high"}:
-            routed["reasoning_effort"] = "low"
-        else:
-            routed["reasoning_effort"] = (
-                "medium" if (selected_cartridges or len(selected_loras) >= 2) else "low"
-            )
+        resolved_effort = _resolve_orchestrator_reasoning_effort(
+            routed.get("reasoning_effort"), selected_cartridges, selected_loras
+        )
+        routed["reasoning_effort"] = resolved_effort
 
         has_tools = bool(routed.get("tools"))
         temp = routed.get("temperature")
         rep_pen = routed.get("repetition_penalty", 1.0)
-        if not has_tools and temp == 0.0 and rep_pen == 1.0 and req_effort not in {"off", "none"}:
+        eff_is_off = isinstance(resolved_effort, str) and resolved_effort in {"off", "none"}
+        if not has_tools and temp == 0.0 and rep_pen == 1.0 and not eff_is_off:
             routed["temperature"] = 0.6
             routed["top_p"] = 0.95
             routed["presence_penalty"] = 0.4
@@ -1982,5 +2019,6 @@ __all__ = [
     "AutoOrchestratorMiddleware",
     "LRUCompositeLoRAManager",
     "OrchestratorError",
+    "UNIVERSAL_ALLOWED_REASONING_EFFORTS",
     "compose_loras_direct_sum",
 ]

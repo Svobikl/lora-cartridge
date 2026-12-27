@@ -29,6 +29,7 @@ from cartridge_forge.inkling_tool_cure import (
 from cartridge_forge.kvtc_codec import compress_kv_state, decompress_kv_state, fit_kvtc_pca
 from cartridge_forge.trajectory_ir import repair_tool_call_quotes
 from cartridge_forge.vllm_orchestrator import (
+    UNIVERSAL_ALLOWED_REASONING_EFFORTS,
     AutoOrchestratorMiddleware,
     LRUCompositeLoRAManager,
     OrchestratorError,
@@ -339,6 +340,63 @@ def _parse_qwen4_json_dict(raw: str, context: str) -> dict[str, Any]:
     return parsed
 
 
+def _parse_universal_effort(val: Any) -> str:
+    if not isinstance(val, str):
+        raise ValueError(
+            f"Invalid reasoning_effort {val!r}; allowed: {UNIVERSAL_ALLOWED_REASONING_EFFORTS}."
+        )
+    norm = val.strip().lower()
+    if norm not in UNIVERSAL_ALLOWED_REASONING_EFFORTS:
+        raise ValueError(
+            f"Invalid reasoning_effort {val!r}; allowed: {UNIVERSAL_ALLOWED_REASONING_EFFORTS}."
+        )
+    return norm
+
+
+def _resolve_universal_gateway_effort(
+    routed: dict[str, Any],
+    ct_kwargs: dict[str, Any],
+    caller_set_effort: bool,
+) -> str:
+    raw_ctk_eff = ct_kwargs.get("reasoning_effort")
+    if raw_ctk_eff is not None:
+        return _parse_universal_effort(raw_ctk_eff)
+    if caller_set_effort:
+        return _parse_universal_effort(routed.get("reasoning_effort"))
+    env_eff = os.environ.get("SWARM_DEFAULT_REASONING_EFFORT", "").strip()
+    if env_eff:
+        return _parse_universal_effort(env_eff)
+    return _parse_universal_effort(routed.get("reasoning_effort", "low"))
+
+
+def _detect_caller_effort_and_thinking(
+    payload: Any, ct_kwargs: dict[str, Any]
+) -> tuple[bool, bool | None]:
+    if not isinstance(payload, dict):
+        return False, None
+    raw_ctk = payload.get("chat_template_kwargs")
+    if raw_ctk is not None and not isinstance(raw_ctk, dict):
+        raise ValueError("chat_template_kwargs must be a dictionary.")
+    top_eff = payload.get("reasoning_effort")
+    ctk_eff = raw_ctk.get("reasoning_effort") if isinstance(raw_ctk, dict) else None
+    caller_set = any(
+        val is not None and (not isinstance(val, str) or bool(val.strip()))
+        for val in (top_eff, ctk_eff)
+    )
+    explicit_et = _extract_qwen4_explicit_thinking(payload, ct_kwargs)
+    return caller_set, explicit_et
+
+
+def _apply_recovery_effort(
+    retry_req: dict[str, Any], ctk: dict[str, Any], target_backend: str
+) -> None:
+    eff = "low" if target_backend == "qwen3.8" else ("off" if target_backend == "qwen4" else "none")
+    retry_req["reasoning_effort"] = eff
+    ctk["reasoning_effort"] = eff
+    if target_backend != "inkling":
+        ctk["enable_thinking"] = False
+
+
 def _parse_qwen4_effort(val: Any) -> str:
     if not isinstance(val, str):
         raise ValueError(
@@ -408,7 +466,10 @@ def _resolve_qwen4_effort_and_thinking(prepared: dict[str, Any]) -> tuple[str, b
     if explicit_enable_thinking is False:
         return "off", False
     if parsed_eff is None:
-        env_raw = os.environ.get("SWARM_DEFAULT_QWEN4_EFFORT", "").strip()
+        env_raw = (
+            os.environ.get("SWARM_DEFAULT_QWEN4_EFFORT", "").strip()
+            or os.environ.get("SWARM_DEFAULT_REASONING_EFFORT", "").strip()
+        )
         qwen4_effort = _parse_qwen4_effort(env_raw) if env_raw else "low"
     else:
         qwen4_effort = parsed_eff
@@ -769,7 +830,14 @@ class SwarmGateway:
             return "inkling", self.inkling_backend_url
         if "qwen4" in model_str or "qwen35moe" in model_str:
             return "qwen4", self.qwen4_backend_url
-        return "qwen3.8", self.qwen_backend_url
+        if (
+            "qwen3.8" in model_str
+            or "qwen35" in model_str
+            or "qwen3.5" in model_str
+            or model_str in {"", "auto", "qwen"}
+        ):
+            return "qwen3.8", self.qwen_backend_url
+        return "generic", self.qwen_backend_url
 
     def _apply_kvtc_decompression_if_registered(
         self,
@@ -1058,16 +1126,39 @@ class SwarmGateway:
 
     @staticmethod
     def _configure_qwen38_thinking(
-        routed: dict[str, Any], ct_kwargs: dict[str, Any], has_tools: bool, tight_budget: bool
+        routed: dict[str, Any],
+        ct_kwargs: dict[str, Any],
+        has_tools: bool,
+        tight_budget: bool,
+        caller_set_effort: bool = False,
+        explicit_enable_thinking: bool | None = None,
     ) -> None:
-        eff_str = str(routed.get("reasoning_effort", "low")).strip().lower()
+        qwen_eff = _resolve_universal_gateway_effort(routed, ct_kwargs, caller_set_effort)
         if "enable_thinking" not in ct_kwargs:
-            ct_kwargs["enable_thinking"] = (eff_str != "none") and not (has_tools or tight_budget)
-        qwen_eff = str(ct_kwargs.get("reasoning_effort") or eff_str).strip().lower()
-        if qwen_eff not in {"low", "medium"}:
-            qwen_eff = "low"
+            if explicit_enable_thinking is not None:
+                ct_kwargs["enable_thinking"] = explicit_enable_thinking
+            else:
+                ct_kwargs["enable_thinking"] = (
+                    qwen_eff not in {"off", "none"}
+                ) and not (has_tools or tight_budget)
         ct_kwargs["reasoning_effort"] = qwen_eff
         routed["reasoning_effort"] = qwen_eff
+
+    @staticmethod
+    def _configure_generic_thinking(
+        routed: dict[str, Any],
+        ct_kwargs: dict[str, Any],
+        caller_set_effort: bool = False,
+        explicit_enable_thinking: bool | None = None,
+    ) -> None:
+        eff = _resolve_universal_gateway_effort(routed, ct_kwargs, caller_set_effort)
+        if "enable_thinking" not in ct_kwargs:
+            if explicit_enable_thinking is not None:
+                ct_kwargs["enable_thinking"] = explicit_enable_thinking
+            else:
+                ct_kwargs["enable_thinking"] = eff not in {"off", "none"}
+        ct_kwargs["reasoning_effort"] = eff
+        routed["reasoning_effort"] = eff
 
     @staticmethod
     def _configure_qwen4_thinking(
@@ -1085,7 +1176,10 @@ class SwarmGateway:
             isinstance(raw_ctk, dict)
             and (raw_ctk.get("enable_thinking") is not None or raw_ctk.get("reasoning_effort") is not None)
         )
-        env_forced_eff = bool(os.environ.get("SWARM_DEFAULT_QWEN4_EFFORT", "").strip())
+        env_forced_eff = bool(
+            os.environ.get("SWARM_DEFAULT_QWEN4_EFFORT", "").strip()
+            or os.environ.get("SWARM_DEFAULT_REASONING_EFFORT", "").strip()
+        )
         qwen4_tight_budget = isinstance(max_tok, int) and max_tok <= 150
         if qwen4_tight_budget and not caller_set_effort and not caller_set_et and not env_forced_eff:
             eff_final, qwen4_enable_thinking = "off", False
@@ -1105,14 +1199,17 @@ class SwarmGateway:
         tight_budget: bool,
         caller_set_effort: bool,
     ) -> None:
-        eff_val = routed.get("reasoning_effort", "low")
-        if str(eff_val).strip().lower() in {"xhigh", "high"}:
-            eff_val = "low"
-        if tight_budget and not caller_set_effort:
+        raw_ctk_eff = ct_kwargs.get("reasoning_effort")
+        if caller_set_effort:
+            eff_val = routed.get("reasoning_effort", "low")
+            ct_kwargs["reasoning_effort"] = raw_ctk_eff if raw_ctk_eff is not None else eff_val
+        elif tight_budget:
             eff_val = "minimal" if has_tools else "none"
             ct_kwargs["reasoning_effort"] = eff_val
         else:
-            ct_kwargs.setdefault("reasoning_effort", eff_val)
+            env_eff = os.environ.get("SWARM_DEFAULT_REASONING_EFFORT", "").strip()
+            eff_val = _parse_universal_effort(env_eff) if env_eff else routed.get("reasoning_effort", "low")
+            ct_kwargs["reasoning_effort"] = eff_val
         routed["reasoning_effort"] = eff_val
 
     @classmethod
@@ -1125,11 +1222,13 @@ class SwarmGateway:
         qwen4_enable_thinking: bool | None,
     ) -> None:
         raw_ctk = routed.get("chat_template_kwargs")
+        if raw_ctk is not None and not isinstance(raw_ctk, dict):
+            raise ValueError("chat_template_kwargs must be a dictionary.")
         ct_kwargs = dict(raw_ctk) if isinstance(raw_ctk, dict) else {}
         max_tok = routed.get("max_tokens")
         has_tools = bool(routed.get("tools"))
         tight_budget = isinstance(max_tok, int) and max_tok <= 280
-        caller_set_effort = "reasoning_effort" in payload and payload.get("reasoning_effort") is not None
+        caller_set_effort, explicit_et = _detect_caller_effort_and_thinking(payload, ct_kwargs)
 
         caller_stop = payload.get("stop")
         caller_had_tc_stop = caller_stop == "</tool_call>" or (isinstance(caller_stop, list) and "</tool_call>" in caller_stop)
@@ -1141,13 +1240,17 @@ class SwarmGateway:
                 routed.pop("stop", None)
 
         if target_backend == "qwen3.8":
-            cls._configure_qwen38_thinking(routed, ct_kwargs, has_tools, tight_budget)
+            cls._configure_qwen38_thinking(
+                routed, ct_kwargs, has_tools, tight_budget, caller_set_effort, explicit_et
+            )
         elif target_backend == "qwen4":
             cls._configure_qwen4_thinking(
                 routed, payload, ct_kwargs, qwen4_effort, qwen4_enable_thinking, max_tok, has_tools, caller_set_effort
             )
         elif target_backend == "inkling":
             cls._configure_inkling_thinking(routed, ct_kwargs, has_tools, tight_budget, caller_set_effort)
+        else:
+            cls._configure_generic_thinking(routed, ct_kwargs, caller_set_effort, explicit_et)
         routed["chat_template_kwargs"] = ct_kwargs
 
     def _prepare_routed_request(
@@ -1457,17 +1560,7 @@ class SwarmGateway:
 
         retry_req = copy.deepcopy(routed)
         ctk = dict(retry_req.get("chat_template_kwargs") or {})
-        if target_backend == "qwen3.8":
-            retry_req["reasoning_effort"] = "low"
-            ctk["enable_thinking"] = False
-            ctk["reasoning_effort"] = "low"
-        elif target_backend == "qwen4":
-            retry_req["reasoning_effort"] = "off"
-            ctk["enable_thinking"] = False
-            ctk["reasoning_effort"] = "off"
-        else:
-            retry_req["reasoning_effort"] = "none"
-            ctk["reasoning_effort"] = "none"
+        _apply_recovery_effort(retry_req, ctk, target_backend)
         retry_req["chat_template_kwargs"] = ctk
         explicit_call_cue = bool(content) and (
             content.endswith((":", "...", "…"))
@@ -1760,5 +1853,6 @@ __all__ = [
     "SwarmGateway",
     "ULTRATERMINALS_LORA_ID",
     "ULTRATERMINALS_ROUTING_KEYWORDS",
+    "UNIVERSAL_ALLOWED_REASONING_EFFORTS",
     "detect_czech_prompt",
 ]

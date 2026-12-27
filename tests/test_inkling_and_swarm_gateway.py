@@ -129,10 +129,17 @@ class TestInklingRequestNormalizationM3:
         assert tc_args == {"path": "config.yaml", "max_lines": 50}
         assert cured["messages"][3]["name"] == "read_file"
 
-        # Bug #2: effort=0.2 ("low") and temp <= 0.2 + schema guidance
-        assert cured["reasoning_effort"] == "low"
+        # Bug #2: explicit reasoning_effort="high" preserved, temp <= 0.2 + schema guidance
+        assert cured["reasoning_effort"] == "high"
         assert cured["temperature"] <= 0.2
         assert "read_file" in cured["messages"][0]["content"]
+
+        # Omitted reasoning_effort still safely defaults to "low"
+        omitted_payload = copy.deepcopy(raw_payload)
+        omitted_payload.pop("reasoning_effort", None)
+        omitted_cured = normalize_inkling_request(omitted_payload)
+        assert omitted_cured["reasoning_effort"] == "low"
+        assert omitted_cured["chat_template_kwargs"]["reasoning_effort"] == "low"
 
     def test_repairs_inner_quotes_and_preserves_explicit_none_effort(self) -> None:
         payload = {
@@ -467,9 +474,9 @@ class TestSwarmGatewayM4:
         assert all(set(item.keys()) == {"id", "scale"} for item in post_lora)
         assert any(item["scale"] > 0.0 for item in post_lora)
 
-        # Verify forwarded /v1/chat/completions had Inkling Cure + prompt_embeds strictly at first_user_idx=1
+        # Verify forwarded /v1/chat/completions preserved explicit effort="high" + Inkling Cure + prompt_embeds strictly at first_user_idx=1
         chat_body = next(b for m, u, b in recorded_calls if m == "POST" and u.endswith("/v1/chat/completions"))
-        assert chat_body["reasoning_effort"] == "low"
+        assert chat_body["reasoning_effort"] == "high"
         assert chat_body["temperature"] <= 0.2
         assert isinstance(chat_body["messages"][2]["tool_calls"][0]["function"]["arguments"], dict)
         assert "prompt_embeds" in chat_body["messages"][1]
@@ -499,7 +506,7 @@ class TestSwarmGatewayM4:
             body = json.loads(request.content.decode("utf-8"))
             assert "</tool_call>" in body["stop"]
             assert body["chat_template_kwargs"]["enable_thinking"] is True
-            assert body["reasoning_effort"] != "xhigh"
+            assert body["reasoning_effort"] == "xhigh"
             return httpx.Response(
                 200,
                 json={

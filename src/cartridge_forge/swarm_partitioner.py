@@ -578,14 +578,14 @@ def build_science_lora_specs(
                 ],
                 ["westenfelder__NL2SH-ALFA", "westenfelder/NL2SH-ALFA"],
             ],
-            ["terminal", "bash", "shell", "linux", "cli", "harbor", "docker", "agent", "nl2sh"],
+            ["terminal", "bash", "shell", "linux", "cli", "docker", "nl2sh", "gdal", "gdalwarp", "rscript", "bioconductor", "manpages", "awk", "sed"],
         ),
         (
             "lora-sci-algo-vectorize",
             [
                 ["nvidia__OpenCodeReasoning-2", "nvidia/OpenCodeReasoning-2"],
             ],
-            ["algorithm", "vectorize", "numpy", "scipy", "cpp", "python", "complexity", "optimization"],
+            ["algorithm", "vectorize", "numpy", "scipy", "xarray", "netcdf", "linalg", "svd", "optimize", "sparse", "complexity", "optimization"],
         ),
         (
             "lora-sci-stem-reasoning",
@@ -594,7 +594,7 @@ def build_science_lora_specs(
                 ["nvidia__OpenScienceReasoning-2", "nvidia/OpenScienceReasoning-2"],
                 ["open-thoughts__OpenThoughts3-1.2M", "open-thoughts/OpenThoughts3-1.2M"],
             ],
-            ["physics", "chemistry", "mathematics", "astrophysics", "cosmology", "stem", "science"],
+            ["physics", "chemistry", "mathematics", "astrophysics", "astropy", "cosmology", "planck18", "thermodynamics", "quantum mechanics", "codata", "pymatgen", "stem", "science"],
         ),
         (
             "lora-sci-lean4-formal",
@@ -603,7 +603,7 @@ def build_science_lora_specs(
                 ["Goedel-LM__RL_dataset_V2", "Goedel-LM/RL_dataset_V2"],
                 ["mathlib-initiative__mathlib-tactics", "mathlib-initiative/mathlib-tactics"],
             ],
-            ["lean", "lean4", "mathlib", "mathlib4", "theorem", "proof", "tactic", "formal"],
+            ["lean 4", "lean4", "mathlib", "mathlib4", "theorem", "proof", "tactic", "linarith", "omega", "ring_nf", "formal verification", "formal proof"],
         ),
         (
             "lora-sci-bio-chem",
@@ -611,7 +611,7 @@ def build_science_lora_specs(
                 ["jablonkagroup__chempile-instruction", "jablonkagroup/chempile-instruction"],
                 ["zjunlp__Mol-Instructions", "zjunlp/Mol-Instructions"],
             ],
-            ["biology", "chemistry", "bioinformatics", "smiles", "molecule", "protein", "rdkit", "biopython"],
+            ["biology", "chemistry", "bioinformatics", "smiles", "molecule", "protein", "rdkit", "biopython", "pysam", "samtools", "bcftools", "scanpy", "anndata", "scrna-seq", "vcf", "bam", "genomics"],
         ),
     ]
 
@@ -840,7 +840,7 @@ def build_code_polyglot_lora_specs(
                 ["internlm__SWE-Fixer-Train-110K", "internlm/SWE-Fixer-Train-110K"],
                 ["JetBrains-Research__diff-xyz", "JetBrains-Research/diff-xyz"],
             ],
-            ["diff", "unified diff", "gitdiff", "udiff", "patch", "apply", "hunk", "concise", "search replace"],
+            ["diff", "unified diff", "git diff", "gitdiff", "udiff", "apply", "hunk", "concise", "search replace", "diff apply"],
         ),
         (
             "lora-code-python-multihunk",
@@ -850,7 +850,7 @@ def build_code_polyglot_lora_specs(
                 ["R2E-Gym__R2E-Gym-Subset", "R2E-Gym/R2E-Gym-Subset"],
                 ["SWE-Gym__SWE-Gym", "SWE-Gym/SWE-Gym"],
             ],
-            ["python", "pytest", "multihunk", "localization", "traceback", "patch", "refactor"],
+            ["python", "pytest", "multihunk", "localization", "traceback", "refactor", "python function"],
         ),
     ]
 

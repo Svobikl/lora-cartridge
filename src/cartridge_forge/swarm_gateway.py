@@ -54,6 +54,9 @@ ULTRATERMINALS_LORA_ID = "lora-terminal-ultraterminals-agent"
 CZECH_LORA_ID = "lora-lang-cs"
 DEFAULT_CZECH_LORA_SCALE = 0.45
 _CZECH_DISTINCTIVE_DIACRITICS_RE = re.compile(r"[ěščřžůťďňĚŠČŘŽŮŤĎŇ]")
+_CZECH_UNIQUE_DIACRITICS_RE = re.compile(r"[ěřůĚŘŮ]")
+_CZECH_ALPHA_WORD_RE = re.compile(r"[^\W\d_]+")
+_CZECH_JAKE_LOWER_RE = re.compile(r"\b(?:jake|[Jj]aké)\b")
 _CZECH_FOLD_MAP = str.maketrans(
     "ěščřžýáíéůúťďňĚŠČŘŽÝÁÍÉŮÚŤĎŇ",
     "escrzyaieuutdnESCRZYAIEUUTDN",
@@ -62,12 +65,16 @@ _CZECH_WORD_RE = re.compile(r"[a-z]+")
 _CZECH_STRONG_WORDS: frozenset[str] = frozenset(
     {
         "ahoj",
+        "cau",
+        "ceske",
+        "cesky",
         "cestina",
         "cestine",
         "cestiny",
         "ceskeho",
         "dekuji",
         "dekuju",
+        "diky",
         "funguje",
         "jaka",
         "jake",
@@ -84,6 +91,7 @@ _CZECH_STRONG_WORDS: frozenset[str] = frozenset(
         "kteremu",
         "kterou",
         "ktery",
+        "mesto",
         "muzeme",
         "muzes",
         "muzete",
@@ -95,6 +103,7 @@ _CZECH_STRONG_WORDS: frozenset[str] = frozenset(
         "nemuzete",
         "nikdy",
         "odkud",
+        "odpovez",
         "opravte",
         "potrebuji",
         "potrebuju",
@@ -102,6 +111,10 @@ _CZECH_STRONG_WORDS: frozenset[str] = frozenset(
         "prelozte",
         "prosim",
         "protoze",
+        "rekni",
+        "reknete",
+        "shrn",
+        "shrnte",
         "sklonovani",
         "takze",
         "tento",
@@ -109,6 +122,8 @@ _CZECH_STRONG_WORDS: frozenset[str] = frozenset(
         "udelat",
         "udelej",
         "udelejte",
+        "uprav",
+        "upravte",
         "vsechno",
         "vysvetli",
         "vysvetlete",
@@ -163,22 +178,53 @@ _CZECH_BIGRAMS: frozenset[str] = frozenset(
 )
 
 
-def detect_czech_prompt(text: str) -> bool:
-    """Detect Czech prompts via distinctive Czech diacritics or ASCII-folded Czech cues."""
-    if not isinstance(text, str) or not text.strip():
+def _has_czech_diacritic_density(text: str, tokens: list[str]) -> bool:
+    if _CZECH_DISTINCTIVE_DIACRITICS_RE.search(text) is None:
         return False
-    if _CZECH_DISTINCTIVE_DIACRITICS_RE.search(text) is not None:
+    # Ignore Titlecase/ALL-CAPS foreign proper nouns ("Antonín Dvořák", "Bedřich Smetana");
+    # genuine Czech sentences either contain lowercase Czech diacritic words or Czech lexical cues.
+    non_prop_diac_words = [
+        word
+        for word in _CZECH_ALPHA_WORD_RE.findall(text)
+        if not word[0].isupper() and _CZECH_DISTINCTIVE_DIACRITICS_RE.search(word) is not None
+    ]
+    if not non_prop_diac_words:
+        return False
+    if len(tokens) <= 25:
+        return (len(non_prop_diac_words) / len(tokens)) >= 0.12
+    unique_count = sum(
+        len(_CZECH_UNIQUE_DIACRITICS_RE.findall(word))
+        for word in non_prop_diac_words
+    )
+    if unique_count >= 2:
         return True
+    return len(non_prop_diac_words) >= 3 and (len(non_prop_diac_words) / len(tokens)) >= 0.12
+
+
+def _has_czech_ascii_cues(text: str) -> bool:
     folded = text.translate(_CZECH_FOLD_MAP).lower()
     words = _CZECH_WORD_RE.findall(folded)
     if not words:
         return False
-    if any(word in _CZECH_STRONG_WORDS for word in words):
-        return True
+    for word in words:
+        if word in _CZECH_STRONG_WORDS:
+            if word == "jake" and _CZECH_JAKE_LOWER_RE.search(text) is None:
+                continue
+            return True
     for idx in range(len(words) - 1):
         if f"{words[idx]} {words[idx + 1]}" in _CZECH_BIGRAMS:
             return True
     return False
+
+
+def detect_czech_prompt(text: str) -> bool:
+    """Detect Czech prompts via distinctive Czech diacritics or ASCII-folded Czech cues."""
+    if not isinstance(text, str) or not text.strip():
+        return False
+    tokens = text.split()
+    if _has_czech_diacritic_density(text, tokens):
+        return True
+    return _has_czech_ascii_cues(text)
 
 
 HOTPOOL_LORA_IDS: tuple[str, ...] = (
@@ -213,34 +259,6 @@ CODE_POLYGLOT_ROUTING_KEYWORDS: tuple[str, ...] = (
     "clang",
     "gitdiff",
 )
-_CODE_POLYGLOT_KEYWORD_RE = re.compile(
-    r"\b(?:" + "|".join(re.escape(kw) for kw in CODE_POLYGLOT_ROUTING_KEYWORDS + ("udiff", "multihunk")) + r")\b"
-    + r"|\bunified\s+(?:git\s+)?diff\b",
-    re.IGNORECASE,
-)
-_UNIFIED_DIFF_SWE_RE = re.compile(
-    r"\bunified\s+(?:git\s+)?diff\b|```(?:diff|patch)\b|\bgit\s+diff\b",
-    re.IGNORECASE,
-)
-_TERMINAL_STRICT_CUE_RE = re.compile(
-    r"\b(?:tmux|harbor|dockerfile|chmod|chown|systemctl|journalctl|apt-get)\b",
-    re.IGNORECASE,
-)
-_CODE_POLYGLOT_KEYWORD_TO_LORAS: dict[str, tuple[str, ...]] = {
-    "cmake": ("lora-code-polyglot-systems", "lora-code-concise-diff-apply"),
-    "googletest": ("lora-code-polyglot-systems", "lora-code-concise-diff-apply"),
-    "cargo": ("lora-code-polyglot-systems", "lora-code-concise-diff-apply"),
-    "borrow": ("lora-code-polyglot-systems", "lora-code-concise-diff-apply"),
-    "cobra": ("lora-code-polyglot-systems", "lora-code-concise-diff-apply"),
-    "clang": ("lora-code-polyglot-systems", "lora-code-concise-diff-apply"),
-    "tsconfig": ("lora-code-polyglot-web-jvm", "lora-code-concise-diff-apply"),
-    "mockito": ("lora-code-polyglot-web-jvm", "lora-code-concise-diff-apply"),
-    "jackson": ("lora-code-polyglot-web-jvm", "lora-code-concise-diff-apply"),
-    "gitdiff": ("lora-code-concise-diff-apply", "lora-code-polyglot-systems"),
-    "udiff": ("lora-code-concise-diff-apply",),
-    "unified diff": ("lora-code-concise-diff-apply",),
-    "multihunk": ("lora-code-python-multihunk", "lora-code-concise-diff-apply"),
-}
 ULTRATERMINALS_ROUTING_KEYWORDS: tuple[str, ...] = (
     "terminal",
     "bash",
@@ -254,10 +272,6 @@ ULTRATERMINALS_ROUTING_KEYWORDS: tuple[str, ...] = (
     "script",
     "patch",
     "fix",
-)
-_ULTRATERMINALS_KEYWORD_RE = re.compile(
-    r"\b(?:" + "|".join(re.escape(kw) for kw in ULTRATERMINALS_ROUTING_KEYWORDS) + r")\b",
-    re.IGNORECASE,
 )
 SCIENCE_ROUTING_KEYWORDS: tuple[str, ...] = (
     "scipy",
@@ -273,34 +287,6 @@ SCIENCE_ROUTING_KEYWORDS: tuple[str, ...] = (
     "xarray",
     "Rscript",
 )
-_NON_LEAN_SCIENCE_KEYWORDS: tuple[str, ...] = tuple(
-    kw for kw in SCIENCE_ROUTING_KEYWORDS if kw.lower() != "lean"
-)
-_LEAN4_FORMAL_PATTERN = (
-    r"\blean\s*4\b|\bmathlib4?\b"
-    r"|\b(?:theorem|lemma|proof|tactic|mathlib4?|formal|sorry)\b[^\n]{0,80}\blean\b"
-    r"|\blean\b[^\n]{0,80}\b(?:proof|tactic|theorem|lemma|mathlib4?|formal|sorry)\b"
-)
-_SCIENCE_KEYWORD_RE = re.compile(
-    r"\b(?:" + "|".join(re.escape(kw) for kw in _NON_LEAN_SCIENCE_KEYWORDS) + r")\b"
-    + r"|"
-    + _LEAN4_FORMAL_PATTERN,
-    re.IGNORECASE,
-)
-_SCIENCE_KEYWORD_TO_LORAS: dict[str, tuple[str, ...]] = {
-    "scipy": ("lora-sci-algo-vectorize", "lora-sci-stem-reasoning"),
-    "pysam": ("lora-sci-bio-chem", "lora-sci-terminal-agent"),
-    "samtools": ("lora-sci-bio-chem", "lora-sci-terminal-agent"),
-    "bcftools": ("lora-sci-bio-chem", "lora-sci-terminal-agent"),
-    "astropy": ("lora-sci-stem-reasoning", "lora-sci-algo-vectorize"),
-    "rdkit": ("lora-sci-bio-chem", "lora-sci-stem-reasoning"),
-    "scanpy": ("lora-sci-bio-chem", "lora-sci-algo-vectorize"),
-    "lean": ("lora-sci-lean4-formal",),
-    "mathlib": ("lora-sci-lean4-formal",),
-    "gdal": ("lora-sci-terminal-agent", "lora-sci-algo-vectorize"),
-    "xarray": ("lora-sci-algo-vectorize", "lora-sci-stem-reasoning"),
-    "rscript": ("lora-sci-terminal-agent", "lora-sci-bio-chem"),
-}
 
 
 def _extract_user_prompt_text(messages: list[Any]) -> str:
@@ -366,9 +352,8 @@ def _parse_qwen4_effort(val: Any) -> str:
     return norm
 
 
-def _normalize_qwen4_request(payload: dict[str, Any]) -> tuple[dict[str, Any], str, bool]:
-    prepared = copy.deepcopy(payload)
-    for idx, msg in enumerate(prepared["messages"]):
+def _normalize_qwen4_tool_calls(messages: list[Any]) -> None:
+    for idx, msg in enumerate(messages):
         if not isinstance(msg, dict):
             raise ValueError(f"Message at index {idx} must be a dictionary.")
         if msg.get("role") != "assistant":
@@ -379,63 +364,63 @@ def _normalize_qwen4_request(payload: dict[str, Any]) -> tuple[dict[str, Any], s
         for tc_idx, tc in enumerate(tool_calls):
             if not isinstance(tc, dict):
                 raise ValueError(f"tool_calls[{tc_idx}] in assistant message {idx} must be a dict.")
-            fn = tc.get("function")
-            if isinstance(fn, dict):
-                raw_args = fn.get("arguments")
-                if isinstance(raw_args, str):
-                    fn["arguments"] = _parse_qwen4_json_dict(
-                        raw_args, f"messages[{idx}].tool_calls[{tc_idx}].function.arguments"
-                    )
-                elif isinstance(raw_args, dict):
-                    pass
-                elif raw_args is None:
-                    fn["arguments"] = {}
-                else:
-                    raise ValueError(
-                        f"Unsupported arguments type {type(raw_args).__name__} in "
-                        f"messages[{idx}].tool_calls[{tc_idx}]."
-                    )
-            elif "arguments" in tc:
-                raw_args = tc.get("arguments")
-                if isinstance(raw_args, str):
-                    tc["arguments"] = _parse_qwen4_json_dict(
-                        raw_args, f"messages[{idx}].tool_calls[{tc_idx}].arguments"
-                    )
-                elif raw_args is None:
-                    tc["arguments"] = {}
-                elif not isinstance(raw_args, dict):
-                    raise ValueError(
-                        f"Unsupported arguments type {type(raw_args).__name__} in "
-                        f"messages[{idx}].tool_calls[{tc_idx}]."
-                    )
+            target = tc.get("function") if isinstance(tc.get("function"), dict) else tc
+            if "arguments" not in target and target is tc:
+                continue
+            raw_args = target.get("arguments")
+            loc = f"messages[{idx}].tool_calls[{tc_idx}]"
+            if isinstance(raw_args, str):
+                target["arguments"] = _parse_qwen4_json_dict(raw_args, f"{loc}.arguments")
+            elif raw_args is None:
+                target["arguments"] = {}
+            elif not isinstance(raw_args, dict):
+                raise ValueError(
+                    f"Unsupported arguments type {type(raw_args).__name__} in {loc}."
+                )
 
-    raw_ctk = prepared.get("chat_template_kwargs")
-    if raw_ctk is not None and not isinstance(raw_ctk, dict):
-        raise ValueError("chat_template_kwargs must be a dictionary.")
-    ctk_in = dict(raw_ctk) if isinstance(raw_ctk, dict) else {}
 
+def _extract_qwen4_explicit_thinking(
+    prepared: dict[str, Any], ctk_in: dict[str, Any]
+) -> bool | None:
     top_et = prepared.get("enable_thinking")
     ctk_et = ctk_in.get("enable_thinking")
     for et_val in (top_et, ctk_et):
         if et_val is not None and not isinstance(et_val, bool):
             raise ValueError(f"enable_thinking must be a boolean, got {et_val!r}.")
-    explicit_enable_thinking = ctk_et if ctk_et is not None else top_et
+    return ctk_et if ctk_et is not None else top_et
+
+
+def _resolve_qwen4_effort_and_thinking(prepared: dict[str, Any]) -> tuple[str, bool]:
+    raw_ctk = prepared.get("chat_template_kwargs")
+    if raw_ctk is not None and not isinstance(raw_ctk, dict):
+        raise ValueError("chat_template_kwargs must be a dictionary.")
+    ctk_in = dict(raw_ctk) if isinstance(raw_ctk, dict) else {}
+    explicit_enable_thinking = _extract_qwen4_explicit_thinking(prepared, ctk_in)
 
     top_eff = prepared.get("reasoning_effort")
     ctk_eff = ctk_in.get("reasoning_effort")
-    parsed_top_eff = _parse_qwen4_effort(top_eff) if top_eff is not None else None
-    parsed_ctk_eff = _parse_qwen4_effort(ctk_eff) if ctk_eff is not None else None
+    parsed_eff = (
+        _parse_qwen4_effort(ctk_eff)
+        if ctk_eff is not None
+        else (_parse_qwen4_effort(top_eff) if top_eff is not None else None)
+    )
 
     if explicit_enable_thinking is False:
-        qwen4_effort = "off"
-        qwen4_enable_thinking = False
+        return "off", False
+    if parsed_eff is None:
+        env_raw = os.environ.get("SWARM_DEFAULT_QWEN4_EFFORT", "").strip()
+        qwen4_effort = _parse_qwen4_effort(env_raw) if env_raw else "low"
     else:
-        qwen4_effort = parsed_ctk_eff or parsed_top_eff or "low"
-        if qwen4_effort == "off":
-            qwen4_enable_thinking = False
-        else:
-            qwen4_enable_thinking = True if explicit_enable_thinking is None else bool(explicit_enable_thinking)
+        qwen4_effort = parsed_eff
+    if qwen4_effort == "off":
+        return "off", False
+    return qwen4_effort, (True if explicit_enable_thinking is None else bool(explicit_enable_thinking))
 
+
+def _normalize_qwen4_request(payload: dict[str, Any]) -> tuple[dict[str, Any], str, bool]:
+    prepared = copy.deepcopy(payload)
+    _normalize_qwen4_tool_calls(prepared["messages"])
+    qwen4_effort, qwen4_enable_thinking = _resolve_qwen4_effort_and_thinking(prepared)
     return prepared, qwen4_effort, qwen4_enable_thinking
 
 
@@ -947,6 +932,224 @@ class SwarmGateway:
             meta["selected_cartridges"] = [eph_id]
         return True
 
+    @staticmethod
+    def _pack_loras_within_budget(
+        candidates: list[str],
+        host_loras: dict[str, Any],
+        max_k: int,
+        max_rank: int,
+    ) -> list[str]:
+        packed: list[str] = []
+        used_rank = 0
+        for lid in candidates:
+            if lid in packed:
+                continue
+            if len(packed) >= max_k:
+                break
+            lid_rank = int(host_loras.get(lid, {}).get("rank", 16))
+            if used_rank + lid_rank <= max_rank:
+                packed.append(lid)
+                used_rank += lid_rank
+        return packed
+
+    @classmethod
+    def _apply_tool_lora_boosts(
+        cls,
+        sel_loras: list[str],
+        payload: dict[str, Any],
+        host_loras: dict[str, Any],
+        max_k: int,
+        has_tools_active: bool,
+        max_rank: int | None = None,
+    ) -> list[str]:
+        if not has_tools_active:
+            return sel_loras
+        has_f3 = any(
+            int(host_loras.get(lid, {}).get("metadata", {}).get("family_id", 0)) == 3
+            and "agentic_tool" in str(host_loras.get(lid, {}).get("metadata", {}).get("family", "")).lower()
+            for lid in sel_loras
+        )
+        candidates: list[str] = []
+        if not has_f3 and "lora-agent-xml-json-function-calling" in host_loras:
+            candidates.append("lora-agent-xml-json-function-calling")
+        candidates.extend(sel_loras)
+        if (
+            len(payload.get("tools") or []) >= 2
+            and "lora-agent-parallel-tool-dispatch" in host_loras
+        ):
+            candidates.append("lora-agent-parallel-tool-dispatch")
+        eff_max_rank = int(max_rank) if max_rank is not None else 48
+        return cls._pack_loras_within_budget(candidates, host_loras, max_k, eff_max_rank)
+
+    def _apply_czech_lora_packing(
+        self,
+        sel_loras: list[str],
+        user_prompt_text: str,
+        meta_obj: dict[str, Any],
+        host_loras: dict[str, Any],
+        is_lora_available: Any,
+        max_k: int,
+    ) -> list[str]:
+        czech_detected = bool(user_prompt_text) and detect_czech_prompt(user_prompt_text)
+        meta_obj["czech_prompt_detected"] = czech_detected
+        sel_loras = [lid for lid in sel_loras if lid != CZECH_LORA_ID]
+        if not (czech_detected and self.czech_lora_scale > 0.0 and is_lora_available(CZECH_LORA_ID)):
+            return sel_loras
+        czech_rank = int(host_loras[CZECH_LORA_ID].get("rank", 16))
+        max_rank = int(self.orchestrator.lora_manager.max_rank)
+        if czech_rank > max_rank:
+            return sel_loras
+        domain_packed: list[str] = []
+        used_rank = czech_rank
+        for lid in sel_loras:
+            if len(domain_packed) + 1 >= max_k:
+                break
+            lid_rank = int(host_loras.get(lid, {}).get("rank", 16))
+            if used_rank + lid_rank <= max_rank:
+                domain_packed.append(lid)
+                used_rank += lid_rank
+        return domain_packed + [CZECH_LORA_ID]
+
+    def _apply_gateway_lora_routing(
+        self,
+        routed: dict[str, Any],
+        payload: dict[str, Any],
+        messages: list[Any],
+        meta_obj: dict[str, Any],
+    ) -> None:
+        orig_sel_loras = list(meta_obj.get("selected_loras") or [])
+        host_loras = self.orchestrator.lora_manager._host_loras
+        max_k = self.orchestrator.lora_manager.max_k
+        tc_choice = payload.get("tool_choice")
+        has_tools_active = bool(payload.get("tools")) and tc_choice != "none" and not (
+            isinstance(tc_choice, dict) and tc_choice.get("type") == "none"
+        )
+        sel_loras = self._apply_tool_lora_boosts(
+            list(orig_sel_loras),
+            payload,
+            host_loras,
+            max_k,
+            has_tools_active,
+            max_rank=self.orchestrator.lora_manager.max_rank,
+        )
+        user_prompt_text = _extract_user_prompt_text(messages)
+        swarm_idx = getattr(self, "_swarm_index", None)
+        idx_loras = swarm_idx.get("loras") if isinstance(swarm_idx, dict) else None
+        idx_lora_ids = (
+            {str(item.get("id", "")) for item in idx_loras if isinstance(item, dict)}
+            if isinstance(idx_loras, list)
+            else None
+        )
+
+        def _is_lora_available(lid: str) -> bool:
+            return lid in host_loras and (idx_lora_ids is None or lid in idx_lora_ids)
+
+        sel_loras = self._apply_czech_lora_packing(sel_loras, user_prompt_text, meta_obj, host_loras, _is_lora_available, max_k)
+        meta_obj["selected_loras"] = sel_loras
+        if sel_loras == orig_sel_loras:
+            return
+        if sel_loras:
+            comp = self.orchestrator.lora_manager.get_or_compose(sel_loras)
+            meta_obj["direct_sum_rank"] = int(comp["rank"])
+            routed["model"] = str(comp["composite_key"])
+        else:
+            meta_obj["direct_sum_rank"] = 0
+            routed["model"] = self.orchestrator.base_model
+
+    @staticmethod
+    def _configure_qwen38_thinking(
+        routed: dict[str, Any], ct_kwargs: dict[str, Any], has_tools: bool, tight_budget: bool
+    ) -> None:
+        eff_str = str(routed.get("reasoning_effort", "low")).strip().lower()
+        if "enable_thinking" not in ct_kwargs:
+            ct_kwargs["enable_thinking"] = (eff_str != "none") and not (has_tools or tight_budget)
+        qwen_eff = str(ct_kwargs.get("reasoning_effort") or eff_str).strip().lower()
+        if qwen_eff not in {"low", "medium"}:
+            qwen_eff = "low"
+        ct_kwargs["reasoning_effort"] = qwen_eff
+        routed["reasoning_effort"] = qwen_eff
+
+    @staticmethod
+    def _configure_qwen4_thinking(
+        routed: dict[str, Any],
+        payload: dict[str, Any],
+        ct_kwargs: dict[str, Any],
+        qwen4_effort: str | None,
+        qwen4_enable_thinking: bool | None,
+        max_tok: Any,
+        has_tools: bool,
+        caller_set_effort: bool,
+    ) -> None:
+        raw_ctk = payload.get("chat_template_kwargs") if isinstance(payload, dict) else None
+        caller_set_et = (isinstance(payload, dict) and payload.get("enable_thinking") is not None) or (
+            isinstance(raw_ctk, dict)
+            and (raw_ctk.get("enable_thinking") is not None or raw_ctk.get("reasoning_effort") is not None)
+        )
+        env_forced_eff = bool(os.environ.get("SWARM_DEFAULT_QWEN4_EFFORT", "").strip())
+        qwen4_tight_budget = isinstance(max_tok, int) and max_tok <= 150
+        if qwen4_tight_budget and not caller_set_effort and not caller_set_et and not env_forced_eff:
+            eff_final, qwen4_enable_thinking = "off", False
+        else:
+            eff_final = str(qwen4_effort or "low")
+        if has_tools and "temperature" not in payload:
+            routed.setdefault("temperature", 0.0)
+        ct_kwargs["enable_thinking"] = bool(qwen4_enable_thinking)
+        ct_kwargs["reasoning_effort"] = eff_final
+        routed["reasoning_effort"] = eff_final
+
+    @staticmethod
+    def _configure_inkling_thinking(
+        routed: dict[str, Any],
+        ct_kwargs: dict[str, Any],
+        has_tools: bool,
+        tight_budget: bool,
+        caller_set_effort: bool,
+    ) -> None:
+        eff_val = routed.get("reasoning_effort", "low")
+        if str(eff_val).strip().lower() in {"xhigh", "high"}:
+            eff_val = "low"
+        if tight_budget and not caller_set_effort:
+            eff_val = "minimal" if has_tools else "none"
+            ct_kwargs["reasoning_effort"] = eff_val
+        else:
+            ct_kwargs.setdefault("reasoning_effort", eff_val)
+        routed["reasoning_effort"] = eff_val
+
+    @classmethod
+    def _configure_backend_thinking_params(
+        cls,
+        routed: dict[str, Any],
+        payload: dict[str, Any],
+        target_backend: str,
+        qwen4_effort: str | None,
+        qwen4_enable_thinking: bool | None,
+    ) -> None:
+        raw_ctk = routed.get("chat_template_kwargs")
+        ct_kwargs = dict(raw_ctk) if isinstance(raw_ctk, dict) else {}
+        max_tok = routed.get("max_tokens")
+        has_tools = bool(routed.get("tools"))
+        tight_budget = isinstance(max_tok, int) and max_tok <= 280
+        caller_set_effort = "reasoning_effort" in payload and payload.get("reasoning_effort") is not None
+
+        caller_stop = payload.get("stop")
+        caller_had_tc_stop = caller_stop == "</tool_call>" or (isinstance(caller_stop, list) and "</tool_call>" in caller_stop)
+        if has_tools and not caller_had_tc_stop and isinstance(routed.get("stop"), list):
+            cleaned_stop = [s for s in routed["stop"] if s != "</tool_call>"]
+            if cleaned_stop:
+                routed["stop"] = cleaned_stop
+            else:
+                routed.pop("stop", None)
+
+        if target_backend == "qwen3.8":
+            cls._configure_qwen38_thinking(routed, ct_kwargs, has_tools, tight_budget)
+        elif target_backend == "qwen4":
+            cls._configure_qwen4_thinking(
+                routed, payload, ct_kwargs, qwen4_effort, qwen4_enable_thinking, max_tok, has_tools, caller_set_effort
+            )
+        elif target_backend == "inkling":
+            cls._configure_inkling_thinking(routed, ct_kwargs, has_tools, tight_budget, caller_set_effort)
+        routed["chat_template_kwargs"] = ct_kwargs
+
     def _prepare_routed_request(
         self, payload: dict[str, Any]
     ) -> tuple[str, str, dict[str, Any], dict[str, Any], bool]:
@@ -957,7 +1160,6 @@ class SwarmGateway:
             raise ValueError("Request must include a non-empty 'messages' list.")
 
         target_backend, backend_url = self._select_backend(payload.get("model"))
-
         qwen4_effort: str | None = None
         qwen4_enable_thinking: bool | None = None
         if target_backend == "inkling":
@@ -981,250 +1183,13 @@ class SwarmGateway:
                 routed, int(routed["orchestrator_meta"]["first_user_idx"])
             )
 
-        # Tool-aware & strict-constraint LoRA activation boost (keeps active set <= max_k)
         meta_obj = routed.get("orchestrator_meta")
         if isinstance(meta_obj, dict):
-            orig_sel_loras = list(meta_obj.get("selected_loras") or [])
-            sel_loras = list(orig_sel_loras)
-            host_loras = self.orchestrator.lora_manager._host_loras
-            max_k = self.orchestrator.lora_manager.max_k
-            tc_choice = payload.get("tool_choice")
-            tc_is_none = tc_choice == "none" or (
-                isinstance(tc_choice, dict) and tc_choice.get("type") == "none"
-            )
-            has_tools_active = bool(payload.get("tools")) and not tc_is_none
-            if has_tools_active:
-                has_f3 = any(
-                    int(host_loras.get(lid, {}).get("metadata", {}).get("family_id", 0)) == 3
-                    for lid in sel_loras
-                )
-                if not has_f3 and "lora-agent-xml-json-function-calling" in host_loras:
-                    sel_loras = (["lora-agent-xml-json-function-calling"] + sel_loras)[:max_k]
-                if (
-                    len(payload.get("tools") or []) >= 2
-                    and len(sel_loras) < max_k
-                    and "lora-agent-parallel-tool-dispatch" in host_loras
-                    and "lora-agent-parallel-tool-dispatch" not in sel_loras
-                ):
-                    sel_loras = (sel_loras + ["lora-agent-parallel-tool-dispatch"])[:max_k]
+            self._apply_gateway_lora_routing(routed, payload, messages, meta_obj)
 
-            user_prompt_text = _extract_user_prompt_text(messages)
-            swarm_idx = getattr(self, "_swarm_index", None)
-            idx_lora_ids: set[str] | None = None
-            if isinstance(swarm_idx, dict) and isinstance(swarm_idx.get("loras"), list):
-                idx_lora_ids = {
-                    str(item.get("id", ""))
-                    for item in swarm_idx["loras"]
-                    if isinstance(item, dict)
-                }
-
-            def _is_lora_available(lid: str) -> bool:
-                return lid in host_loras and (idx_lora_ids is None or lid in idx_lora_ids)
-
-            is_unified_diff_swe = (
-                not has_tools_active
-                and bool(user_prompt_text)
-                and _UNIFIED_DIFF_SWE_RE.search(user_prompt_text) is not None
-            )
-            ut_matched = (
-                _is_lora_available(ULTRATERMINALS_LORA_ID)
-                and bool(user_prompt_text)
-                and _ULTRATERMINALS_KEYWORD_RE.search(user_prompt_text) is not None
-                and (
-                    not is_unified_diff_swe
-                    or _TERMINAL_STRICT_CUE_RE.search(user_prompt_text) is not None
-                )
-            )
-            if ut_matched and ULTRATERMINALS_LORA_ID not in sel_loras:
-                if (
-                    has_tools_active
-                    and sel_loras
-                    and sel_loras[0] == "lora-agent-xml-json-function-calling"
-                    and max_k >= 2
-                ):
-                    sel_loras = [sel_loras[0], ULTRATERMINALS_LORA_ID, *sel_loras[1:]][:max_k]
-                else:
-                    sel_loras = [ULTRATERMINALS_LORA_ID, *sel_loras][:max_k]
-
-            if user_prompt_text:
-                code_boost: list[str] = []
-                if is_unified_diff_swe:
-                    header_slice = user_prompt_text[:480]
-                    if re.search(r"\(\s*python\s*\)|\bpython\b|\.py\b|\bpytest\b", header_slice, re.IGNORECASE):
-                        for lid in ("lora-code-python-multihunk", "lora-code-concise-diff-apply"):
-                            if _is_lora_available(lid) and lid not in code_boost:
-                                code_boost.append(lid)
-                    elif re.search(
-                        r"\(\s*(?:java|ts|typescript|js|javascript)\s*\)|\b(?:mockito|jackson|tsconfig|axios|dayjs)\b|\.(?:java|ts|tsx|js|jsx)\b",
-                        header_slice,
-                        re.IGNORECASE,
-                    ):
-                        for lid in ("lora-code-polyglot-web-jvm", "lora-code-concise-diff-apply"):
-                            if _is_lora_available(lid) and lid not in code_boost:
-                                code_boost.append(lid)
-                    elif re.search(
-                        r"\(\s*(?:c|c\+\+|cpp|rust|go|golang)\s*\)|\b(?:cargo|cmake|clang|cobra|googletest)\b|\.(?:rs|c|cc|cpp|h|hpp|go)\b",
-                        header_slice,
-                        re.IGNORECASE,
-                    ):
-                        for lid in ("lora-code-polyglot-systems", "lora-code-concise-diff-apply"):
-                            if _is_lora_available(lid) and lid not in code_boost:
-                                code_boost.append(lid)
-                for match in _CODE_POLYGLOT_KEYWORD_RE.finditer(user_prompt_text):
-                    matched_low = re.sub(r"\s+", " ", match.group(0).lower().strip())
-                    if matched_low == "unified git diff":
-                        matched_low = "unified diff"
-                    for lid in _CODE_POLYGLOT_KEYWORD_TO_LORAS.get(matched_low, ()):
-                        if _is_lora_available(lid) and lid not in code_boost:
-                            code_boost.append(lid)
-
-                sci_boost: list[str] = []
-                for match in _SCIENCE_KEYWORD_RE.finditer(user_prompt_text):
-                    matched_low = match.group(0).lower()
-                    if "mathlib" in matched_low:
-                        kw_key = "mathlib"
-                    elif "lean" in matched_low:
-                        kw_key = "lean"
-                    else:
-                        kw_key = matched_low
-                    for lid in _SCIENCE_KEYWORD_TO_LORAS.get(kw_key, ()):
-                        if _is_lora_available(lid) and lid not in sci_boost:
-                            sci_boost.append(lid)
-
-                combined_boost = (
-                    code_boost + [x for x in sci_boost if x not in code_boost]
-                    if is_unified_diff_swe
-                    else sci_boost + [x for x in code_boost if x not in sci_boost]
-                )
-                if combined_boost:
-                    prefix: list[str] = []
-                    if (
-                        has_tools_active
-                        and sel_loras
-                        and sel_loras[0] == "lora-agent-xml-json-function-calling"
-                    ):
-                        prefix.append("lora-agent-xml-json-function-calling")
-                    if (
-                        ut_matched
-                        and ULTRATERMINALS_LORA_ID in sel_loras
-                        and len(prefix) + 1 < max_k
-                    ):
-                        prefix.append(ULTRATERMINALS_LORA_ID)
-                    boost_to_add = [lid for lid in combined_boost if lid not in prefix]
-                    remaining = [
-                        lid
-                        for lid in sel_loras
-                        for _ in (0,)
-                        if lid not in prefix and lid not in boost_to_add
-                    ]
-                    sel_loras = (prefix + boost_to_add + remaining)[:max_k]
-
-            czech_detected = bool(user_prompt_text) and detect_czech_prompt(user_prompt_text)
-            meta_obj["czech_prompt_detected"] = czech_detected
-            sel_loras = [lid for lid in sel_loras if lid != CZECH_LORA_ID]
-            if (
-                czech_detected
-                and self.czech_lora_scale > 0.0
-                and _is_lora_available(CZECH_LORA_ID)
-            ):
-                czech_rank = int(host_loras[CZECH_LORA_ID].get("rank", 16))
-                max_rank = int(self.orchestrator.lora_manager.max_rank)
-                if czech_rank <= max_rank:
-                    domain_packed: list[str] = []
-                    used_rank = czech_rank
-                    for lid in sel_loras:
-                        if len(domain_packed) + 1 >= max_k:
-                            break
-                        lid_rank = int(host_loras.get(lid, {}).get("rank", 16))
-                        if used_rank + lid_rank <= max_rank:
-                            domain_packed.append(lid)
-                            used_rank += lid_rank
-                    sel_loras = domain_packed + [CZECH_LORA_ID]
-
-            meta_obj["selected_loras"] = sel_loras
-            if sel_loras != orig_sel_loras:
-                if sel_loras:
-                    comp = self.orchestrator.lora_manager.get_or_compose(sel_loras)
-                    meta_obj["direct_sum_rank"] = int(comp["rank"])
-                    routed["model"] = str(comp["composite_key"])
-                else:
-                    meta_obj["direct_sum_rank"] = 0
-                    routed["model"] = self.orchestrator.base_model
-
-        ct_kwargs = routed.get("chat_template_kwargs")
-        if not isinstance(ct_kwargs, dict):
-            ct_kwargs = {}
-        else:
-            ct_kwargs = dict(ct_kwargs)
-
-        max_tok = routed.get("max_tokens")
-        has_tools = bool(routed.get("tools"))
-        tight_budget = isinstance(max_tok, int) and max_tok <= 280
-        caller_set_effort = "reasoning_effort" in payload and payload.get("reasoning_effort") is not None
-
-        # When native OpenAI `tools` are supplied to llama-server /v1/chat/completions,
-        # strip the single-call `</tool_call>` stop string unless caller explicitly requested it,
-        # otherwise llama-server halts after the 1st `</tool_call>` and drops parallel tool calls!
-        caller_stop = payload.get("stop")
-        caller_had_tc_stop = (
-            caller_stop == "</tool_call>"
-            or (isinstance(caller_stop, list) and "</tool_call>" in caller_stop)
+        self._configure_backend_thinking_params(
+            routed, payload, target_backend, qwen4_effort, qwen4_enable_thinking
         )
-        if has_tools and not caller_had_tc_stop and isinstance(routed.get("stop"), list):
-            cleaned_stop = [s for s in routed["stop"] if s != "</tool_call>"]
-            if cleaned_stop:
-                routed["stop"] = cleaned_stop
-            else:
-                routed.pop("stop", None)
-
-        if target_backend == "qwen3.8":
-            eff_str = str(routed.get("reasoning_effort", "low")).strip().lower()
-            if "enable_thinking" not in ct_kwargs:
-                ct_kwargs["enable_thinking"] = (eff_str != "none") and not (has_tools or tight_budget)
-            # Qwen3.8 Jinja only accepts ('xhigh', 'medium', 'low') for reasoning_effort
-            qwen_eff = str(ct_kwargs.get("reasoning_effort") or eff_str).strip().lower()
-            if qwen_eff not in {"low", "medium"}:
-                qwen_eff = "low"
-            ct_kwargs["reasoning_effort"] = qwen_eff
-            routed["reasoning_effort"] = qwen_eff
-            routed["chat_template_kwargs"] = ct_kwargs
-        elif target_backend == "qwen4":
-            raw_payload_ctk = payload.get("chat_template_kwargs") if isinstance(payload, dict) else None
-            caller_set_et = (
-                (isinstance(payload, dict) and payload.get("enable_thinking") is not None)
-                or (
-                    isinstance(raw_payload_ctk, dict)
-                    and (
-                        raw_payload_ctk.get("enable_thinking") is not None
-                        or raw_payload_ctk.get("reasoning_effort") is not None
-                    )
-                )
-            )
-            qwen4_tight_budget = isinstance(max_tok, int) and max_tok <= 150
-            if qwen4_tight_budget and not caller_set_effort and not caller_set_et:
-                eff_final = "off"
-                qwen4_enable_thinking = False
-            else:
-                eff_final = str(qwen4_effort or "low")
-            if has_tools and "temperature" not in payload:
-                routed.setdefault("temperature", 0.0)
-            ct_kwargs["enable_thinking"] = bool(qwen4_enable_thinking)
-            ct_kwargs["reasoning_effort"] = eff_final
-            routed["reasoning_effort"] = eff_final
-            routed["chat_template_kwargs"] = ct_kwargs
-        elif target_backend == "inkling":
-            eff_val = routed.get("reasoning_effort", "low")
-            if str(eff_val).strip().lower() in {"xhigh", "high"}:
-                eff_val = "low"
-            if tight_budget and not caller_set_effort:
-                eff_val = "minimal" if has_tools else "none"
-                routed["reasoning_effort"] = eff_val
-                ct_kwargs["reasoning_effort"] = eff_val
-            else:
-                routed["reasoning_effort"] = eff_val
-                ct_kwargs.setdefault("reasoning_effort", eff_val)
-            routed["chat_template_kwargs"] = ct_kwargs
-
         meta = dict(routed.pop("orchestrator_meta", {}))
         return target_backend, backend_url, routed, meta, kvtc_decompressed
 
@@ -1357,6 +1322,38 @@ class SwarmGateway:
                 )
 
         return updates, active_meta
+
+    @staticmethod
+    def _normalize_inline_think_blocks(resp_json: dict[str, Any]) -> dict[str, Any]:
+        """Extract leading `<think>...</think>` traces from `message.content` into `message.reasoning_content`."""
+        choices = resp_json.get("choices")
+        if not isinstance(choices, list):
+            return resp_json
+        for choice in choices:
+            if not isinstance(choice, dict):
+                continue
+            msg = choice.get("message")
+            if not isinstance(msg, dict):
+                continue
+            content = msg.get("content")
+            if not isinstance(content, str):
+                continue
+            lead_match = re.match(r"^\s*<think\b[^>]*>", content, flags=re.IGNORECASE)
+            if lead_match is None:
+                continue
+            low = content.lower()
+            end_idx = low.find("</think>", lead_match.end())
+            existing_rc = str(msg.get("reasoning_content") or "").strip()
+            if end_idx >= 0:
+                raw_think = content[lead_match.end() : end_idx].strip()
+                post_think = content[end_idx + len("</think>") :].strip()
+                msg["reasoning_content"] = f"{existing_rc}\n{raw_think}".strip() if existing_rc else raw_think
+                msg["content"] = post_think
+            elif str(choice.get("finish_reason") or "").strip().lower() == "length":
+                raw_think = content[lead_match.end() :].strip()
+                msg["reasoning_content"] = f"{existing_rc}\n{raw_think}".strip() if existing_rc else raw_think
+                msg["content"] = ""
+        return resp_json
 
     @staticmethod
     def _repair_qwen_response(resp_json: dict[str, Any]) -> dict[str, Any]:
@@ -1511,82 +1508,41 @@ class SwarmGateway:
         }
         return final_resp
 
-    def handle_chat_completions(self, payload: dict[str, Any]) -> tuple[int, dict[str, Any]]:
-        """Synchronous /v1/chat/completions handler for direct Python callers and tests."""
-        try:
-            target_backend, backend_url, routed, meta, kvtc_decompressed = (
-                self._prepare_routed_request(payload)
-            )
-        except (ValueError, InklingCureError, OrchestratorError, CartridgeOrKVTCCodecError) as exc:
-            return 400, _error_payload(str(exc), "invalid_request_error", 400)
-
-        selected_loras = list(meta.get("selected_loras", []))
-        active_scales: list[dict[str, Any]] = []
-        client_kwargs: dict[str, Any] = {}
-        if isinstance(self.transport, httpx.BaseTransport):
-            client_kwargs["transport"] = self.transport
-
-        try:
-            with httpx.Client(**client_kwargs) as client:
-                if self.supports_runtime_lora:
-                    active_scales = self._apply_lora_scales(
-                        client,
-                        backend_url,
-                        selected_loras,
-                        czech_detected=bool(meta.get("czech_prompt_detected", False)),
-                    )
-
-                chat_resp = client.post(
-                    f"{backend_url}/v1/chat/completions",
-                    json=routed,
-                    timeout=self.request_timeout_s,
-                )
-                if chat_resp.status_code >= 500:
-                    self.invalidate_lora_scale_cache(backend_url)
-                    return 502, _error_payload(
-                        f"Backend /v1/chat/completions returned HTTP {chat_resp.status_code}.",
-                        "bad_gateway",
-                        502,
-                    )
-                if chat_resp.status_code >= 400:
-                    try:
-                        err_json = chat_resp.json()
-                    except ValueError:
-                        err_json = _error_payload(chat_resp.text, "backend_error", chat_resp.status_code)
-                    return chat_resp.status_code, err_json
-
-                resp_json = chat_resp.json()
-                declared_tools = payload.get("tools") if isinstance(payload, dict) else None
-                retry_req = self._build_recovery_request(
-                    routed=routed,
-                    resp_json=resp_json,
-                    declared_tools=declared_tools,
-                    target_backend=target_backend,
-                )
-                if retry_req is not None:
-                    retry_resp = client.post(
-                        f"{backend_url}/v1/chat/completions",
-                        json=retry_req,
-                        timeout=self.request_timeout_s,
-                    )
-                    if retry_resp.status_code >= 500:
-                        self.invalidate_lora_scale_cache(backend_url)
-                        return 502, _error_payload(
-                            f"Backend recovery /v1/chat/completions returned HTTP {retry_resp.status_code}.",
-                            "bad_gateway",
-                            502,
-                        )
-                    if retry_resp.status_code == 200:
-                        resp_json = retry_resp.json()
-                        meta["loop_or_halt_recovered"] = True
-                    else:
-                        meta["loop_or_halt_retry_status"] = retry_resp.status_code
-        except _LoraAdapterGatewayError as exc:
-            return 502, _error_payload(str(exc), "bad_gateway", 502)
-        except (httpx.TimeoutException, httpx.RequestError, ValueError) as exc:
+    def _parse_backend_chat_response(
+        self,
+        chat_resp: httpx.Response,
+        backend_url: str,
+        target_backend: str,
+        *,
+        is_retry: bool = False,
+    ) -> tuple[int | None, dict[str, Any]]:
+        if chat_resp.status_code >= 500:
             self.invalidate_lora_scale_cache(backend_url)
-            return 502, _error_payload(f"Backend transport failure: {exc}", "bad_gateway", 502)
+            prefix = "Backend recovery /v1/chat/completions" if is_retry else "Backend /v1/chat/completions"
+            return 502, _error_payload(f"{prefix} returned HTTP {chat_resp.status_code}.", "bad_gateway", 502)
+        if not is_retry and chat_resp.status_code >= 400:
+            try:
+                err_json = chat_resp.json()
+            except ValueError:
+                err_json = _error_payload(chat_resp.text, "backend_error", chat_resp.status_code)
+            return chat_resp.status_code, err_json
+        if is_retry and chat_resp.status_code != 200:
+            return chat_resp.status_code, {}
+        resp_json = chat_resp.json()
+        if target_backend != "inkling":
+            self._normalize_inline_think_blocks(resp_json)
+        return None, resp_json
 
+    def _finalize_chat_result(
+        self,
+        resp_json: dict[str, Any],
+        target_backend: str,
+        backend_url: str,
+        payload: dict[str, Any],
+        meta: dict[str, Any],
+        active_scales: list[dict[str, Any]],
+        kvtc_decompressed: bool,
+    ) -> tuple[int, dict[str, Any]]:
         try:
             final_resp = self._finalize_response(
                 resp_json=resp_json,
@@ -1599,8 +1555,49 @@ class SwarmGateway:
             )
         except InklingCureError as exc:
             return 502, _error_payload(f"Upstream Inkling tool validation failed: {exc}", "bad_gateway", 502)
-
         return 200, final_resp
+
+    def handle_chat_completions(self, payload: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+        """Synchronous /v1/chat/completions handler for direct Python callers and tests."""
+        try:
+            target_backend, backend_url, routed, meta, kvtc_decompressed = (
+                self._prepare_routed_request(payload)
+            )
+        except (ValueError, InklingCureError, OrchestratorError, CartridgeOrKVTCCodecError) as exc:
+            return 400, _error_payload(str(exc), "invalid_request_error", 400)
+
+        selected_loras = list(meta.get("selected_loras", []))
+        active_scales: list[dict[str, Any]] = []
+        client_kwargs = {"transport": self.transport} if isinstance(self.transport, httpx.BaseTransport) else {}
+
+        try:
+            with httpx.Client(**client_kwargs) as client:
+                if self.supports_runtime_lora:
+                    active_scales = self._apply_lora_scales(
+                        client, backend_url, selected_loras, czech_detected=bool(meta.get("czech_prompt_detected", False))
+                    )
+                chat_resp = client.post(f"{backend_url}/v1/chat/completions", json=routed, timeout=self.request_timeout_s)
+                err_code, resp_json = self._parse_backend_chat_response(chat_resp, backend_url, target_backend)
+                if err_code is not None:
+                    return err_code, resp_json
+                declared_tools = payload.get("tools") if isinstance(payload, dict) else None
+                retry_req = self._build_recovery_request(routed=routed, resp_json=resp_json, declared_tools=declared_tools, target_backend=target_backend)
+                if retry_req is not None:
+                    retry_resp = client.post(f"{backend_url}/v1/chat/completions", json=retry_req, timeout=self.request_timeout_s)
+                    retry_err, retry_json = self._parse_backend_chat_response(retry_resp, backend_url, target_backend, is_retry=True)
+                    if retry_err == 502:
+                        return 502, retry_json
+                    if retry_err is None:
+                        resp_json, meta["loop_or_halt_recovered"] = retry_json, True
+                    else:
+                        meta["loop_or_halt_retry_status"] = retry_err
+        except _LoraAdapterGatewayError as exc:
+            return 502, _error_payload(str(exc), "bad_gateway", 502)
+        except (httpx.TimeoutException, httpx.RequestError, ValueError) as exc:
+            self.invalidate_lora_scale_cache(backend_url)
+            return 502, _error_payload(f"Backend transport failure: {exc}", "bad_gateway", 502)
+
+        return self._finalize_chat_result(resp_json, target_backend, backend_url, payload, meta, active_scales, kvtc_decompressed)
 
     async def ahandle_chat_completions(self, payload: dict[str, Any]) -> tuple[int, dict[str, Any]]:
         """Async /v1/chat/completions handler used by ASGI __call__."""
@@ -1613,85 +1610,36 @@ class SwarmGateway:
 
         selected_loras = list(meta.get("selected_loras", []))
         active_scales: list[dict[str, Any]] = []
-        client_kwargs: dict[str, Any] = {}
-        if self.transport is not None:
-            client_kwargs["transport"] = self.transport
+        client_kwargs = {"transport": self.transport} if self.transport is not None else {}
 
         try:
             async with httpx.AsyncClient(**client_kwargs) as client:
                 if self.supports_runtime_lora:
                     active_scales = await self._apply_lora_scales_async(
-                        client,
-                        backend_url,
-                        selected_loras,
-                        czech_detected=bool(meta.get("czech_prompt_detected", False)),
+                        client, backend_url, selected_loras, czech_detected=bool(meta.get("czech_prompt_detected", False))
                     )
-
-                chat_resp = await client.post(
-                    f"{backend_url}/v1/chat/completions",
-                    json=routed,
-                    timeout=self.request_timeout_s,
-                )
-                if chat_resp.status_code >= 500:
-                    self.invalidate_lora_scale_cache(backend_url)
-                    return 502, _error_payload(
-                        f"Backend /v1/chat/completions returned HTTP {chat_resp.status_code}.",
-                        "bad_gateway",
-                        502,
-                    )
-                if chat_resp.status_code >= 400:
-                    try:
-                        err_json = chat_resp.json()
-                    except ValueError:
-                        err_json = _error_payload(chat_resp.text, "backend_error", chat_resp.status_code)
-                    return chat_resp.status_code, err_json
-
-                resp_json = chat_resp.json()
+                chat_resp = await client.post(f"{backend_url}/v1/chat/completions", json=routed, timeout=self.request_timeout_s)
+                err_code, resp_json = self._parse_backend_chat_response(chat_resp, backend_url, target_backend)
+                if err_code is not None:
+                    return err_code, resp_json
                 declared_tools = payload.get("tools") if isinstance(payload, dict) else None
-                retry_req = self._build_recovery_request(
-                    routed=routed,
-                    resp_json=resp_json,
-                    declared_tools=declared_tools,
-                    target_backend=target_backend,
-                )
+                retry_req = self._build_recovery_request(routed=routed, resp_json=resp_json, declared_tools=declared_tools, target_backend=target_backend)
                 if retry_req is not None:
-                    retry_resp = await client.post(
-                        f"{backend_url}/v1/chat/completions",
-                        json=retry_req,
-                        timeout=self.request_timeout_s,
-                    )
-                    if retry_resp.status_code >= 500:
-                        self.invalidate_lora_scale_cache(backend_url)
-                        return 502, _error_payload(
-                            f"Backend recovery /v1/chat/completions returned HTTP {retry_resp.status_code}.",
-                            "bad_gateway",
-                            502,
-                        )
-                    if retry_resp.status_code == 200:
-                        resp_json = retry_resp.json()
-                        meta["loop_or_halt_recovered"] = True
+                    retry_resp = await client.post(f"{backend_url}/v1/chat/completions", json=retry_req, timeout=self.request_timeout_s)
+                    retry_err, retry_json = self._parse_backend_chat_response(retry_resp, backend_url, target_backend, is_retry=True)
+                    if retry_err == 502:
+                        return 502, retry_json
+                    if retry_err is None:
+                        resp_json, meta["loop_or_halt_recovered"] = retry_json, True
                     else:
-                        meta["loop_or_halt_retry_status"] = retry_resp.status_code
+                        meta["loop_or_halt_retry_status"] = retry_err
         except _LoraAdapterGatewayError as exc:
             return 502, _error_payload(str(exc), "bad_gateway", 502)
         except (httpx.TimeoutException, httpx.RequestError, ValueError) as exc:
             self.invalidate_lora_scale_cache(backend_url)
             return 502, _error_payload(f"Backend transport failure: {exc}", "bad_gateway", 502)
 
-        try:
-            final_resp = self._finalize_response(
-                resp_json=resp_json,
-                target_backend=target_backend,
-                backend_url=backend_url,
-                declared_tools=payload.get("tools") if isinstance(payload, dict) else None,
-                meta=meta,
-                active_scales=active_scales,
-                kvtc_decompressed=kvtc_decompressed,
-            )
-        except InklingCureError as exc:
-            return 502, _error_payload(f"Upstream Inkling tool validation failed: {exc}", "bad_gateway", 502)
-
-        return 200, final_resp
+        return self._finalize_chat_result(resp_json, target_backend, backend_url, payload, meta, active_scales, kvtc_decompressed)
 
     @staticmethod
     async def _send_json(send: Any, status: int, data: dict[str, Any]) -> None:

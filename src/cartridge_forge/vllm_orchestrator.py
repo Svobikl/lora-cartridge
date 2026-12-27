@@ -6,8 +6,9 @@ import base64
 import copy
 import hashlib
 import json
+import math
 import re
-from collections import OrderedDict
+from collections import Counter, OrderedDict
 from pathlib import Path
 from typing import Any
 
@@ -56,17 +57,79 @@ _STOPWORDS: frozenset[str] = frozenset(
         "when",
         "where",
         "why",
+        "who",
+        "whom",
+        "whose",
+        "which",
         "is",
         "are",
+        "was",
+        "were",
         "be",
         "can",
+        "do",
+        "does",
+        "did",
+        "have",
+        "has",
+        "had",
+        "will",
+        "would",
+        "could",
+        "should",
+        "may",
+        "might",
+        "must",
+        "shall",
         "you",
+        "your",
         "please",
         "me",
         "my",
         "this",
         "that",
         "it",
+        "its",
+        "not",
+        "no",
+        "all",
+        "only",
+        "but",
+        "if",
+        "so",
+        "from",
+        "by",
+        "as",
+        "into",
+        "over",
+        "under",
+        "between",
+        "without",
+        "within",
+        "about",
+        "also",
+        "than",
+        "then",
+        "there",
+        "here",
+        "their",
+        "they",
+        "them",
+        "we",
+        "our",
+        "he",
+        "she",
+        "his",
+        "her",
+        "some",
+        "any",
+        "each",
+        "every",
+        "both",
+        "more",
+        "most",
+        "such",
+        "other",
         "below",
         "above",
         "final",
@@ -134,6 +197,260 @@ _CARTRIDGE_PILLAR_KEYWORDS: dict[int, list[str]] = {
         "udiff",
         "diff",
         "patch",
+    ],
+    11: [
+        "encyclopedia",
+        "wikipedia",
+        "dynasty",
+        "empire",
+        "monarch",
+        "emperor",
+        "treaty",
+        "battle",
+        "archipelago",
+        "peninsula",
+        "capital",
+        "laureate",
+        "composer",
+        "symphony",
+        "playwright",
+        "sculptor",
+        "genus",
+        "constellation",
+        "unesco",
+    ],
+    12: [
+        "holding",
+        "precedent",
+        "appellate",
+        "common law",
+        "supreme court",
+        "circuit",
+        "district court",
+        "constitutional",
+        "amendment",
+        "stare decisis",
+        "plaintiff",
+        "defendant",
+        "statute",
+        "counsel",
+        "jury",
+        "jurisdiction",
+        "affirmed",
+        "remanded",
+    ],
+    13: [
+        "echr",
+        "human rights",
+        "european court",
+        "convention",
+        "strasbourg",
+        "article",
+        "violation",
+        "applicant",
+        "proportionality",
+        "interference",
+        "domestic",
+        "tribunal",
+        "detention",
+    ],
+    14: [
+        "clinical",
+        "diagnosis",
+        "differential",
+        "pathophysiology",
+        "patient",
+        "pharmacology",
+        "symptom",
+        "treatment",
+        "usmle",
+        "syndrome",
+        "contraindication",
+        "dosage",
+        "biopsy",
+        "lesion",
+        "artery",
+        "mg/dl",
+    ],
+    15: [
+        "cryptography",
+        "cryptographic",
+        "encryption",
+        "decryption",
+        "cipher",
+        "ciphertext",
+        "plaintext",
+        "symmetric",
+        "asymmetric",
+        "post-quantum",
+        "pqc",
+        "quantum",
+        "ml-kem",
+        "ml-dsa",
+        "slh-dsa",
+        "fips",
+        "kyber",
+        "dilithium",
+        "sphincs",
+        "x25519mlkem768",
+        "cnsa",
+        "liboqs",
+        "tls",
+        "mtls",
+        "hpke",
+        "argon2id",
+        "argon2",
+        "pbkdf2",
+        "ed25519",
+        "x25519",
+        "ecdsa",
+        "ecdh",
+        "rsa",
+        "aes",
+        "gcm",
+        "chacha20",
+        "poly1305",
+        "hkdf",
+        "hmac",
+        "sha256",
+        "sha3",
+        "nonce",
+        "pki",
+        "x509",
+        "diffie",
+        "hellman",
+    ],
+    16: [
+        "terraform",
+        "opentofu",
+        "hcl",
+        "tfstate",
+        "kubernetes",
+        "k8s",
+        "rbac",
+        "networkpolicy",
+        "podsecurity",
+        "dockerfile",
+        "helm",
+        "iac",
+        "aws",
+        "ec2",
+        "vpc",
+        "iam",
+        "rds",
+        "dynamodb",
+        "lambda",
+        "subnet",
+        "subnets",
+        "bucket",
+        "kinesis",
+        "beanstalk",
+        "cloudwatch",
+        "postgres",
+        "postgresql",
+        "ingress",
+        "egress",
+        "cidr",
+        "ecs",
+        "sqs",
+        "sns",
+        "cloudfront",
+        "route53",
+        "autoscaling",
+        "eks",
+    ],
+    17: [
+        "accounting",
+        "gaap",
+        "ifrs",
+        "asc",
+        "ias",
+        "journal",
+        "receivable",
+        "payable",
+        "balance sheet",
+        "income statement",
+        "cash flow",
+        "depreciation",
+        "amortization",
+        "deferred",
+        "ledger",
+        "cpa",
+        "cfa",
+        "fcff",
+        "fcfe",
+        "ebitda",
+        "wacc",
+        "ppe",
+        "cfo",
+        "npv",
+        "irr",
+        "taxes",
+        "installments",
+        "valuation",
+        "liability",
+        "liabilities",
+        "equity",
+        "asset",
+        "assets",
+        "revenue",
+        "dividend",
+        "goodwill",
+        "accrual",
+        "fifo",
+        "lifo",
+        "inventory",
+        "retained",
+        "audit",
+        "taxable",
+        "bond",
+        "lease",
+    ],
+    18: [
+        "verilog",
+        "systemverilog",
+        "rtl",
+        "fpga",
+        "asic",
+        "axi4",
+        "openscad",
+        "cad",
+        "testbench",
+        "fsm",
+        "posedge",
+        "negedge",
+        "clk",
+        "wire",
+        "flip-flop",
+        "latch",
+        "multiplexer",
+        "k-map",
+        "karnaugh",
+        "synthesizable",
+        "combinational",
+        "sequential",
+        "ports",
+        "register",
+        "clock",
+        "reset",
+        "gate",
+        "logic",
+    ],
+    19: [
+        "encyclopedia",
+        "wikipedia",
+        "biography",
+        "geography",
+        "history",
+        "infobox",
+        "dynasty",
+        "monarch",
+        "treaty",
+        "university",
+        "laureate",
+        "composer",
+        "born",
+        "capital",
     ],
 }
 
@@ -630,6 +947,257 @@ _P9_LEAN_CONTEXT_RE = re.compile(
     r"|\blean\b[^\n]{0,80}\b(?:proof|tactic|theorem|lemma|mathlib4?|formal|sorry)\b",
     re.IGNORECASE,
 )
+_GENERIC_ANCHOR_WORDS: frozenset[str] = frozenset(
+    {
+        "take",
+        "place",
+        "list",
+        "meanings",
+        "meaning",
+        "approach",
+        "instruction",
+        "season",
+        "start",
+        "movie",
+        "come",
+        "events",
+        "event",
+        "general",
+        "national",
+        "system",
+        "order",
+        "state",
+        "court",
+        "article",
+        "united",
+        "states",
+        "kingdom",
+        "america",
+        "europe",
+        "south",
+        "north",
+        "east",
+        "west",
+        "new",
+        "world",
+        "city",
+        "country",
+        "region",
+        "area",
+        "part",
+        "group",
+        "number",
+        "period",
+        "century",
+        "history",
+        "ancient",
+        "pre",
+    }
+)
+_GENERIC_SINGLE_LORA_TOKENS: frozenset[str] = _STOPWORDS | _GENERIC_ANCHOR_WORDS | frozenset(
+    {
+        "terminal",
+        "harbor",
+        "script",
+        "patch",
+        "fix",
+        "debug",
+        "story",
+        "feeling",
+        "lean",
+        "clean",
+        "boolean",
+        "agent",
+        "model",
+        "tool",
+        "tools",
+        "strict",
+        "concise",
+        "holding",
+        "house",
+        "houses",
+        "clues",
+        "clue",
+        "station",
+        "patient",
+        "treatment",
+        "diagnosis",
+        "symptom",
+        "circuit",
+        "logic",
+        "board",
+        "grid",
+        "maze",
+        "apply",
+        "reset",
+        "clock",
+        "gate",
+        "gates",
+        "port",
+        "ports",
+        "style",
+        "dark",
+        "mode",
+        "card",
+        "hero",
+        "prose",
+        "voice",
+        "dialogue",
+        "narrative",
+        "emotional",
+        "empathy",
+        "conflict",
+        "tension",
+        "science",
+        "physics",
+        "chemistry",
+        "biology",
+        "math",
+        "legal",
+        "law",
+        "contract",
+        "security",
+        "cipher",
+        "quantum",
+        "cloud",
+        "server",
+        "client",
+        "code",
+        "file",
+        "files",
+        "data",
+        "text",
+        "word",
+        "words",
+        "line",
+        "lines",
+        "json",
+        "yaml",
+        "html",
+        "function",
+        "schema",
+        "prompt",
+        "query",
+        "search",
+        "replace",
+        "issue",
+        "error",
+        "test",
+        "check",
+        "rest",
+        "light",
+        "table",
+        "date",
+        "claim",
+        "theory",
+        "year",
+        "high",
+        "low",
+        "time",
+        "public",
+        "one",
+        "next",
+        "appear",
+        "letters",
+        "languages",
+        "description",
+        "resolution",
+        "semantic",
+        "constraints",
+        "immediately",
+        "knights",
+        "numbered",
+        "notes",
+        "meeting",
+        "budget",
+        "summary",
+    }
+)
+_ANCHOR_BOUNDARY_PUNCT = frozenset({".", ",", ";", ":", "?", "!"})
+_STRUCTURAL_CLOZE_RE = re.compile(
+    r"<(?:HOLDING|BLANK|MASK|MISSING|INSERT|ANSWER|REDACTED|GAP)>"
+    r"|\[(?:MASK|BLANK|HOLDING|mask|blank|holding)\]"
+    r"|_{4,}"
+)
+_CODE_FENCE_OR_SYNTAX_RE = re.compile(
+    r"```"
+    r"|\b(?:def|function)\s+[A-Za-z_]\w*\s*\("
+    r"|\bclass\s+[A-Za-z_]\w*\s*[:{(<]"
+    r"|^\s*(?:export\s+)?class\s+[A-Za-z_]\w*"
+    r"|^\s*module\s+[A-Za-z_]\w*"
+    r"|\bmodule\s+[A-Za-z_]\w*\s*(?:\(|#|;)"
+    r"|\bresource\s+\""
+    r"|^\s*import\s+[\w.{*]"
+    r"|\bfrom\s+[\w.]+\s+import\b"
+    r"|#include\s*[<\"']",
+    re.MULTILINE,
+)
+_ENCYCLOPEDIC_FACT_CUE_RE = re.compile(
+    r"\b(?:who|where|when|which|what\s+(?:year|city|country|university|empire|dynasty|river|treaty)|capital|born|founded|located|studied|author|composer|laureate)\b",
+    re.IGNORECASE,
+)
+_MCQ_CHOICE_RE = re.compile(r"(?:^|\n)\s*(?:\([A-E]\)|[A-E][\.\)])\s+")
+_P15_MODERN_STD_RE = re.compile(
+    r"\b(?:fips|ml-kem|ml-dsa|slh-dsa|kyber|dilithium|sphincs|post-quantum|pqc|x25519mlkem\w*|rfc\s*\d+|tls\s*1\.3|hpke|argon2\w*|cnsa)\b"
+)
+_P11_GENERIC_TOKENS: frozenset[str] = frozenset(
+    tok.lower()
+    for pid in (11, 19)
+    for phrase in _CARTRIDGE_PILLAR_KEYWORDS.get(pid, ())
+    for tok in _TOKEN_RE.findall(phrase)
+)
+_CJK_ACCOUNTING_CUES: tuple[str, ...] = (
+    "现金流量",
+    "财务报表",
+    "注册会计师",
+    "内部控制",
+    "股权投资",
+    "流动负债",
+    "递延税",
+    "资产负债",
+    "主营业务收入",
+    "金融考试",
+)
+
+
+def _tokenize_domain_text(text: str) -> set[str]:
+    """Tokenize query or metadata text into normalized domain tokens."""
+    tokens: set[str] = set()
+    for raw_tok in _TOKEN_RE.findall(text.lower()):
+        tok = raw_tok.strip(".,;:()[]{}\"'`")
+        if not tok or tok in _STOPWORDS:
+            continue
+        tokens.add(tok)
+        if "." in tok or "-" in tok or "_" in tok:
+            for part in re.split(r"[._\-]+", tok):
+                if part and part not in _STOPWORDS:
+                    tokens.add(part)
+    return tokens
+
+
+def _prune_noisy_entity_anchors(
+    anchors: tuple[str, ...] | list[str],
+    anchor_df: dict[str, int] | Counter[str],
+) -> tuple[str, ...]:
+    """Filter out high-DF, short, punctuated, or generic stop-phrase entity anchors."""
+    kept: list[str] = []
+    seen: set[str] = set()
+    for raw in anchors:
+        anc = str(raw).strip().lower()
+        if not anc or anc in seen:
+            continue
+        seen.add(anc)
+        if len(anc) < 6 or anchor_df.get(anc, 0) >= 3:
+            continue
+        if any(ch in anc for ch in _ANCHOR_BOUNDARY_PUNCT):
+            continue
+        words = [w for w in _TOKEN_RE.findall(anc) if w]
+        if not words or all(
+            w in _STOPWORDS or w in _GENERIC_ANCHOR_WORDS or w.isdigit() for w in words
+        ):
+            continue
+        kept.append(anc)
+    return tuple(kept)
 
 
 def _extract_p9_domain_tokens(spec: dict[str, Any]) -> list[str]:
@@ -693,43 +1261,211 @@ class AutoOrchestratorMiddleware:
         else:
             c_specs = cartridge_specs
 
-        self._cartridges: dict[str, dict[str, Any]] = {}
-        for spec in c_specs:
-            cid = str(spec["id"])
-            pillar_id = int(spec.get("pillar_id", 0))
-            spec_kw = [str(k) for k in (spec.get("keywords") or []) if str(k).strip()]
-            ds_tokens = [
-                str(ds).replace("_", " ").replace("/", " ")
-                for ds in spec.get("datasets", [])
-            ]
-            domain_tokens: frozenset[str] = frozenset()
-            if pillar_id in (9, 10):
-                p_tokens = _extract_p9_domain_tokens(spec)
-                domain_tokens = frozenset(p_tokens)
-                desc = " ".join(p_tokens)
-            else:
-                pillar_kw = _CARTRIDGE_PILLAR_KEYWORDS.get(pillar_id, [])
-                desc = " ".join(
-                    [
-                        str(spec.get("pillar", "")).replace("_", " "),
-                        " ".join(pillar_kw),
-                        " ".join(spec_kw),
-                        " ".join(ds_tokens),
-                    ]
-                )
-            centroid = _embed_text(desc, dim=1024)
-            embeds = self._synthesize_cartridge_embeds(cid, rows=4, hidden_size=16)
-            self._cartridges[cid] = {
-                "id": cid,
-                "spec": dict(spec),
-                "centroid": centroid,
-                "domain_tokens": domain_tokens,
-                "embeds": embeds,
-                "dtype": "bfloat16",
-            }
+        raw_anchors_by_cid, anchor_df = self._collect_raw_entity_anchors(c_specs)
+        self._cartridges: dict[str, dict[str, Any]] = {
+            str(spec["id"]): self._build_cartridge_entry(
+                spec,
+                _prune_noisy_entity_anchors(
+                    raw_anchors_by_cid.get(str(spec["id"]), ()), anchor_df
+                ),
+            )
+            for spec in c_specs
+        }
 
+        self._token_idf, self._max_token_idf = self._compute_cartridge_idf()
+        self._refresh_lora_idf_index()
         self._apc_prefix_cache: set[str] = set()
         self.request_count = 0
+
+    @staticmethod
+    def _collect_raw_entity_anchors(
+        c_specs: list[dict[str, Any]],
+    ) -> tuple[dict[str, tuple[str, ...]], Counter[str]]:
+        anchor_df: Counter[str] = Counter()
+        raw_anchors_by_cid: dict[str, tuple[str, ...]] = {}
+        for spec in c_specs:
+            cid = str(spec["id"])
+            raw_anc = tuple(
+                dict.fromkeys(
+                    str(a).strip().lower()
+                    for a in (spec.get("entity_anchors") or [])
+                    if str(a).strip()
+                )
+            )
+            raw_anchors_by_cid[cid] = raw_anc
+            anchor_df.update(raw_anc)
+        return raw_anchors_by_cid, anchor_df
+
+    def _refresh_lora_idf_index(self) -> None:
+        self._lora_lex_meta, self._lora_token_idf, self._max_lora_token_idf = (
+            self._build_lora_idf_index()
+        )
+        self._indexed_lora_ids_snapshot = tuple(self.lora_manager.list_lora_ids())
+
+    @staticmethod
+    def _extract_p11_proper_nouns(anchor_summary: str) -> set[str]:
+        nouns: set[str] = set()
+        for raw_t in _TOKEN_RE.findall(anchor_summary[:500]):
+            low_t = raw_t.lower()
+            if (
+                len(raw_t) >= 5
+                and raw_t[0].isupper()
+                and low_t not in _STOPWORDS
+                and low_t not in _GENERIC_ANCHOR_WORDS
+            ):
+                nouns.add(low_t)
+        return nouns
+
+    @classmethod
+    def _extract_cartridge_domain_tokens(
+        cls,
+        spec: dict[str, Any],
+        pillar_id: int,
+        pillar_kw: list[str],
+        spec_kw: list[str],
+        entity_anchors: tuple[str, ...],
+    ) -> frozenset[str]:
+        if pillar_id in (9, 10):
+            return frozenset(_extract_p9_domain_tokens(spec))
+        if pillar_id < 11:
+            return frozenset()
+        kw_toks: set[str] = set()
+        src_phrases = (
+            list(pillar_kw) if pillar_id == 11 else (list(pillar_kw) + list(spec_kw))
+        )
+        if entity_anchors:
+            src_phrases.extend(entity_anchors)
+        for phrase in src_phrases:
+            for raw_t in _TOKEN_RE.findall(phrase.lower()):
+                t = raw_t.strip(".,;:()[]{}\"'`")
+                if len(t) >= 3 and t not in _STOPWORDS:
+                    kw_toks.add(t)
+        if pillar_id == 11:
+            kw_toks.update(cls._extract_p11_proper_nouns(str(spec.get("anchor_summary") or "")))
+        if pillar_id == 16:
+            kw_toks.discard("security")
+        return frozenset(kw_toks)
+
+    @staticmethod
+    def _compute_cartridge_centroid(
+        desc: str, anchor_txt: str, pillar_id: int
+    ) -> np.ndarray:
+        p_vec = _embed_text(desc, dim=1024)
+        if not anchor_txt or pillar_id in (9, 10):
+            return p_vec
+        d_vec = _embed_text(anchor_txt, dim=1024)
+        blended = 0.75 * p_vec + 0.25 * d_vec
+        b_norm = float(np.linalg.norm(blended))
+        return blended / b_norm if b_norm > 0.0 else p_vec
+
+    def _build_cartridge_entry(
+        self, spec: dict[str, Any], entity_anchors: tuple[str, ...]
+    ) -> dict[str, Any]:
+        cid = str(spec["id"])
+        pillar_id = int(spec.get("pillar_id", 0))
+        spec_kw = [str(k) for k in (spec.get("keywords") or []) if str(k).strip()]
+        ds_tokens = [
+            str(ds).replace("_", " ").replace("/", " ")
+            for ds in spec.get("datasets", [])
+        ]
+        pillar_kw = _CARTRIDGE_PILLAR_KEYWORDS.get(pillar_id, [])
+        domain_tokens = self._extract_cartridge_domain_tokens(
+            spec, pillar_id, pillar_kw, spec_kw, entity_anchors
+        )
+        if pillar_id in (9, 10):
+            desc = " ".join(sorted(domain_tokens))
+        else:
+            desc = " ".join(
+                part
+                for part in (
+                    str(spec.get("pillar", "")).replace("_", " "),
+                    " ".join(pillar_kw),
+                    " ".join(spec_kw),
+                    " ".join(ds_tokens),
+                    " ".join(entity_anchors),
+                )
+                if part
+            )
+        centroid = self._compute_cartridge_centroid(
+            desc, str(spec.get("anchor_summary") or "").strip(), pillar_id
+        )
+        embeds = self._synthesize_cartridge_embeds(cid, rows=4, hidden_size=16)
+        return {
+            "id": cid,
+            "spec": dict(spec),
+            "centroid": centroid,
+            "domain_tokens": domain_tokens,
+            "entity_anchors": entity_anchors,
+            "embeds": embeds,
+            "dtype": "bfloat16",
+        }
+
+    def _compute_cartridge_idf(self) -> tuple[dict[str, float], float]:
+        n_carts = len(self._cartridges)
+        if n_carts == 0:
+            return {}, 1.0
+        df: Counter[str] = Counter()
+        for entry in self._cartridges.values():
+            df.update(entry["domain_tokens"])
+        idf = {
+            tok: math.log((n_carts + 1.0) / (count + 1.0)) + 1.0
+            for tok, count in df.items()
+        }
+        max_idf = math.log((n_carts + 1.0) / 2.0) + 1.0
+        return idf, max(1.0, max_idf)
+
+    @staticmethod
+    def _collect_keyword_tokens_and_phrases(
+        kw: str, toks: set[str], phrases: list[str]
+    ) -> None:
+        if " " in kw:
+            if len(kw) >= 5:
+                phrases.append(kw)
+            return
+        if len(kw) >= 5 and ("-" in kw or "." in kw):
+            phrases.append(kw)
+        if "-" in kw and re.search(r"\d", kw) is None:
+            if len(kw) >= 2 and kw not in _STOPWORDS:
+                toks.add(kw)
+            return
+        for tok in _tokenize_domain_text(kw):
+            if len(tok) >= 2:
+                toks.add(tok)
+
+    @classmethod
+    def _extract_lora_tokens_and_phrases(
+        cls,
+        meta: dict[str, Any],
+    ) -> tuple[frozenset[str], tuple[str, ...]]:
+        toks: set[str] = set()
+        phrases: list[str] = []
+        for raw_kw in meta.get("keywords") or ():
+            kw = str(raw_kw).strip().lower()
+            if kw:
+                cls._collect_keyword_tokens_and_phrases(kw, toks, phrases)
+        family = str(meta.get("family") or "").replace("_", " ").strip().lower()
+        for tok in _tokenize_domain_text(family):
+            if len(tok) >= 2:
+                toks.add(tok)
+        return frozenset(toks), tuple(dict.fromkeys(phrases))
+
+    def _build_lora_idf_index(
+        self,
+    ) -> tuple[dict[str, tuple[frozenset[str], tuple[str, ...]]], dict[str, float], float]:
+        host_loras = self.lora_manager._host_loras
+        lex_meta: dict[str, tuple[frozenset[str], tuple[str, ...]]] = {}
+        df: Counter[str] = Counter()
+        for lid, item in host_loras.items():
+            f_toks, phrases = self._extract_lora_tokens_and_phrases(item.get("metadata") or {})
+            lex_meta[lid] = (f_toks, phrases)
+            df.update(f_toks)
+        n_loras = len(host_loras)
+        idf = {
+            tok: math.log((n_loras + 1.0) / (count + 1.0)) + 1.0
+            for tok, count in df.items()
+        }
+        max_idf = (math.log((n_loras + 1.0) / 2.0) + 1.0) if n_loras > 0 else 1.0
+        return lex_meta, idf, max(1.0, max_idf)
 
     @staticmethod
     def _synthesize_cartridge_embeds(
@@ -743,47 +1479,206 @@ class AutoOrchestratorMiddleware:
     def indexed_cartridge_count(self) -> int:
         return len(self._cartridges)
 
+    def _score_single_lora(
+        self,
+        lid: str,
+        q_vec: np.ndarray,
+        q_tokens: set[str],
+        q_low: str,
+        len_norm: float,
+    ) -> float:
+        c_vec = self.lora_manager._host_loras[lid]["centroid"]
+        sim = float(np.dot(q_vec, c_vec))
+        kw_toks, kw_phrases = self._lora_lex_meta.get(lid, (frozenset(), ()))
+        matched = q_tokens & kw_toks
+        phrase_hits = sum(
+            1
+            for p in kw_phrases
+            if p in q_low
+            and re.search(rf"(?<![a-z0-9]){re.escape(p)}(?![a-z0-9])", q_low) is not None
+        )
+        rel_idf_sum = sum(
+            self._lora_token_idf.get(t, 1.0) / self._max_lora_token_idf
+            for t in matched
+        )
+        rare_single_hit = any(
+            len(t) >= 4
+            and t not in _GENERIC_SINGLE_LORA_TOKENS
+            and (self._lora_token_idf.get(t, 1.0) / self._max_lora_token_idf) >= 0.88
+            for t in matched
+        )
+        if phrase_hits > 0 or rare_single_hit or (len(matched) >= 2 and rel_idf_sum >= 0.70):
+            eff_score = rel_idf_sum + 0.65 * float(phrase_hits) + (
+                0.45 if (rare_single_hit and phrase_hits == 0 and len(matched) == 1) else 0.0
+            )
+            sim += min(0.55, 0.25 * eff_score * len_norm)
+        elif sim < 0.28:
+            sim *= 0.65
+        return sim
+
     def _rank_loras(self, query_text: str) -> list[tuple[str, float]]:
         q_vec = _embed_text(query_text, dim=1024)
         if float(np.linalg.norm(q_vec)) == 0.0:
             return []
-        scored: list[tuple[str, float]] = []
-        for lid in self.lora_manager.list_lora_ids():
-            c_vec = self.lora_manager._host_loras[lid]["centroid"]
-            sim = float(np.dot(q_vec, c_vec))
-            scored.append((lid, sim))
+        lora_ids = self.lora_manager.list_lora_ids()
+        if tuple(lora_ids) != self._indexed_lora_ids_snapshot:
+            self._refresh_lora_idf_index()
+        q_tokens = _tokenize_domain_text(query_text)
+        q_low = query_text.lower()
+        len_norm = max(0.45, math.sqrt(12.0 / max(12.0, float(len(q_tokens)))))
+        scored = [
+            (lid, self._score_single_lora(lid, q_vec, q_tokens, q_low, len_norm))
+            for lid in lora_ids
+        ]
         scored.sort(key=lambda item: (-item[1], item[0]))
         return scored
+
+    @staticmethod
+    def _matches_encyclopedic_anchor(
+        entry: dict[str, Any],
+        q_tokens: set[str],
+        q_low: str,
+    ) -> tuple[bool, bool]:
+        ent_anchors = entry.get("entity_anchors") or ()
+        if ent_anchors:
+            spans: list[tuple[int, int]] = []
+            for anc in ent_anchors:
+                if anc in q_low:
+                    for m in re.finditer(
+                        rf"(?<![a-z0-9]){re.escape(anc)}(?![a-z0-9])", q_low
+                    ):
+                        spans.append((m.start(), m.end()))
+            if not spans:
+                return False, False
+            spans.sort()
+            merged_chars = 0
+            cur_s, cur_e = spans[0]
+            for s, e in spans[1:]:
+                if s <= cur_e:
+                    cur_e = max(cur_e, e)
+                else:
+                    merged_chars += cur_e - cur_s
+                    cur_s, cur_e = s, e
+            merged_chars += cur_e - cur_s
+            hit = (merged_chars / max(1, len(q_low))) >= 0.04
+            return hit, hit
+        d_tokens = entry.get("domain_tokens") or frozenset()
+        return len(q_tokens & (d_tokens - _P11_GENERIC_TOKENS)) >= 2, False
+
+    def _passes_encyclopedic_gate(
+        self,
+        entry: dict[str, Any],
+        q_tokens: set[str],
+        q_low: str,
+        has_code_syntax: bool,
+        is_mcq_query: bool,
+    ) -> tuple[bool, bool]:
+        if has_code_syntax or is_mcq_query or len(q_low) > 650:
+            return False, False
+        if _ENCYCLOPEDIC_FACT_CUE_RE.search(q_low) is None and "?" not in q_low:
+            return False, False
+        return self._matches_encyclopedic_anchor(entry, q_tokens, q_low)
+
+    def _score_cartridge_entry(
+        self,
+        entry: dict[str, Any],
+        q_vec: np.ndarray,
+        q_tokens: set[str],
+        q_low: str,
+        is_structural_cloze: bool,
+        has_code_syntax: bool,
+        is_mcq_query: bool,
+        has_p15_modern_std: bool,
+        cjk_acct_hits: int,
+        len_norm: float,
+    ) -> float:
+        if is_structural_cloze:
+            return 0.0
+        pillar_id = int(entry.get("spec", {}).get("pillar_id", 0))
+        if pillar_id == 15 and is_mcq_query and not has_p15_modern_std:
+            return 0.0
+        ent_anchor_hit = False
+        if pillar_id in (11, 19):
+            passes, ent_anchor_hit = self._passes_encyclopedic_gate(
+                entry, q_tokens, q_low, has_code_syntax, is_mcq_query
+            )
+            if not passes:
+                return 0.0
+        sim = float(np.dot(q_vec, entry["centroid"]))
+        matched_tokens = q_tokens & (entry.get("domain_tokens") or frozenset())
+        if matched_tokens and (
+            pillar_id not in (11, 19) or len(matched_tokens) >= 2 or ent_anchor_hit
+        ):
+            rel_idf_sum = sum(
+                self._token_idf.get(t, 1.0) / self._max_token_idf
+                for t in matched_tokens
+            )
+            sim += min(0.50, 0.30 * rel_idf_sum * len_norm)
+        if ent_anchor_hit:
+            sim += 0.35
+        if pillar_id == 17:
+            sim += min(0.45, 0.25 * cjk_acct_hits)
+        return sim
+
+    def _apply_specialized_domain_dominance(
+        self, scored: list[tuple[str, float]], baseline: float
+    ) -> list[tuple[str, float]]:
+        specialized_max = max(
+            (
+                s
+                for cid, s in scored
+                if int(self._cartridges[cid]["spec"].get("pillar_id", 0)) not in (11, 19)
+            ),
+            default=0.0,
+        )
+        if specialized_max - baseline < self.cartridge_margin_min:
+            return scored
+        return [
+            (
+                cid,
+                0.0
+                if int(self._cartridges[cid]["spec"].get("pillar_id", 0)) in (11, 19)
+                else s,
+            )
+            for cid, s in scored
+        ]
 
     def _rank_cartridges(self, query_text: str) -> tuple[list[tuple[str, float]], float]:
         q_vec = _embed_text(query_text, dim=1024)
         if float(np.linalg.norm(q_vec)) == 0.0 or not self._cartridges:
             return [], 0.0
-        q_tokens: set[str] = set()
-        for raw_tok in _TOKEN_RE.findall(query_text.lower()):
-            tok = raw_tok.strip(".,;:()[]{}\"'`")
-            if not tok or tok in _STOPWORDS:
-                continue
-            q_tokens.add(tok)
-            if "." in tok or "-" in tok or "_" in tok:
-                for part in re.split(r"[._\-]+", tok):
-                    if part and part not in _STOPWORDS:
-                        q_tokens.add(part)
-        lean_formal = _P9_LEAN_CONTEXT_RE.search(query_text) is not None
-        if not lean_formal:
+        q_tokens = _tokenize_domain_text(query_text)
+        if _P9_LEAN_CONTEXT_RE.search(query_text) is None:
             q_tokens.discard("lean")
-        scored: list[tuple[str, float]] = []
-        for cid, entry in self._cartridges.items():
-            sim = float(np.dot(q_vec, entry["centroid"]))
-            d_tokens = entry.get("domain_tokens")
-            if d_tokens:
-                hits = len(q_tokens & d_tokens)
-                if hits > 0:
-                    sim += min(0.45, 0.30 * hits)
-            scored.append((cid, sim))
-        scored.sort(key=lambda item: (-item[1], item[0]))
+        q_low = query_text.lower()
+        is_mcq_query = _MCQ_CHOICE_RE.search(query_text) is not None
+        is_structural_cloze = is_mcq_query and (_STRUCTURAL_CLOZE_RE.search(query_text) is not None)
+        has_code_syntax = _CODE_FENCE_OR_SYNTAX_RE.search(query_text) is not None
+        has_p15_modern_std = _P15_MODERN_STD_RE.search(q_low) is not None
+        cjk_acct_hits = sum(1 for cue in _CJK_ACCOUNTING_CUES if cue in query_text)
+        len_norm = math.sqrt(12.0 / max(12.0, float(len(q_tokens))))
+        scored = [
+            (
+                cid,
+                self._score_cartridge_entry(
+                    entry,
+                    q_vec,
+                    q_tokens,
+                    q_low,
+                    is_structural_cloze,
+                    has_code_syntax,
+                    is_mcq_query,
+                    has_p15_modern_std,
+                    cjk_acct_hits,
+                    len_norm,
+                ),
+            )
+            for cid, entry in self._cartridges.items()
+        ]
         all_sims = np.array([s for _, s in scored], dtype=np.float64)
         baseline = max(self.cartridge_baseline_floor, float(np.median(all_sims)))
+        scored = self._apply_specialized_domain_dominance(scored, baseline)
+        scored.sort(key=lambda item: (-item[1], item[0]))
         top_margin = scored[0][1] - baseline
         return [(cid, sim - baseline) for cid, sim in scored], float(top_margin)
 
@@ -822,6 +1717,98 @@ class AutoOrchestratorMiddleware:
                 f"Missing required tool stop guard '{_TOOL_CALL_STOP}' in routed stop={stop_list!r}."
             )
 
+    def _select_loras_for_query(self, anchor_content: str) -> tuple[list[str], int, str]:
+        lora_scores = self._rank_loras(anchor_content)
+        if not lora_scores:
+            return [], 0, self.base_model
+        top_sim = lora_scores[0][1]
+        min_score = max(self.lora_min_cosine, 0.55 * top_sim)
+        if len(lora_scores) >= 5:
+            median_sim = float(np.median([sim for _, sim in lora_scores]))
+            min_score = max(min_score, median_sim + 0.12)
+        candidate_loras = [lid for lid, sim in lora_scores if sim >= min_score][:12]
+        if not candidate_loras:
+            return [], 0, self.base_model
+        selected_loras = self.lora_manager.select_orthogonal_loras(
+            candidate_loras, max_k=self.lora_manager.max_k
+        )
+        if not selected_loras:
+            return [], 0, self.base_model
+        comp = self.lora_manager.get_or_compose(selected_loras)
+        return selected_loras, int(comp["rank"]), str(comp["composite_key"])
+
+    def _inject_selected_cartridges(
+        self, routed: dict[str, Any], first_user_idx: int, anchor_content: str
+    ) -> tuple[list[str], float, str | None, str | None, bool]:
+        cart_margins, top_margin = self._rank_cartridges(anchor_content)
+        qualified_carts = [
+            cid for cid, margin in cart_margins if margin >= self.cartridge_margin_min
+        ][: self.max_active_cartridges]
+        if not qualified_carts:
+            return [], top_margin, None, None, False
+        to_compose = [
+            (cid, self._cartridges[cid]["embeds"], self._cartridges[cid]["dtype"])
+            for cid in qualified_carts
+        ]
+        composed_embeds, cart_sha256, selected_cartridges = compose_cartridges(to_compose)
+        bf16_u16 = (
+            composed_embeds
+            if composed_embeds.dtype == np.uint16
+            else _float32_to_bf16_uint16(composed_embeds)
+        )
+        routed["messages"][first_user_idx]["prompt_embeds"] = {
+            "cartridge_ids": selected_cartridges,
+            "sha256": cart_sha256,
+            "shape": [int(composed_embeds.shape[0]), int(composed_embeds.shape[1])],
+            "dtype": "bfloat16",
+            "data_b64": base64.b64encode(bf16_u16.tobytes()).decode("ascii"),
+        }
+        prefix_slice = json.dumps(
+            routed["messages"][: first_user_idx + 1], sort_keys=True, ensure_ascii=False
+        )
+        prefix_hash = hashlib.sha256(prefix_slice.encode("utf-8")).hexdigest()
+        apc_hit = prefix_hash in self._apc_prefix_cache
+        self._apc_prefix_cache.add(prefix_hash)
+        return selected_cartridges, top_margin, cart_sha256, prefix_hash, apc_hit
+
+    def _inject_stop_and_sampler_guards(
+        self,
+        routed: dict[str, Any],
+        selected_cartridges: list[str],
+        selected_loras: list[str],
+    ) -> None:
+        existing_stop = routed.get("stop")
+        if existing_stop is None:
+            stop_list: list[str] = [_TOOL_CALL_STOP]
+        elif isinstance(existing_stop, str):
+            stop_list = [existing_stop]
+        elif isinstance(existing_stop, list):
+            stop_list = [str(s) for s in existing_stop]
+        else:
+            raise OrchestratorError(f"Unsupported 'stop' field type: {type(existing_stop).__name__}")
+        if _TOOL_CALL_STOP not in stop_list:
+            stop_list.append(_TOOL_CALL_STOP)
+        routed["stop"] = stop_list
+        self.validate_routed_payload(routed)
+
+        req_effort = str(routed.get("reasoning_effort", "")).strip().lower()
+        if req_effort in {"off", "none", "low", "medium"}:
+            routed["reasoning_effort"] = req_effort
+        elif req_effort in {"xhigh", "high"}:
+            routed["reasoning_effort"] = "low"
+        else:
+            routed["reasoning_effort"] = (
+                "medium" if (selected_cartridges or len(selected_loras) >= 2) else "low"
+            )
+
+        has_tools = bool(routed.get("tools"))
+        temp = routed.get("temperature")
+        rep_pen = routed.get("repetition_penalty", 1.0)
+        if not has_tools and temp == 0.0 and rep_pen == 1.0 and req_effort not in {"off", "none"}:
+            routed["temperature"] = 0.6
+            routed["top_p"] = 0.95
+            routed["presence_penalty"] = 0.4
+
     def route_chat_request(self, payload: dict[str, Any]) -> dict[str, Any]:
         if not isinstance(payload, dict):
             raise OrchestratorError("Chat completion payload must be a JSON object.")
@@ -838,108 +1825,23 @@ class AutoOrchestratorMiddleware:
         routed = copy.deepcopy(payload)
         self._repair_messages_tool_calls(routed["messages"])
 
-        first_user_idx: int | None = None
-        for idx, msg in enumerate(routed["messages"]):
-            if isinstance(msg, dict) and msg.get("role") == "user":
-                first_user_idx = idx
-                break
-
+        first_user_idx = next(
+            (
+                idx
+                for idx, msg in enumerate(routed["messages"])
+                if isinstance(msg, dict) and msg.get("role") == "user"
+            ),
+            None,
+        )
         if first_user_idx is None:
             raise OrchestratorError("No 'user' role message found for prefix-anchor routing.")
 
         anchor_content = str(routed["messages"][first_user_idx].get("content", ""))
-
-        # 1. LoRA routing (top-k <= 3 orthogonal LoRAs via LRU Direct-Sum manager)
-        lora_scores = self._rank_loras(anchor_content)
-        candidate_loras = [lid for lid, sim in lora_scores if sim >= self.lora_min_cosine][:12]
-        selected_loras: list[str] = []
-        direct_sum_rank = 0
-        composite_key = self.base_model
-
-        if candidate_loras:
-            selected_loras = self.lora_manager.select_orthogonal_loras(
-                candidate_loras, max_k=self.lora_manager.max_k
-            )
-            if selected_loras:
-                comp = self.lora_manager.get_or_compose(selected_loras)
-                direct_sum_rank = int(comp["rank"])
-                composite_key = str(comp["composite_key"])
-
-        # 2. Cartridge routing (top-M <= 2, margin >= 0.15, injected at messages[first_user_idx])
-        cart_margins, top_margin = self._rank_cartridges(anchor_content)
-        qualified_carts = [
-            cid for cid, margin in cart_margins if margin >= self.cartridge_margin_min
-        ][: self.max_active_cartridges]
-
-        selected_cartridges: list[str] = []
-        cart_sha256: str | None = None
-        apc_hit = False
-
-        if qualified_carts:
-            to_compose = [
-                (cid, self._cartridges[cid]["embeds"], self._cartridges[cid]["dtype"])
-                for cid in qualified_carts
-            ]
-            composed_embeds, cart_sha256, selected_cartridges = compose_cartridges(to_compose)
-            bf16_u16 = (
-                composed_embeds
-                if composed_embeds.dtype == np.uint16
-                else _float32_to_bf16_uint16(composed_embeds)
-            )
-            embeds_b64 = base64.b64encode(bf16_u16.tobytes()).decode("ascii")
-            routed["messages"][first_user_idx]["prompt_embeds"] = {
-                "cartridge_ids": selected_cartridges,
-                "sha256": cart_sha256,
-                "shape": [int(composed_embeds.shape[0]), int(composed_embeds.shape[1])],
-                "dtype": "bfloat16",
-                "data_b64": embeds_b64,
-            }
-
-            prefix_slice = json.dumps(
-                routed["messages"][: first_user_idx + 1], sort_keys=True, ensure_ascii=False
-            )
-            prefix_hash = hashlib.sha256(prefix_slice.encode("utf-8")).hexdigest()
-            apc_hit = prefix_hash in self._apc_prefix_cache
-            self._apc_prefix_cache.add(prefix_hash)
-        else:
-            prefix_hash = None
-
-        # 3. Stop guard injection
-        existing_stop = routed.get("stop")
-        if existing_stop is None:
-            stop_list: list[str] = [_TOOL_CALL_STOP]
-        elif isinstance(existing_stop, str):
-            stop_list = [existing_stop]
-            if _TOOL_CALL_STOP not in stop_list:
-                stop_list.append(_TOOL_CALL_STOP)
-        elif isinstance(existing_stop, list):
-            stop_list = [str(s) for s in existing_stop]
-            if _TOOL_CALL_STOP not in stop_list:
-                stop_list.append(_TOOL_CALL_STOP)
-        else:
-            raise OrchestratorError(f"Unsupported 'stop' field type: {type(existing_stop).__name__}")
-        routed["stop"] = stop_list
-        self.validate_routed_payload(routed)
-
-        # 4. Task-adaptive reasoning_effort (never unpatched xhigh)
-        req_effort = str(routed.get("reasoning_effort", "")).strip().lower()
-        if req_effort in {"none", "low", "medium"}:
-            routed["reasoning_effort"] = req_effort
-        elif req_effort in {"xhigh", "high"}:
-            routed["reasoning_effort"] = "low"
-        else:
-            routed["reasoning_effort"] = (
-                "medium" if (selected_cartridges or len(selected_loras) >= 2) else "low"
-            )
-
-        # 5. Anti-loop sampler guard on free chat (temperature=0.0, repetition_penalty=1.0)
-        has_tools = bool(routed.get("tools"))
-        temp = routed.get("temperature")
-        rep_pen = routed.get("repetition_penalty", 1.0)
-        if not has_tools and temp == 0.0 and rep_pen == 1.0:
-            routed["temperature"] = 0.6
-            routed["top_p"] = 0.95
-            routed["presence_penalty"] = 0.4
+        selected_loras, direct_sum_rank, composite_key = self._select_loras_for_query(anchor_content)
+        selected_cartridges, top_margin, cart_sha256, prefix_hash, apc_hit = (
+            self._inject_selected_cartridges(routed, first_user_idx, anchor_content)
+        )
+        self._inject_stop_and_sampler_guards(routed, selected_cartridges, selected_loras)
 
         routed["model"] = composite_key
         routed["orchestrator_meta"] = {

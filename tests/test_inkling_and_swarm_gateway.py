@@ -875,7 +875,11 @@ class TestUltraTerminalsHotpoolAndRoutingM3:
                     "family_id": (idx % 9) + 1,
                     "family": "terminal_agent" if lid == "lora-terminal-ultraterminals-agent" else "agentic_tool_use",
                     "rank": 16,
-                    "keywords": ["terminal", "bash", "docker"] if lid == "lora-terminal-ultraterminals-agent" else ["tool"],
+                    "keywords": (
+                        ["terminal", "bash", "docker", "cli", "shell", "permissions", "filesystem"]
+                        if lid == "lora-terminal-ultraterminals-agent"
+                        else ["tool_call", "function calling"]
+                    ),
                     "qwen35_path": f"loras_qwen35/{lid}.gguf",
                     "inkling2_path": f"loras_inkling2/{lid}.gguf",
                 }
@@ -1147,13 +1151,20 @@ class TestScienceHotpoolRoutingAndPillar9M4:
                 for lid in HOTPOOL_LORA_IDS
                 if include_science or not lid.startswith("lora-sci-")
             ]
+            sci_kw_map = {
+                "lora-sci-terminal-agent": ["terminal", "bash", "shell", "linux", "cli", "docker", "gdal", "rscript"],
+                "lora-sci-algo-vectorize": ["algorithm", "vectorize", "numpy", "scipy", "xarray"],
+                "lora-sci-stem-reasoning": ["physics", "chemistry", "astrophysics", "astropy", "cosmology", "stem"],
+                "lora-sci-lean4-formal": ["lean 4", "lean4", "mathlib", "mathlib4", "theorem", "proof", "tactic"],
+                "lora-sci-bio-chem": ["biology", "chemistry", "rdkit", "pysam", "samtools", "bcftools", "scanpy"],
+            }
             loras_json = [
                 {
                     "id": lid,
-                    "family_id": (idx % 9) + 1,
+                    "family_id": 10 if lid.startswith("lora-sci-") else (3 if lid.startswith("lora-agent-") else 1),
                     "family": "science" if lid.startswith("lora-sci-") else "agentic_tool_use",
                     "rank": 16,
-                    "keywords": ["science"] if lid.startswith("lora-sci-") else ["tool"],
+                    "keywords": sci_kw_map[lid] if lid in sci_kw_map else ["tool_call", "function calling"],
                     "qwen35_path": f"loras_qwen35/{lid}.gguf",
                     "inkling2_path": f"loras_inkling2/{lid}.gguf",
                 }

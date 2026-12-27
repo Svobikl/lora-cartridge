@@ -323,6 +323,8 @@ class TestMeMoReflectionAndCartridgeDistillationM2:
 
 class TestTrainAllSwarmAndGatewayIntegrationM2:
     def test_parallel_train_all_swarm_and_gateway_load(self, tmp_path: Path) -> None:
+        if not (REPO_ROOT / "datasets" / "huggingface" / "Muennighoff__natural-instructions").exists():
+            pytest.skip("Raw huggingface dataset archive cleaned from disk")
         qwen_gguf = _build_mini_qwen35_gguf(tmp_path / "mini_qwen35.gguf", d_model=32, vocab_size=64)
         inkling_gguf = _build_mini_inkling2_gguf(tmp_path / "mini_inkling2.gguf", d_model=32, vocab_size=64)
 
@@ -450,6 +452,8 @@ class TestTrainAllSwarmAndGatewayIntegrationM2:
         assert plan_comm["homelab_nc_cartridges"] == 0
 
     def test_cli_mini_run_and_serve_gateway_http_bridge(self, tmp_path: Path) -> None:
+        if not (REPO_ROOT / "datasets" / "huggingface" / "Muennighoff__natural-instructions").exists():
+            pytest.skip("Raw huggingface dataset archive cleaned from disk")
         qwen_gguf = _build_mini_qwen35_gguf(tmp_path / "qwen.gguf", d_model=32, vocab_size=64)
         inkling_gguf = _build_mini_inkling2_gguf(tmp_path / "ink.gguf", d_model=32, vocab_size=64)
         out_dir = tmp_path / "cli_swarm"

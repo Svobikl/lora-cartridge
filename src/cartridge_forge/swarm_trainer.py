@@ -1740,8 +1740,36 @@ def load_swarm_gateway_from_index(
         max_cpu_loras=max(128, len(lora_specs) + 4),
     )
 
-    cartridge_specs: list[dict[str, Any]] = []
+    idx_dir = idx_path.resolve().parent
+
+    def _resolve_idx_file(raw_p: str) -> Path:
+        cand = Path(raw_p)
+        if cand.is_file():
+            return cand
+        rel_cand = idx_dir / raw_p.lstrip("/")
+        if rel_cand.is_file():
+            return rel_cand
+        return idx_dir / "cartridges" / Path(raw_p).name
+
+    available_cart_entries: list[tuple[dict[str, Any], Path, Path, Path]] = []
+    missing_first: Path | None = None
     for c_entry in cart_entries:
+        meta_path = _resolve_idx_file(str(c_entry["meta_path"]))
+        kvtc_path = _resolve_idx_file(str(c_entry["kvtc_path"]))
+        codec_path = _resolve_idx_file(str(c_entry["codec_path"]))
+        if meta_path.is_file() and kvtc_path.is_file() and codec_path.is_file():
+            available_cart_entries.append((c_entry, meta_path, kvtc_path, codec_path))
+        elif missing_first is None:
+            for cand_missing in (meta_path, kvtc_path, codec_path):
+                if not cand_missing.is_file():
+                    missing_first = cand_missing
+                    break
+
+    if cart_entries and not available_cart_entries and missing_first is not None:
+        raise FileNotFoundError(f"No indexed cartridge artifacts found on disk (first missing: {missing_first.as_posix()})")
+
+    cartridge_specs: list[dict[str, Any]] = []
+    for c_entry, _, _, _ in available_cart_entries:
         cartridge_specs.append(
             {
                 "id": c_entry["id"],
@@ -1750,6 +1778,8 @@ def load_swarm_gateway_from_index(
                 "scope": c_entry.get("scope", "commercial_clean"),
                 "licenses": [c_entry.get("license", "apache-2.0")],
                 "keywords": list(c_entry.get("keywords") or []),
+                "entity_anchors": list(c_entry.get("entity_anchors") or []),
+                "anchor_summary": str(c_entry.get("anchor_summary") or ""),
                 "datasets": [],
             }
         )
@@ -1770,28 +1800,22 @@ def load_swarm_gateway_from_index(
         cartridge_lru_capacity=cartridge_lru_capacity,
     )
 
-    idx_dir = idx_path.resolve().parent
-
-    def _resolve_idx_file(raw_p: str) -> Path:
-        cand = Path(raw_p)
-        if cand.is_file():
-            return cand
-        rel_cand = idx_dir / raw_p.lstrip("/")
-        if rel_cand.is_file():
-            return rel_cand
-        return idx_dir / "cartridges" / Path(raw_p).name
-
-    for c_entry in cart_entries:
+    for c_entry, meta_path, kvtc_path, codec_path in available_cart_entries:
         cid = str(c_entry["id"])
-        meta_path = _resolve_idx_file(str(c_entry["meta_path"]))
-        kvtc_path = _resolve_idx_file(str(c_entry["kvtc_path"]))
-        codec_path = _resolve_idx_file(str(c_entry["codec_path"]))
 
         meta_data = json.loads(meta_path.read_text(encoding="utf-8"))
         if cid in orchestrator._cartridges:
             if "centroid" in meta_data:
                 orchestrator._cartridges[cid]["centroid"] = np.asarray(
                     meta_data["centroid"], dtype=np.float64
+                )
+            if not orchestrator._cartridges[cid].get("entity_anchors") and meta_data.get(
+                "entity_anchors"
+            ):
+                orchestrator._cartridges[cid]["entity_anchors"] = tuple(
+                    str(a).strip().lower()
+                    for a in (meta_data.get("entity_anchors") or [])
+                    if len(str(a).strip()) >= 5
                 )
             if int(meta_data.get("pillar_id", 0)) in (9, 10):
                 orchestrator._cartridges[cid]["domain_tokens"] = frozenset(

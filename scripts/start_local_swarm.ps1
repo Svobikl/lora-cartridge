@@ -6,6 +6,7 @@ param(
     [string]$BackendEngine = "auto",
     [int]$ServerPort = 8181,
     [int]$GatewayPort = 8090,
+    [string]$GatewayHost = "127.0.0.1",
     [switch]$DryRun,
     [switch]$Stop,
     [int]$HealthTimeoutSec = 300,
@@ -69,6 +70,15 @@ function Build-LoraScaledArg {
     }
 
     $candidateIds = @(
+        "lora-legal-common-law-holding-distinction",
+        "lora-csp-zebra-grid-deduction",
+        "lora-iac-terraform-rtl-codegen",
+        "lora-spatial-symbolic-state",
+        "lora-clinical-differential-reasoning",
+        "lora-sec-applied-crypto-pqc",
+        "lora-agent-antiloop-grounded-honesty",
+        "lora-frontend-ui-ux-aesthetics",
+        "lora-creative-narrative-subtext",
         "lora-code-polyglot-systems",
         "lora-code-polyglot-web-jvm",
         "lora-code-concise-diff-apply",
@@ -383,6 +393,9 @@ switch ($Model) {
             ) + $MtpSpecArgs + @(
                 "--vram-reserve-mib", "768"
             )
+        } elseif ($ResolvedBackend -eq "seppia") {
+            # Seppia RuntimeOverlayPool supports kMaxAdapters=32 (1 super-mini + 1 cs + 24 skill LoRAs = 26 mounted <= 32)
+            $MaxLoraHotpool = 27
         } else {
             # AD-36: Single comma-separated -ot (RAM PLE + token_embd O(1) gather), 40/40 MoE + blk.40 MTP 100% on GPU
             $MaxLoraHotpool = 10
@@ -511,7 +524,7 @@ if ($ResolvedBackend -eq "seppia") {
         "--kv-disk", $SeppiaKvDiskDir,
         "--min-park-tokens", "128",
         "--ctx", "262144",
-        "--quant", "kv=seal4,drafter=int4",
+        "--quant", "kv=seal42,drafter=int4",
         "--spill-mode", "gpu",
         "--kv-grow", "on",
         "--cuda-graphs", "on"
@@ -553,7 +566,7 @@ $GatewayArgs = @(
     "--swarm-index", $SwarmIndexRel,
     "--backend-engine", $ResolvedBackend
 ) + $GatewayLoraScaleFlags + $GatewayUrlFlags + @(
-    "--host", "127.0.0.1",
+    "--host", $GatewayHost,
     "--port", "$GatewayPort"
 )
 

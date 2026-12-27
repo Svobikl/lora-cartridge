@@ -162,6 +162,23 @@ class TestCzechPromptDetector:
             "Jak se mas? Prosim, muzete mi poradit, jak udelat tento ukol, protoze to nefunguje?",
             "Ktery z techto souboru mam upravit?",
             "Dobry den, potrebuji pomoc s konfiguraci serveru.",
+            # Short Czech prompts
+            "Děkuji.",
+            "Řekni mi vtip.",
+            "Čau, jak to jde?",
+            # Mixed Czech instruction + long English document
+            (
+                "Přelož tento anglický text do češtiny:\n"
+                + ("The European Court of Human Rights held that Article 6 was applicable. " * 20)
+            ),
+            (
+                "Shrň následující článek:\n"
+                + ("In distributed systems consensus requires quorum intersection. " * 20)
+            ),
+            (
+                "Uprav a odpověz česky na tento anglický popis problému:\n"
+                + ("Distributed consensus protocols preserve safety across network partitions. " * 20)
+            ),
         ],
     )
     def test_detects_czech_prompts(self, prompt: str) -> None:
@@ -187,6 +204,33 @@ class TestCzechPromptDetector:
             "Wie kann ich eine Funktion in Python schreiben? Bitte erklären Sie mir das für größere Dateien.",
             "Bonjour, pouvez-vous m'expliquer comment utiliser un café et un résumé en français ?",
             "¿Cómo puedo escribir una función en Python? Por favor, dime qué significa más rápido.",
+            # Long English ECtHR / ECHR legal judgments with isolated foreign diacritics
+            (
+                "The European Court of Human Rights examined the Estonian postal regulation known as saatmisrežiim "
+                "in the context of prisoner correspondence under Article 8 of the Convention. "
+                + ("The domestic courts carefully weighed proportionality and procedural safeguards in detail. " * 15)
+            ),
+            (
+                "In assessing admissibility under Article 35, the Chamber compared prior rulings involving "
+                "Milošević and Šešelj before the international criminal tribunal. "
+                + ("The applicant complained that the length of domestic civil proceedings exceeded a reasonable time. " * 15)
+            ),
+            (
+                "CASE OF DVOŘÁK v. THE CZECH REPUBLIC (Application no. 12345/18). "
+                "The applicant alleged a violation of Article 6 paragraph 1 regarding access to court. "
+                + ("The Government submitted observations on exhaustion of domestic remedies and statutory deadlines. " * 16)
+            ),
+            (
+                "The Grand Chamber cited Ždanoka v. Latvia and Šimkus v. Lithuania when reviewing "
+                "electoral restrictions imposed under transitional legislation. "
+                + ("Both parties agreed that the measure pursued the legitimate aim of protecting democratic order. " * 15)
+            ),
+            # Long English story mentioning the capitalized proper name Jake
+            (
+                "Jake walked down the quiet harbor pier at dawn, checking the mooring lines on every fishing boat "
+                "before the morning tide came in. "
+                + ("Later that afternoon he met the harbormaster to review weather charts and cargo manifests. " * 14)
+            ),
         ],
     )
     def test_rejects_non_czech_and_loanword_prompts(self, prompt: str) -> None:
@@ -406,3 +450,155 @@ class TestCzechHotPlugGatewayRouting:
         assert resp_en["_swarm_meta"]["czech_prompt_detected"] is False
         active_en = {x["lora_id"]: x["scale"] for x in resp_en["_swarm_meta"]["active_lora_scales"]}
         assert CZECH_LORA_ID not in active_en
+
+
+class TestWave2RoutingPrecision:
+    @staticmethod
+    def _build_skill_gateway(lora_ids: tuple[str, ...]) -> SwarmGateway:
+        from cartridge_forge.vllm_orchestrator import (
+            AutoOrchestratorMiddleware,
+            LRUCompositeLoRAManager,
+            _embed_text,
+        )
+
+        mock_kw = {
+            "lora-terminal-ultraterminals-agent": [
+                "terminal", "bash", "docker", "dockerfile", "cli", "shell",
+                "permissions", "filesystem", "tmux", "chmod",
+            ],
+            "lora-agent-xml-json-function-calling": [
+                "tool_call", "function calling", "json schema", "available functions", "xml",
+            ],
+            "lora-legal-common-law-holding-distinction": [
+                "holding", "precedent", "dicta", "obiter dicta", "appellate holding",
+                "appellate opinion", "stare decisis", "common law", "circuit court",
+            ],
+            "lora-csp-zebra-grid-deduction": [
+                "zebra puzzle", "houses", "numbered", "houses numbered", "logic grid", "clues",
+                "constraint satisfaction", "house assignment", "house assignments",
+                "immediately left of", "next to house",
+            ],
+            "lora-spatial-symbolic-state": [
+                "spatial", "spatial reasoning", "grid", "maze", "state tracking",
+                "svg path", "path d=", "swap positions", "logic grid", "houses", "houses numbered", "clues",
+            ],
+            "lora-iac-terraform-rtl-codegen": [
+                "terraform", "hcl", "hashicorp/aws", "aws_vpc", "aws_s3_bucket",
+                "verilog", "systemverilog", "topmodule", "endmodule", "posedge", "synthesizable rtl",
+            ],
+            "lora-sec-applied-crypto-pqc": [
+                "cryptography", "post-quantum", "ml-kem", "tls 1.3", "aes-gcm",
+                "x.509", "x509", "pki", "certificate authority", "ocsp", "crl",
+                "diffie-hellman", "ecdsa", "hmac", "sha-256", "cbc mode", "iv attack",
+            ],
+        }
+        specs = []
+        for lid in lora_ids:
+            kws = mock_kw.get(lid, [lid])
+            desc = f"{lid.replace('-', ' ')} skill gap {' '.join(kws)}"
+            specs.append(
+                {
+                    "id": lid,
+                    "family_id": 6,
+                    "family": "skill_gap",
+                    "rank": 16,
+                    "keywords": kws,
+                    "centroid": _embed_text(desc, dim=1024),
+                }
+            )
+        mgr = LRUCompositeLoRAManager(lora_specs=specs, max_cpu_loras=32)
+        orch = AutoOrchestratorMiddleware(lora_manager=mgr, cartridge_specs=[], lora_min_cosine=0.20)
+        return SwarmGateway(orchestrator=orch, backend_engine="seppia")
+
+    def test_ultraterminals_suppressed_on_encyclopedic_questions_without_cli_cues(self) -> None:
+        gw = self._build_skill_gateway(("lora-terminal-ultraterminals-agent", "lora-agent-xml-json-function-calling"))
+
+        # Encyclopedic factual questions containing ULTRATERMINALS keywords ("harbor", "script", "patch", "terminal")
+        # but NO technical CLI/code cues must NOT trigger ULTRATERMINALS_LORA_ID.
+        for q in (
+            "Who wrote the script for the film Harbor Terminal?",
+            "Which medieval treaty fixed the border near the harbor patch?",
+            "What is the name of the terminal station in Antwerp?",
+        ):
+            _, _, _, meta, _ = gw._prepare_routed_request(
+                {"model": "qwen4-35b-a3b", "messages": [{"role": "user", "content": q}]}
+            )
+            assert "lora-terminal-ultraterminals-agent" not in meta["selected_loras"], q
+
+        # Technical CLI question starting with "What" / "Which" MUST still activate ULTRATERMINALS_LORA_ID
+        _, _, _, meta_cli, _ = gw._prepare_routed_request(
+            {
+                "model": "qwen4-35b-a3b",
+                "messages": [{"role": "user", "content": "What bash command fixes permissions in a docker container?"}],
+            }
+        )
+        assert "lora-terminal-ultraterminals-agent" in meta_cli["selected_loras"]
+
+    def test_wave2_skill_gap_routing_rules_and_zebra_fallback(self) -> None:
+        gw_full = self._build_skill_gateway(
+            (
+                "lora-legal-common-law-holding-distinction",
+                "lora-csp-zebra-grid-deduction",
+                "lora-spatial-symbolic-state",
+                "lora-iac-terraform-rtl-codegen",
+                "lora-sec-applied-crypto-pqc",
+            )
+        )
+
+        # CaseHOLD / Common-law holding distinction
+        _, _, _, m_hold, _ = gw_full._prepare_routed_request(
+            {
+                "model": "qwen4-35b-a3b",
+                "messages": [{"role": "user", "content": "Complete the <HOLDING> for this appellate opinion."}],
+            }
+        )
+        assert "lora-legal-common-law-holding-distinction" in m_hold["selected_loras"]
+
+        # ZebraLogic routes to lora-csp-zebra-grid-deduction when mounted
+        _, _, _, m_zebra, _ = gw_full._prepare_routed_request(
+            {
+                "model": "qwen4-35b-a3b",
+                "messages": [{"role": "user", "content": "There are 5 houses, numbered 1 to 5. ## Clues:\n1. Red is left."}],
+            }
+        )
+        assert "lora-csp-zebra-grid-deduction" in m_zebra["selected_loras"]
+
+        # Spatial/SVG routes to lora-spatial-symbolic-state
+        _, _, _, m_svg, _ = gw_full._prepare_routed_request(
+            {
+                "model": "qwen4-35b-a3b",
+                "messages": [{"role": "user", "content": "Given this <path d=\"M 0 0 L 10 10\"> SVG path element, find the endpoint."}],
+            }
+        )
+        assert "lora-spatial-symbolic-state" in m_svg["selected_loras"]
+
+        # Terraform HCL & SystemVerilog RTL route to lora-iac-terraform-rtl-codegen
+        for iac_prompt in (
+            'Write Terraform HCL using hashicorp/aws with resource "aws_s3_bucket" "logs" {}',
+            "Implement synthesizable Verilog module TopModule(input logic clk, output logic q);",
+        ):
+            _, _, _, m_iac, _ = gw_full._prepare_routed_request(
+                {"model": "qwen4-35b-a3b", "messages": [{"role": "user", "content": iac_prompt}]}
+            )
+            assert "lora-iac-terraform-rtl-codegen" in m_iac["selected_loras"], iac_prompt
+
+        # Classical / PKI crypto cues route to lora-sec-applied-crypto-pqc
+        for crypto_prompt in (
+            "Explain how an IV attack breaks CBC mode encryption.",
+            "How does an X.509 certificate authority validate OCSP and CRL status in PKI?",
+            "Compare Diffie-Hellman key exchange, ECDSA signatures, and HMAC-SHA-256.",
+        ):
+            _, _, _, m_cry, _ = gw_full._prepare_routed_request(
+                {"model": "qwen4-35b-a3b", "messages": [{"role": "user", "content": crypto_prompt}]}
+            )
+            assert "lora-sec-applied-crypto-pqc" in m_cry["selected_loras"], crypto_prompt
+
+        # Legacy 6-LoRA gateway without lora-csp-zebra-grid-deduction falls back to lora-spatial-symbolic-state
+        gw_legacy = self._build_skill_gateway(("lora-spatial-symbolic-state",))
+        _, _, _, m_leg, _ = gw_legacy._prepare_routed_request(
+            {
+                "model": "qwen4-35b-a3b",
+                "messages": [{"role": "user", "content": "There are 6 houses, numbered 1 to 6. ## Clues:\n1. Alice is first."}],
+            }
+        )
+        assert "lora-spatial-symbolic-state" in m_leg["selected_loras"]

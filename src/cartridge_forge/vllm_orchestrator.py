@@ -468,6 +468,61 @@ class OrchestratorError(Exception):
     """Raised when Direct-Sum composition, LRU eviction, or routing safety guards fail."""
 
 
+_VISUAL_CONTENT_TYPES: frozenset[str] = frozenset(
+    {"image_url", "input_image", "image", "video_url"}
+)
+_TEXT_CONTENT_TYPES: frozenset[str] = frozenset({"text", "input_text", ""})
+
+
+def _parse_content_block(block: Any) -> tuple[str | None, bool]:
+    if isinstance(block, str):
+        return (block or None), False
+    if not isinstance(block, dict):
+        return None, False
+    btype = str(block.get("type") or "").strip().lower()
+    if btype in _VISUAL_CONTENT_TYPES or (btype == "" and ("image_url" in block or "image" in block)):
+        return None, True
+    text_val = block.get("text") if btype in _TEXT_CONTENT_TYPES else None
+    return (text_val if isinstance(text_val, str) and text_val else None), False
+
+
+def extract_message_text_and_modality(content: Any) -> tuple[str, bool]:
+    """Extract clean text and visual-input flag from str or OpenAI multimodal list content."""
+    if isinstance(content, str):
+        return content, False
+    if not isinstance(content, list):
+        return ("" if content is None else str(content)), False
+    parts: list[str] = []
+    has_visual = False
+    for block in content:
+        txt, is_vis = _parse_content_block(block)
+        if txt:
+            parts.append(txt)
+        has_visual = has_visual or is_vis
+    return "\n".join(parts), has_visual
+
+
+def extract_messages_text_and_modality(
+    messages: list[Any], *, role: str | None = "user"
+) -> tuple[str, bool]:
+    """Extract concatenated clean text and visual-input flag across chat messages."""
+    if not isinstance(messages, list):
+        return "", False
+    parts: list[str] = []
+    has_visual = False
+    for msg in messages:
+        if not isinstance(msg, dict):
+            continue
+        if role is not None and msg.get("role") != role:
+            continue
+        text, msg_visual = extract_message_text_and_modality(msg.get("content"))
+        if text:
+            parts.append(text)
+        if msg_visual:
+            has_visual = True
+    return "\n".join(parts), has_visual
+
+
 def _resolve_orchestrator_reasoning_effort(
     raw_effort: Any,
     selected_cartridges: list[str],
@@ -1490,22 +1545,30 @@ class AutoOrchestratorMiddleware:
                 toks.add(tok)
         return frozenset(toks), tuple(dict.fromkeys(phrases))
 
+    @staticmethod
+    def _is_lora_routing_enabled(meta: dict[str, Any] | None) -> bool:
+        return (meta or {}).get("routing_enabled", True) is not False
+
     def _build_lora_idf_index(
         self,
     ) -> tuple[dict[str, tuple[frozenset[str], tuple[str, ...]]], dict[str, float], float]:
         host_loras = self.lora_manager._host_loras
         lex_meta: dict[str, tuple[frozenset[str], tuple[str, ...]]] = {}
         df: Counter[str] = Counter()
+        n_enabled = 0
         for lid, item in host_loras.items():
-            f_toks, phrases = self._extract_lora_tokens_and_phrases(item.get("metadata") or {})
+            meta = item.get("metadata") or {}
+            if not self._is_lora_routing_enabled(meta):
+                continue
+            n_enabled += 1
+            f_toks, phrases = self._extract_lora_tokens_and_phrases(meta)
             lex_meta[lid] = (f_toks, phrases)
             df.update(f_toks)
-        n_loras = len(host_loras)
         idf = {
-            tok: math.log((n_loras + 1.0) / (count + 1.0)) + 1.0
+            tok: math.log((n_enabled + 1.0) / (count + 1.0)) + 1.0
             for tok, count in df.items()
         }
-        max_idf = (math.log((n_loras + 1.0) / 2.0) + 1.0) if n_loras > 0 else 1.0
+        max_idf = (math.log((n_enabled + 1.0) / 2.0) + 1.0) if n_enabled > 0 else 1.0
         return lex_meta, idf, max(1.0, max_idf)
 
     @staticmethod
@@ -1520,6 +1583,21 @@ class AutoOrchestratorMiddleware:
     def indexed_cartridge_count(self) -> int:
         return len(self._cartridges)
 
+    @staticmethod
+    def _qualifies_lora_idf_boost(
+        *,
+        is_long_query: bool,
+        phrase_hits: int,
+        rare_single_hit: bool,
+        matched_count: int,
+        rel_idf_sum: float,
+    ) -> bool:
+        if phrase_hits > 0:
+            return True
+        if is_long_query:
+            return matched_count >= 2 and rel_idf_sum >= 0.85
+        return rare_single_hit or (matched_count >= 2 and rel_idf_sum >= 0.70)
+
     def _score_single_lora(
         self,
         lid: str,
@@ -1527,6 +1605,7 @@ class AutoOrchestratorMiddleware:
         q_tokens: set[str],
         q_low: str,
         len_norm: float,
+        is_long_query: bool = False,
     ) -> float:
         c_vec = self.lora_manager._host_loras[lid]["centroid"]
         sim = float(np.dot(q_vec, c_vec))
@@ -1542,13 +1621,19 @@ class AutoOrchestratorMiddleware:
             self._lora_token_idf.get(t, 1.0) / self._max_lora_token_idf
             for t in matched
         )
-        rare_single_hit = any(
+        rare_single_hit = (not is_long_query) and any(
             len(t) >= 4
             and t not in _GENERIC_SINGLE_LORA_TOKENS
             and (self._lora_token_idf.get(t, 1.0) / self._max_lora_token_idf) >= 0.88
             for t in matched
         )
-        if phrase_hits > 0 or rare_single_hit or (len(matched) >= 2 and rel_idf_sum >= 0.70):
+        if self._qualifies_lora_idf_boost(
+            is_long_query=is_long_query,
+            phrase_hits=phrase_hits,
+            rare_single_hit=rare_single_hit,
+            matched_count=len(matched),
+            rel_idf_sum=rel_idf_sum,
+        ):
             eff_score = rel_idf_sum + 0.65 * float(phrase_hits) + (
                 0.45 if (rare_single_hit and phrase_hits == 0 and len(matched) == 1) else 0.0
             )
@@ -1564,12 +1649,29 @@ class AutoOrchestratorMiddleware:
         lora_ids = self.lora_manager.list_lora_ids()
         if tuple(lora_ids) != self._indexed_lora_ids_snapshot:
             self._refresh_lora_idf_index()
+        host_loras = self.lora_manager._host_loras
+        enabled_lora_ids = [
+            lid
+            for lid in lora_ids
+            if self._is_lora_routing_enabled((host_loras.get(lid) or {}).get("metadata") or {})
+        ]
+        if not enabled_lora_ids:
+            return []
         q_tokens = _tokenize_domain_text(query_text)
         q_low = query_text.lower()
-        len_norm = max(0.45, math.sqrt(12.0 / max(12.0, float(len(q_tokens)))))
+        is_long_query = len(q_tokens) > 60
+        if is_long_query:
+            len_norm = max(0.72, (24.0 / max(24.0, float(len(q_tokens)))) ** 0.22)
+        else:
+            len_norm = max(0.45, math.sqrt(12.0 / max(12.0, float(len(q_tokens)))))
         scored = [
-            (lid, self._score_single_lora(lid, q_vec, q_tokens, q_low, len_norm))
-            for lid in lora_ids
+            (
+                lid,
+                self._score_single_lora(
+                    lid, q_vec, q_tokens, q_low, len_norm, is_long_query=is_long_query
+                ),
+            )
+            for lid in enabled_lora_ids
         ]
         scored.sort(key=lambda item: (-item[1], item[0]))
         return scored
@@ -1758,25 +1860,28 @@ class AutoOrchestratorMiddleware:
                 f"Missing required tool stop guard '{_TOOL_CALL_STOP}' in routed stop={stop_list!r}."
             )
 
-    def _select_loras_for_query(self, anchor_content: str) -> tuple[list[str], int, str]:
+    def _select_loras_for_query(
+        self, anchor_content: str
+    ) -> tuple[list[str], int, str, list[str]]:
         lora_scores = self._rank_loras(anchor_content)
         if not lora_scores:
-            return [], 0, self.base_model
+            return [], 0, self.base_model, []
         top_sim = lora_scores[0][1]
         min_score = max(self.lora_min_cosine, 0.55 * top_sim)
         if len(lora_scores) >= 5:
             median_sim = float(np.median([sim for _, sim in lora_scores]))
             min_score = max(min_score, median_sim + 0.12)
-        candidate_loras = [lid for lid, sim in lora_scores if sim >= min_score][:12]
+        qualified_ranked_loras = [lid for lid, sim in lora_scores if sim >= min_score][:24]
+        candidate_loras = qualified_ranked_loras[:12]
         if not candidate_loras:
-            return [], 0, self.base_model
+            return [], 0, self.base_model, []
         selected_loras = self.lora_manager.select_orthogonal_loras(
             candidate_loras, max_k=self.lora_manager.max_k
         )
         if not selected_loras:
-            return [], 0, self.base_model
+            return [], 0, self.base_model, qualified_ranked_loras
         comp = self.lora_manager.get_or_compose(selected_loras)
-        return selected_loras, int(comp["rank"]), str(comp["composite_key"])
+        return selected_loras, int(comp["rank"]), str(comp["composite_key"]), qualified_ranked_loras
 
     def _inject_selected_cartridges(
         self, routed: dict[str, Any], first_user_idx: int, anchor_content: str
@@ -1873,8 +1978,14 @@ class AutoOrchestratorMiddleware:
         if first_user_idx is None:
             raise OrchestratorError("No 'user' role message found for prefix-anchor routing.")
 
-        anchor_content = str(routed["messages"][first_user_idx].get("content", ""))
-        selected_loras, direct_sum_rank, composite_key = self._select_loras_for_query(anchor_content)
+        anchor_content, first_visual = extract_message_text_and_modality(
+            routed["messages"][first_user_idx].get("content", "")
+        )
+        _, any_visual = extract_messages_text_and_modality(routed["messages"], role=None)
+        has_visual_input = first_visual or any_visual
+        selected_loras, direct_sum_rank, composite_key, qualified_ranked_loras = (
+            self._select_loras_for_query(anchor_content)
+        )
         selected_cartridges, top_margin, cart_sha256, prefix_hash, apc_hit = (
             self._inject_selected_cartridges(routed, first_user_idx, anchor_content)
         )
@@ -1884,6 +1995,7 @@ class AutoOrchestratorMiddleware:
         routed["orchestrator_meta"] = {
             "original_model": payload.get("model"),
             "selected_loras": selected_loras,
+            "qualified_ranked_loras": qualified_ranked_loras,
             "direct_sum_rank": direct_sum_rank,
             "selected_cartridges": selected_cartridges,
             "cartridge_margin": round(top_margin, 6),
@@ -1891,6 +2003,7 @@ class AutoOrchestratorMiddleware:
             "first_user_idx": first_user_idx,
             "apc_prefix_hash": prefix_hash,
             "apc_hit": apc_hit,
+            "has_visual_input": has_visual_input,
         }
         self.request_count += 1
         return routed
@@ -2021,4 +2134,6 @@ __all__ = [
     "OrchestratorError",
     "UNIVERSAL_ALLOWED_REASONING_EFFORTS",
     "compose_loras_direct_sum",
+    "extract_message_text_and_modality",
+    "extract_messages_text_and_modality",
 ]

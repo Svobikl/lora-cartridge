@@ -15,6 +15,7 @@ from cartridge_forge.vllm_orchestrator import (
     LRUCompositeLoRAManager,
     _embed_text,
     _prune_noisy_entity_anchors,
+    _tokenize_domain_text,
 )
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -1340,6 +1341,276 @@ def test_swarm_default_reasoning_effort_env_and_invalid_400_across_backends(
             )
             assert st_bad == 400, (model_id, bad_effort, err_bad)
             assert err_bad["error"]["code"] == 400
+
+
+def _build_ir_routing_lora_specs() -> list[dict[str, Any]]:
+    return [
+        {
+            "id": "lora-custom-telemetry",
+            "family_id": 12,
+            "family": "telemetry_observability",
+            "rank": 16,
+            "keywords": ["opentelemetry", "prometheus", "grafana", "distributed tracing"],
+            "centroid": _embed_text("opentelemetry prometheus grafana distributed tracing", dim=1024),
+        },
+        {
+            "id": "lora-custom-bio",
+            "family_id": 13,
+            "family": "molecular_biology",
+            "rank": 16,
+            "keywords": ["crispr", "cas9", "transcription", "ribosome"],
+            "centroid": _embed_text("crispr cas9 transcription ribosome", dim=1024),
+        },
+        {
+            "id": "lora-custom-rust",
+            "family_id": 2,
+            "family": "rust_systems",
+            "rank": 16,
+            "keywords": ["tokio", "borrow_checker", "lifetime", "async_trait"],
+            "centroid": _embed_text("tokio borrow_checker lifetime async_trait", dim=1024),
+        },
+        {
+            "id": "lora-custom-sql",
+            "family_id": 3,
+            "family": "postgres_internals",
+            "rank": 16,
+            "keywords": ["mvcc", "wal", "btree", "vacuum"],
+            "centroid": _embed_text("mvcc wal btree vacuum", dim=1024),
+        },
+        {
+            "id": "lora-custom-k8s",
+            "family_id": 4,
+            "family": "kubernetes_mesh",
+            "rank": 16,
+            "keywords": ["envoy", "kubelet", "etcd", "ingress"],
+            "centroid": _embed_text("envoy kubelet etcd ingress", dim=1024),
+        },
+        {
+            "id": "lora-custom-crypto",
+            "family_id": 5,
+            "family": "post_quantum_crypto",
+            "rank": 16,
+            "keywords": ["kyber", "dilithium", "lattice", "sphincs"],
+            "centroid": _embed_text("kyber dilithium lattice sphincs", dim=1024),
+        },
+    ]
+
+
+def _make_filler_prose(n_tokens: int) -> str:
+    # Distinct neutral English words outside every LoRA keyword vocabulary
+    words = [f"neutralword{i}" for i in range(n_tokens)]
+    return " ".join(words)
+
+
+def test_long_prompt_multi_keyword_domain_signal_activates_lora() -> None:
+    """M4: 120-400 token prompt with phrase hit or >=2 matched tokens (rel_idf>=0.85) clears 0.32."""
+    mgr = LRUCompositeLoRAManager(lora_specs=_build_ir_routing_lora_specs(), max_cpu_loras=16)
+    orch = AutoOrchestratorMiddleware(lora_manager=mgr, cartridge_specs=[], lora_min_cosine=0.32)
+
+    filler = _make_filler_prose(150)
+    # Case 1: phrase_hits >= 1 ("distributed tracing") + domain tokens
+    prompt_phrase = f"{filler} please instrument opentelemetry distributed tracing and telemetry across our backend services"
+    assert 120 <= len(_tokenize_domain_text(prompt_phrase)) <= 400
+    routed_phrase = orch.route_chat_request(
+        {"model": "auto", "messages": [{"role": "user", "content": prompt_phrase}]}
+    )
+    scores_phrase = dict(orch._rank_loras(prompt_phrase))
+    assert scores_phrase["lora-custom-telemetry"] >= 0.32
+    assert "lora-custom-telemetry" in routed_phrase["orchestrator_meta"]["selected_loras"]
+
+    # Case 2: matched >= 2 and rel_idf_sum >= 0.85 without exact phrase hit
+    prompt_multi = f"{filler} configure opentelemetry exporters together with prometheus scraping"
+    assert 120 <= len(_tokenize_domain_text(prompt_multi)) <= 400
+    routed_multi = orch.route_chat_request(
+        {"model": "auto", "messages": [{"role": "user", "content": prompt_multi}]}
+    )
+    scores_multi = dict(orch._rank_loras(prompt_multi))
+    assert scores_multi["lora-custom-telemetry"] >= 0.32
+    assert "lora-custom-telemetry" in routed_multi["orchestrator_meta"]["selected_loras"]
+
+
+def test_long_prompt_isolated_rare_token_blocked_by_precision_gate() -> None:
+    """M5: Long prose (>60 tokens) with 1 isolated rare non-phrase token does not boost/trigger."""
+    mgr = LRUCompositeLoRAManager(lora_specs=_build_ir_routing_lora_specs(), max_cpu_loras=16)
+    # Use 0.20 min_cosine as well as 0.32 to verify boost itself is suppressed (not merely masked)
+    orch = AutoOrchestratorMiddleware(lora_manager=mgr, cartridge_specs=[], lora_min_cosine=0.20)
+
+    filler = _make_filler_prose(90)
+    baseline_prompt = f"{filler} describe general travel plans for next summer"
+    isolated_prompt = f"{filler} describe general travel plans mentioning crispr once"
+    assert len(_tokenize_domain_text(isolated_prompt)) > 60
+
+    baseline_score = dict(orch._rank_loras(baseline_prompt))["lora-custom-bio"]
+    isolated_score = dict(orch._rank_loras(isolated_prompt))["lora-custom-bio"]
+    assert isolated_score < 0.20
+    assert isolated_score <= baseline_score + 0.05
+
+    routed = orch.route_chat_request(
+        {"model": "auto", "messages": [{"role": "user", "content": isolated_prompt}]}
+    )
+    assert "lora-custom-bio" not in routed["orchestrator_meta"]["selected_loras"]
+    assert "lora-custom-bio" not in routed["orchestrator_meta"]["qualified_ranked_loras"]
+
+
+def test_short_prompt_single_rare_token_triggers_as_before() -> None:
+    """M6: Short prompt (<=60 tokens) with 1 rare high-IDF token (>=0.88 rel IDF) still triggers."""
+    mgr = LRUCompositeLoRAManager(lora_specs=_build_ir_routing_lora_specs(), max_cpu_loras=16)
+    orch = AutoOrchestratorMiddleware(lora_manager=mgr, cartridge_specs=[], lora_min_cosine=0.32)
+
+    short_prompt = "Explain crispr mechanism"
+    assert len(_tokenize_domain_text(short_prompt)) <= 60
+    routed = orch.route_chat_request(
+        {"model": "auto", "messages": [{"role": "user", "content": short_prompt}]}
+    )
+    assert "lora-custom-bio" in routed["orchestrator_meta"]["selected_loras"]
+    assert "lora-custom-bio" in routed["orchestrator_meta"]["qualified_ranked_loras"]
+
+
+def test_routing_enabled_false_excluded_from_idf_and_rank_but_in_list_lora_ids(
+    tmp_path: Path,
+) -> None:
+    """M7: routing_enabled=false keeps list_lora_ids() count but excludes from IDF, _rank_loras, routing."""
+    import json
+
+    specs = [
+        {
+            "id": "lora-retired-legacy",
+            "family_id": 12,
+            "family": "telemetry_observability",
+            "rank": 16,
+            "keywords": ["opentelemetry", "prometheus", "grafana"],
+            "routing_enabled": False,
+            "superseded_by": "lora-active-modern",
+            "centroid": _embed_text("opentelemetry prometheus grafana", dim=1024),
+        },
+        {
+            "id": "lora-active-modern",
+            "family_id": 12,
+            "family": "telemetry_observability",
+            "rank": 16,
+            "keywords": ["opentelemetry", "prometheus", "grafana"],
+            "centroid": _embed_text("opentelemetry prometheus grafana", dim=1024),
+        },
+    ]
+    mgr = LRUCompositeLoRAManager(lora_specs=specs, max_cpu_loras=16)
+    orch = AutoOrchestratorMiddleware(lora_manager=mgr, cartridge_specs=[], lora_min_cosine=0.25)
+
+    assert set(mgr.list_lora_ids()) == {"lora-retired-legacy", "lora-active-modern"}
+    assert "lora-retired-legacy" not in orch._lora_lex_meta
+    assert "lora-active-modern" in orch._lora_lex_meta
+
+    query = "Configure opentelemetry and prometheus metrics in grafana"
+    ranked_ids = [lid for lid, _ in orch._rank_loras(query)]
+    assert "lora-retired-legacy" not in ranked_ids
+    assert "lora-active-modern" in ranked_ids
+
+    routed = orch.route_chat_request(
+        {"model": "auto", "messages": [{"role": "user", "content": query}]}
+    )
+    meta = routed["orchestrator_meta"]
+    assert "lora-retired-legacy" not in meta["selected_loras"]
+    assert "lora-retired-legacy" not in meta["qualified_ranked_loras"]
+    assert "lora-active-modern" in meta["selected_loras"]
+
+    # Also verify forwarding via load_swarm_gateway_from_index in swarm_trainer.py
+    idx_file = tmp_path / "swarm_index_test.json"
+    idx_payload = {
+        "loras": [
+            {
+                "id": "lora-retired-legacy",
+                "family_id": 12,
+                "family": "telemetry_observability",
+                "rank": 16,
+                "keywords": ["opentelemetry", "prometheus", "grafana"],
+                "routing_enabled": False,
+                "superseded_by": "lora-active-modern",
+                "centroid": _embed_text("opentelemetry prometheus grafana", dim=1024).tolist(),
+            },
+            {
+                "id": "lora-active-modern",
+                "family_id": 12,
+                "family": "telemetry_observability",
+                "rank": 16,
+                "keywords": ["opentelemetry", "prometheus", "grafana"],
+                "centroid": _embed_text("opentelemetry prometheus grafana", dim=1024).tolist(),
+            },
+        ],
+        "cartridges": [],
+    }
+    idx_file.write_text(json.dumps(idx_payload), encoding="utf-8")
+    gw = load_swarm_gateway_from_index(
+        swarm_index_path=idx_file,
+        qwen_backend_url="http://127.0.0.1:8080",
+        inkling_backend_url="http://127.0.0.1:8081",
+    )
+    assert gw.orchestrator.lora_manager.list_lora_ids() == [
+        "lora-retired-legacy",
+        "lora-active-modern",
+    ]
+    retired_meta = gw.orchestrator.lora_manager._host_loras["lora-retired-legacy"]["metadata"]
+    assert retired_meta.get("routing_enabled") is False
+    assert retired_meta.get("superseded_by") == "lora-active-modern"
+    assert "lora-retired-legacy" not in gw.orchestrator._lora_lex_meta
+    assert "lora-retired-legacy" not in dict(gw.orchestrator._rank_loras(query))
+    routed_gw = gw.orchestrator.route_chat_request(
+        {"model": "auto", "messages": [{"role": "user", "content": query}]}
+    )
+    assert "lora-retired-legacy" not in routed_gw["orchestrator_meta"]["selected_loras"]
+    assert "lora-retired-legacy" not in routed_gw["orchestrator_meta"]["qualified_ranked_loras"]
+    assert "lora-active-modern" in routed_gw["orchestrator_meta"]["selected_loras"]
+
+
+def test_qualified_ranked_loras_emitted_ordered_and_capped_at_24() -> None:
+    """route_chat_request emits orchestrator_meta['qualified_ranked_loras'] sorted desc and capped at 24."""
+    specs = []
+    for i in range(30):
+        kw = ["kubernetes", "envoy"] + ([f"extra{i}"] if i < 15 else [])
+        specs.append(
+            {
+                "id": f"lora-pool-{i:02d}",
+                "family_id": 4,
+                "family": "kubernetes_mesh",
+                "rank": 16,
+                "keywords": kw,
+                "centroid": _embed_text(" ".join(kw), dim=1024),
+            }
+        )
+    # Include unrelated background LoRAs so median_sim stays near baseline (~0.0)
+    for j in range(35):
+        bg_kw = [f"botany{j}", f"gastronomy{j}"]
+        specs.append(
+            {
+                "id": f"lora-bg-{j:02d}",
+                "family_id": 7,
+                "family": "unrelated_background",
+                "rank": 16,
+                "keywords": bg_kw,
+                "centroid": _embed_text(" ".join(bg_kw), dim=1024),
+            }
+        )
+    mgr = LRUCompositeLoRAManager(lora_specs=specs, max_cpu_loras=72, max_k=2)
+    orch = AutoOrchestratorMiddleware(lora_manager=mgr, cartridge_specs=[], lora_min_cosine=0.25)
+
+    query = "Deploy kubernetes cluster with envoy service mesh"
+    routed = orch.route_chat_request(
+        {"model": "auto", "messages": [{"role": "user", "content": query}]}
+    )
+    qualified = routed["orchestrator_meta"]["qualified_ranked_loras"]
+    assert isinstance(qualified, list)
+    assert len(qualified) == 24
+    ranked = orch._rank_loras(query)
+    score_map = dict(ranked)
+    assert [score_map[lid] for lid in qualified] == sorted(
+        (score_map[lid] for lid in qualified), reverse=True
+    )
+    assert qualified == [lid for lid, _ in ranked[:24]]
+
+    # Empty / no-match case yields empty list
+    routed_empty = orch.route_chat_request(
+        {"model": "auto", "messages": [{"role": "user", "content": "completely unrelated cooking recipe"}]}
+    )
+    assert routed_empty["orchestrator_meta"]["qualified_ranked_loras"] == []
+
 
 
 

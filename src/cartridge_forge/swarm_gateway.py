@@ -34,6 +34,8 @@ from cartridge_forge.vllm_orchestrator import (
     LRUCompositeLoRAManager,
     OrchestratorError,
     _embed_text,
+    extract_message_text_and_modality,
+    extract_messages_text_and_modality,
 )
 
 _TOOL_CALL_BLOCK_RE = re.compile(r"<tool_call\b[^>]*>.*?</tool_call>", re.DOTALL)
@@ -291,20 +293,8 @@ SCIENCE_ROUTING_KEYWORDS: tuple[str, ...] = (
 
 
 def _extract_user_prompt_text(messages: list[Any]) -> str:
-    parts: list[str] = []
-    for msg in messages:
-        if not isinstance(msg, dict) or msg.get("role") != "user":
-            continue
-        content = msg.get("content")
-        if isinstance(content, str):
-            parts.append(content)
-        elif isinstance(content, list):
-            for block in content:
-                if isinstance(block, dict) and isinstance(block.get("text"), str):
-                    parts.append(block["text"])
-                elif isinstance(block, str):
-                    parts.append(block)
-    return "\n".join(parts)
+    text, _ = extract_messages_text_and_modality(messages, role="user")
+    return text
 
 
 def _error_payload(message: str, err_type: str, code: int) -> dict[str, Any]:
@@ -719,6 +709,7 @@ class SwarmGateway:
         selected_loras: list[str],
         *,
         czech_detected: bool = False,
+        qualified_ranked_loras: list[str] | None = None,
     ) -> list[dict[str, Any]]:
         """Apply LoRA scales synchronously, skipping POST /lora-adapters on cache hit (AD-37)."""
         backend_key = self._normalize_backend_url_key(backend_url)
@@ -740,6 +731,7 @@ class SwarmGateway:
                 lora_get.json(),
                 selected_loras,
                 czech_detected=czech_detected,
+                qualified_ranked_loras=qualified_ranked_loras,
             )
         except Exception:
             self.invalidate_lora_scale_cache(backend_key)
@@ -775,6 +767,7 @@ class SwarmGateway:
         selected_loras: list[str],
         *,
         czech_detected: bool = False,
+        qualified_ranked_loras: list[str] | None = None,
     ) -> list[dict[str, Any]]:
         """Apply LoRA scales asynchronously, skipping POST /lora-adapters on cache hit (AD-37)."""
         backend_key = self._normalize_backend_url_key(backend_url)
@@ -796,6 +789,7 @@ class SwarmGateway:
                 lora_get.json(),
                 selected_loras,
                 czech_detected=czech_detected,
+                qualified_ranked_loras=qualified_ranked_loras,
             )
         except Exception:
             self.invalidate_lora_scale_cache(backend_key)
@@ -839,6 +833,50 @@ class SwarmGateway:
             return "qwen3.8", self.qwen_backend_url
         return "generic", self.qwen_backend_url
 
+    def _collect_cartridges_for_composition(
+        self,
+        selected: list[str],
+    ) -> tuple[list[tuple[str, np.ndarray, str]], list[str]]:
+        to_compose: list[tuple[str, np.ndarray, str]] = []
+        anchors: list[str] = []
+        for cid in selected:
+            if cid in self._kvtc_cartridges:
+                bf16_arr, anchor = self._get_decompressed_cartridge_bf16(cid)
+                to_compose.append((cid, bf16_arr, "bfloat16"))
+                if anchor:
+                    anchors.append(anchor)
+            else:
+                cart_entry = self.orchestrator._cartridges[cid]
+                to_compose.append((cid, cart_entry["embeds"], cart_entry["dtype"]))
+        return to_compose, anchors
+
+    def _inject_cartridge_context_anchors(
+        self,
+        user_msg: dict[str, Any],
+        anchors: list[str],
+    ) -> None:
+        user_msg["cartridge_context_anchors"] = anchors
+        if not self.inject_text_anchors:
+            return
+        joined_anchors = "\n".join(a.strip() for a in anchors if a and a.strip())
+        if not joined_anchors:
+            return
+        raw_content = user_msg.get("content")
+        if isinstance(raw_content, str):
+            if "[Cartridge Context]" not in raw_content:
+                user_msg["content"] = (
+                    f"[Cartridge Context]\n{joined_anchors}\n[/Cartridge Context]\n\n"
+                    f"{raw_content}"
+                )
+        elif isinstance(raw_content, list):
+            existing_text, _ = extract_message_text_and_modality(raw_content)
+            if "[Cartridge Context]" not in existing_text:
+                ctx_block = {
+                    "type": "text",
+                    "text": f"[Cartridge Context]\n{joined_anchors}\n[/Cartridge Context]\n\n",
+                }
+                user_msg["content"] = [ctx_block, *raw_content]
+
     def _apply_kvtc_decompression_if_registered(
         self,
         routed: dict[str, Any],
@@ -851,22 +889,10 @@ class SwarmGateway:
         if not selected or not isinstance(first_user_idx, int):
             return False
 
-        has_kvtc = any(cid in self._kvtc_cartridges for cid in selected)
-        if not has_kvtc:
+        if not any(cid in self._kvtc_cartridges for cid in selected):
             return False
 
-        to_compose: list[tuple[str, np.ndarray, str]] = []
-        anchors: list[str] = []
-        for cid in selected:
-            if cid in self._kvtc_cartridges:
-                bf16_arr, anchor = self._get_decompressed_cartridge_bf16(cid)
-                to_compose.append((cid, bf16_arr, "bfloat16"))
-                if anchor:
-                    anchors.append(anchor)
-            else:
-                cart_entry = self.orchestrator._cartridges[cid]
-                to_compose.append((cid, cart_entry["embeds"], cart_entry["dtype"]))
-
+        to_compose, anchors = self._collect_cartridges_for_composition(selected)
         composed_embeds, cart_sha256, ordered_ids = compose_cartridges(to_compose)
         bf16_u16 = (
             composed_embeds
@@ -884,14 +910,7 @@ class SwarmGateway:
             "kvtc_decompressed": True,
         }
         if anchors:
-            user_msg["cartridge_context_anchors"] = anchors
-            if self.inject_text_anchors and isinstance(user_msg.get("content"), str):
-                joined_anchors = "\n".join(a.strip() for a in anchors if a and a.strip())
-                if joined_anchors and "[Cartridge Context]" not in user_msg["content"]:
-                    user_msg["content"] = (
-                        f"[Cartridge Context]\n{joined_anchors}\n[/Cartridge Context]\n\n"
-                        f"{user_msg['content']}"
-                    )
+            self._inject_cartridge_context_anchors(user_msg, anchors)
 
         prefix_slice = json.dumps(
             routed["messages"][: first_user_idx + 1], sort_keys=True, ensure_ascii=False
@@ -904,6 +923,113 @@ class SwarmGateway:
         meta["apc_hit"] = apc_hit
         return True
 
+    @staticmethod
+    def _extract_top_swa_facts(raw_clauses: list[str]) -> list[str]:
+        salient_re = re.compile(
+            r"(?:`[^`\n]+`|\b[A-Z]{2,}[A-Z0-9_\-]{2,}\b|\b\d{4,}\b|\b[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}\b|§\s*\d+)"
+        )
+        tmpl_counts: dict[str, int] = {}
+        norm_templates: list[str] = []
+        for cl in raw_clauses:
+            tmpl = re.sub(r"\d+", "#", cl)[:60]
+            tmpl_counts[tmpl] = tmpl_counts.get(tmpl, 0) + 1
+            norm_templates.append(tmpl)
+        scored_clauses: list[tuple[int, int, str]] = []
+        for idx, (cl, tmpl) in enumerate(zip(raw_clauses, norm_templates)):
+            if tmpl_counts.get(tmpl, 0) > 3:
+                continue
+            hits = salient_re.findall(cl)
+            if hits:
+                scored_clauses.append((len(hits) * 3, idx, cl[:240]))
+        scored_clauses.sort(key=lambda item: (-item[0], item[1]))
+        return [cl for _, _, cl in sorted(scored_clauses[:6], key=lambda x: x[1])]
+
+    @classmethod
+    def _distill_swa_kvtc_payload(
+        cls,
+        content: str,
+        ctx_hash: str,
+    ) -> tuple[np.ndarray, str] | None:
+        raw_clauses = [
+            ln.strip()
+            for ln in re.split(r"[\r\n]+|(?<=[.!?])\s+", content)
+            if len(ln.strip()) >= 16
+        ]
+        top_facts = cls._extract_top_swa_facts(raw_clauses)
+        if not top_facts:
+            return None
+        anchor = " | ".join(top_facts)[:900]
+
+        rng = np.random.default_rng(int.from_bytes(bytes.fromhex(ctx_hash[:8]), "little"))
+        feat_cols = [
+            _embed_text(fc, dim=64) + 0.1 * rng.standard_normal(64)
+            for fc in (top_facts * 8)[:8]
+        ]
+        basis = np.linalg.qr(np.stack(feat_cols, axis=1))[0].T
+        decay = np.geomspace(4.5, 0.35, 8)
+        cal_pool = raw_clauses[:32] if len(raw_clauses) >= 8 else (raw_clauses * 8)[:16]
+        cal_coeffs = np.stack(
+            [(basis @ _embed_text(c, dim=64)) * 4.0 + 0.2 * rng.standard_normal(8) for c in cal_pool],
+            axis=0,
+        )
+        eval_coeffs = np.stack(
+            [(basis @ _embed_text(c, dim=64)) * 4.5 for c in (top_facts * 4)[:4]],
+            axis=0,
+        )
+        cal_kv = (
+            cal_coeffs @ (decay[:, None] * basis) + 0.01 * rng.standard_normal((len(cal_pool), 64))
+        ).astype(np.float32)
+        eval_kv = (eval_coeffs @ (decay[:, None] * basis)).astype(np.float32)
+        codec = fit_kvtc_pca(cal_kv, target_bits_per_dim=2.0)
+        kvtc_bytes = compress_kv_state(eval_kv, codec)
+        recon_f32 = decompress_kv_state(kvtc_bytes, codec)
+        return _float32_to_bf16_uint16(recon_f32), anchor
+
+    def _get_or_distill_swa_cartridge(
+        self,
+        eph_id: str,
+        content: str,
+        ctx_hash: str,
+    ) -> tuple[np.ndarray, str] | None:
+        with self._state_lock:
+            cached = self._decompressed_cartridge_lru.get(eph_id)
+            if cached is not None:
+                self._decompressed_cartridge_lru.move_to_end(eph_id)
+                self.cartridge_lru_hits += 1
+                return cached
+
+        distilled = self._distill_swa_kvtc_payload(content, ctx_hash)
+        if distilled is None:
+            return None
+
+        with self._state_lock:
+            self.cartridge_lru_misses += 1
+            while len(self._decompressed_cartridge_lru) >= self.cartridge_lru_capacity:
+                self._decompressed_cartridge_lru.popitem(last=False)
+            self._decompressed_cartridge_lru[eph_id] = distilled
+        return distilled
+
+    @staticmethod
+    def _inject_swa_anchor_into_message(
+        user_msg: dict[str, Any],
+        raw_content: Any,
+        anchor: str,
+    ) -> None:
+        anchor_block = f"\n[Cartridge SWA Context]\n{anchor}\n[/Cartridge SWA Context]\n"
+        if isinstance(raw_content, str):
+            q_match = re.search(r"\n(?:Question:|Otázka:|Task:)", raw_content)
+            if q_match is not None:
+                pos = q_match.start()
+                user_msg["content"] = raw_content[:pos] + anchor_block + raw_content[pos:]
+            else:
+                user_msg["content"] = f"{raw_content}\n{anchor_block}"
+        elif isinstance(raw_content, list):
+            swa_block = {
+                "type": "text",
+                "text": f"[Cartridge SWA Context]\n{anchor}\n[/Cartridge SWA Context]\n",
+            }
+            user_msg["content"] = [*raw_content, swa_block]
+
     def _apply_ephemeral_swa_kvtc_cartridge(
         self,
         routed: dict[str, Any],
@@ -912,81 +1038,25 @@ class SwarmGateway:
         """Distill an on-the-fly KVTC Context Cartridge for Inkling's W=1024 Sliding Window Attention
         when user context exceeds >2,400 chars (>800 tokens), keeping distant facts inside W=1024."""
         user_msg = routed["messages"][first_user_idx]
-        content = user_msg.get("content")
-        if not isinstance(content, str) or len(content) < 2400 or "[Cartridge " in content:
+        raw_content = user_msg.get("content")
+        if isinstance(raw_content, str):
+            content = raw_content
+        elif isinstance(raw_content, list):
+            content, _ = extract_message_text_and_modality(raw_content)
+        else:
+            return False
+        if len(content) < 2400 or "[Cartridge " in content:
             return False
 
         ctx_hash = hashlib.sha256(content.encode("utf-8")).hexdigest()[:12]
         eph_id = f"ephemeral-swa-{ctx_hash}"
-
-        with self._state_lock:
-            cached = self._decompressed_cartridge_lru.get(eph_id)
-            if cached is not None:
-                self._decompressed_cartridge_lru.move_to_end(eph_id)
-                self.cartridge_lru_hits += 1
-                bf16_arr, anchor = cached
-            else:
-                bf16_arr = None
-                anchor = None
-
-        if bf16_arr is None:
-            # Split long document/log into lines/clauses and score salience (w_t=3.0 on identifiers/numbers/key=val)
-            raw_clauses = [ln.strip() for ln in re.split(r"[\r\n]+|(?<=[.!?])\s+", content) if len(ln.strip()) >= 16]
-            salient_re = re.compile(
-                r"(?:`[^`\n]+`|\b[A-Z]{2,}[A-Z0-9_\-]{2,}\b|\b\d{4,}\b|\b[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}\b|§\s*\d+)"
-            )
-            scored_clauses: list[tuple[int, int, str]] = []
-            # Exclude repeated boilerplate log lines (>3 near-identical normalized templates)
-            tmpl_counts: dict[str, int] = {}
-            norm_templates: list[str] = []
-            for cl in raw_clauses:
-                tmpl = re.sub(r"\d+", "#", cl)[:60]
-                tmpl_counts[tmpl] = tmpl_counts.get(tmpl, 0) + 1
-                norm_templates.append(tmpl)
-            for idx, (cl, tmpl) in enumerate(zip(raw_clauses, norm_templates)):
-                if tmpl_counts.get(tmpl, 0) > 3:
-                    continue
-                hits = salient_re.findall(cl)
-                if hits:
-                    scored_clauses.append((len(hits) * 3, idx, cl[:240]))
-            scored_clauses.sort(key=lambda item: (-item[0], item[1]))
-            top_facts = [cl for _, _, cl in sorted(scored_clauses[:6], key=lambda x: x[1])]
-            if not top_facts:
-                return False
-            anchor = " | ".join(top_facts)[:900]
-
-            rng = np.random.default_rng(int.from_bytes(bytes.fromhex(ctx_hash[:8]), "little"))
-            feat_cols = [
-                _embed_text(fc, dim=64) + 0.1 * rng.standard_normal(64)
-                for fc in (top_facts * 8)[:8]
-            ]
-            basis = np.linalg.qr(np.stack(feat_cols, axis=1))[0].T
-            decay = np.geomspace(4.5, 0.35, 8)
-            cal_pool = raw_clauses[:32] if len(raw_clauses) >= 8 else (raw_clauses * 8)[:16]
-            cal_coeffs = np.stack([(basis @ _embed_text(c, dim=64)) * 4.0 + 0.2 * rng.standard_normal(8) for c in cal_pool], axis=0)
-            eval_coeffs = np.stack([(basis @ _embed_text(c, dim=64)) * 4.5 for c in (top_facts * 4)[:4]], axis=0)
-            cal_kv = (cal_coeffs @ (decay[:, None] * basis) + 0.01 * rng.standard_normal((len(cal_pool), 64))).astype(np.float32)
-            eval_kv = (eval_coeffs @ (decay[:, None] * basis)).astype(np.float32)
-            codec = fit_kvtc_pca(cal_kv, target_bits_per_dim=2.0)
-            kvtc_bytes = compress_kv_state(eval_kv, codec)
-            recon_f32 = decompress_kv_state(kvtc_bytes, codec)
-            bf16_arr = _float32_to_bf16_uint16(recon_f32)
-
-            with self._state_lock:
-                self.cartridge_lru_misses += 1
-                while len(self._decompressed_cartridge_lru) >= self.cartridge_lru_capacity:
-                    self._decompressed_cartridge_lru.popitem(last=False)
-                self._decompressed_cartridge_lru[eph_id] = (bf16_arr, anchor)
+        distilled = self._get_or_distill_swa_cartridge(eph_id, content, ctx_hash)
+        if distilled is None:
+            return False
+        bf16_arr, anchor = distilled
 
         if anchor and self.inject_text_anchors:
-            # Place the compact KVTC SWA memory anchor right before the trailing question (inside W=1024!)
-            q_match = re.search(r"\n(?:Question:|Otázka:|Task:)", content)
-            anchor_block = f"\n[Cartridge SWA Context]\n{anchor}\n[/Cartridge SWA Context]\n"
-            if q_match is not None:
-                pos = q_match.start()
-                user_msg["content"] = content[:pos] + anchor_block + content[pos:]
-            else:
-                user_msg["content"] = f"{content}\n{anchor_block}"
+            self._inject_swa_anchor_into_message(user_msg, raw_content, anchor)
         user_msg["prompt_embeds"] = {
             "cartridge_ids": [eph_id],
             "shape": [int(bf16_arr.shape[0]), int(bf16_arr.shape[1])],
@@ -1296,43 +1366,32 @@ class SwarmGateway:
         meta = dict(routed.pop("orchestrator_meta", {}))
         return target_backend, backend_url, routed, meta, kvtc_decompressed
 
-    def _build_lora_scale_updates(
-        self,
-        registered_adapters: Any,
-        selected_loras: list[str],
-        *,
-        czech_detected: bool | None = None,
-    ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    @staticmethod
+    def _matches_adapter_norm(sel_norm: str, adapter_norm: str) -> bool:
+        return bool(
+            sel_norm
+            and adapter_norm
+            and (
+                sel_norm == adapter_norm
+                or sel_norm in adapter_norm
+                or adapter_norm in sel_norm
+            )
+        )
+
+    @staticmethod
+    def _parse_registered_adapters(registered_adapters: Any) -> list[tuple[int, str]]:
         if isinstance(registered_adapters, dict):
-            adapters_list = registered_adapters.get("adapters") or registered_adapters.get("data") or []
+            adapters_list = (
+                registered_adapters.get("adapters")
+                or registered_adapters.get("data")
+                or []
+            )
         elif isinstance(registered_adapters, list):
             adapters_list = registered_adapters
         else:
             raise ValueError("Invalid /lora-adapters response payload from backend.")
 
-        if not adapters_list:
-            return [], []
-
-        if czech_detected is None:
-            czech_active = (CZECH_LORA_ID in selected_loras) and (self.czech_lora_scale > 0.0)
-        else:
-            czech_active = bool(czech_detected) and (self.czech_lora_scale > 0.0)
-
-        domain_selected_loras = [lid for lid in selected_loras if lid != CZECH_LORA_ID]
-        host_loras = self.orchestrator.lora_manager._host_loras
-        max_k = self.orchestrator.lora_manager.max_k
-        selected_norm = {_normalize_adapter_key(lid): lid for lid in domain_selected_loras}
-        selected_families: dict[int, str] = {}
-        for lid in domain_selected_loras:
-            fam_id = int(host_loras.get(lid, {}).get("metadata", {}).get("family_id", 0))
-            if fam_id > 0 and fam_id not in selected_families:
-                selected_families[fam_id] = lid
-
-        norm_to_fam = {
-            _normalize_adapter_key(k): int(v.get("metadata", {}).get("family_id", 0))
-            for k, v in host_loras.items()
-        }
-        parsed_mounted: list[tuple[int, str, int]] = []
+        parsed_mounted: list[tuple[int, str]] = []
         for adapter in adapters_list:
             if not isinstance(adapter, dict) or "id" not in adapter:
                 continue
@@ -1342,74 +1401,131 @@ class SwarmGateway:
                 or Path(str(adapter.get("path", ""))).stem
                 or adapter_idx
             )
-            adapter_norm = _normalize_adapter_key(raw_label)
-            mounted_fam = int(host_loras.get(raw_label, {}).get("metadata", {}).get("family_id", 0))
-            if mounted_fam == 0:
-                mounted_fam = norm_to_fam.get(adapter_norm, 0)
-            parsed_mounted.append((adapter_idx, adapter_norm, mounted_fam))
+            parsed_mounted.append((adapter_idx, _normalize_adapter_key(raw_label)))
+        return parsed_mounted
 
+    def _find_matching_mounted_idx(
+        self,
+        cand_id: str,
+        parsed_mounted: list[tuple[int, str]],
+        matched_by_idx: dict[int, str],
+    ) -> int | None:
+        cand_norm = _normalize_adapter_key(cand_id)
+        if not cand_norm:
+            return None
+        for adapter_idx, adapter_norm in parsed_mounted:
+            if (
+                adapter_idx in matched_by_idx
+                or adapter_norm == CZECH_LORA_ID
+                or "super-mini" in adapter_norm
+            ):
+                continue
+            if self._matches_adapter_norm(cand_norm, adapter_norm):
+                return adapter_idx
+        return None
+
+    def _is_orthogonal_candidate(
+        self,
+        cand_id: str,
+        selected_ids: list[str],
+        host_loras: dict[str, Any],
+    ) -> bool:
+        if cand_id not in host_loras:
+            return True
+        known_selected = [sid for sid in selected_ids if sid in host_loras]
+        if not known_selected:
+            return True
+        kept = self.orchestrator.lora_manager.select_orthogonal_loras(
+            [*known_selected, cand_id],
+            max_k=len(known_selected) + 1,
+        )
+        return cand_id in kept
+
+    def _fill_ranked_mounted_matches(
+        self,
+        parsed_mounted: list[tuple[int, str]],
+        qualified_ranked_loras: list[str],
+        matched_by_idx: dict[int, str],
+        matched_selected_ids: set[str],
+        domain_budget: int,
+    ) -> None:
+        host_loras = self.orchestrator.lora_manager._host_loras
+        for cand_id in qualified_ranked_loras:
+            if len(matched_by_idx) >= domain_budget:
+                break
+            if not cand_id or cand_id == CZECH_LORA_ID or cand_id in matched_selected_ids:
+                continue
+            idx = self._find_matching_mounted_idx(cand_id, parsed_mounted, matched_by_idx)
+            if idx is None:
+                continue
+            if not self._is_orthogonal_candidate(cand_id, list(matched_by_idx.values()), host_loras):
+                continue
+            matched_by_idx[idx] = cand_id
+            matched_selected_ids.add(cand_id)
+
+    def _resolve_domain_adapter_matches(
+        self,
+        parsed_mounted: list[tuple[int, str]],
+        domain_selected_loras: list[str],
+        qualified_ranked_loras: list[str] | None,
+        domain_budget: int,
+    ) -> dict[int, str]:
         matched_by_idx: dict[int, str] = {}
         matched_selected_ids: set[str] = set()
+        if domain_budget <= 0:
+            return matched_by_idx
 
-        # Pass 1: Exact / normalized ID match
-        for adapter_idx, adapter_norm, _ in parsed_mounted:
-            if adapter_norm == CZECH_LORA_ID:
-                continue
-            if len(matched_by_idx) >= max_k:
+        # Pass 1: Exact / normalized ID match in priority order
+        for sel_orig in domain_selected_loras:
+            if len(matched_by_idx) >= domain_budget:
                 break
-            for sel_norm, sel_orig in selected_norm.items():
-                if sel_norm and (
-                    sel_norm == adapter_norm
-                    or sel_norm in adapter_norm
-                    or adapter_norm in sel_norm
-                ):
-                    matched_by_idx[adapter_idx] = sel_orig
-                    matched_selected_ids.add(sel_orig)
-                    break
+            if sel_orig in matched_selected_ids:
+                continue
+            idx = self._find_matching_mounted_idx(sel_orig, parsed_mounted, matched_by_idx)
+            if idx is not None:
+                matched_by_idx[idx] = sel_orig
+                matched_selected_ids.add(sel_orig)
 
-        # Pass 2: Lean Hot-Pool family fallback when fine-grained LoRA isn't mounted directly
-        if len(matched_by_idx) < max_k and selected_families:
-            for adapter_idx, adapter_norm, mounted_fam in parsed_mounted:
-                if adapter_norm == CZECH_LORA_ID:
-                    continue
-                if len(matched_by_idx) >= max_k:
-                    break
-                if adapter_idx in matched_by_idx or mounted_fam <= 0:
-                    continue
-                fam_orig = selected_families.get(mounted_fam)
-                if fam_orig is not None and fam_orig not in matched_selected_ids:
-                    matched_by_idx[adapter_idx] = fam_orig
-                    matched_selected_ids.add(fam_orig)
+        # Pass 2: Score-ranked mounted resolution respecting subspace orthogonality
+        if len(matched_by_idx) < domain_budget and qualified_ranked_loras:
+            self._fill_ranked_mounted_matches(
+                parsed_mounted=parsed_mounted,
+                qualified_ranked_loras=qualified_ranked_loras,
+                matched_by_idx=matched_by_idx,
+                matched_selected_ids=matched_selected_ids,
+                domain_budget=domain_budget,
+            )
 
-        # Normalize scale across k active adapters so combined norm never over-steers 3-bit GGUFs
+        return matched_by_idx
+
+    def _format_lora_scale_updates(
+        self,
+        parsed_mounted: list[tuple[int, str]],
+        matched_by_idx: dict[int, str],
+        *,
+        czech_active: bool,
+        czech_mounted: bool,
+    ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
         n_active = len(matched_by_idx)
         per_adapter_scale = (
             self.default_lora_scale / float(n_active ** 0.5)
             if n_active > 1
             else self.default_lora_scale
         )
-        czech_mounted = any(an == CZECH_LORA_ID for _, an, _ in parsed_mounted)
-        total_active = n_active + (1 if czech_active and czech_mounted else 0)
+        super_mini_factor = 0.4 if (n_active > 0 or (czech_active and czech_mounted)) else 0.8
 
         updates: list[dict[str, Any]] = []
         active_meta: list[dict[str, Any]] = []
-        for adapter_idx, adapter_norm, _ in parsed_mounted:
+        for adapter_idx, adapter_norm in parsed_mounted:
             matched_lora_id = matched_by_idx.get(adapter_idx)
             if adapter_norm == CZECH_LORA_ID:
-                if czech_active:
-                    scale = round(float(self.czech_lora_scale), 4)
-                    active_label = CZECH_LORA_ID
-                else:
-                    scale = 0.0
-                    active_label = ""
+                scale = round(float(self.czech_lora_scale), 4) if czech_active else 0.0
+                active_label = CZECH_LORA_ID if czech_active else ""
             elif matched_lora_id is not None:
                 scale = round(float(per_adapter_scale), 4)
                 active_label = matched_lora_id
             elif "super-mini" in adapter_norm:
-                scale = round(
-                    float(self.default_lora_scale * (0.4 if total_active > 0 else 0.8)),
-                    4,
-                )
+                scale = round(float(self.default_lora_scale * super_mini_factor), 4)
                 active_label = adapter_norm
             else:
                 scale = 0.0
@@ -1423,8 +1539,43 @@ class SwarmGateway:
                         "scale": scale,
                     }
                 )
-
         return updates, active_meta
+
+    def _build_lora_scale_updates(
+        self,
+        registered_adapters: Any,
+        selected_loras: list[str],
+        *,
+        czech_detected: bool | None = None,
+        qualified_ranked_loras: list[str] | None = None,
+    ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+        parsed_mounted = self._parse_registered_adapters(registered_adapters)
+        if not parsed_mounted:
+            return [], []
+
+        czech_flag = (
+            (CZECH_LORA_ID in selected_loras)
+            if czech_detected is None
+            else bool(czech_detected)
+        )
+        czech_active = czech_flag and (self.czech_lora_scale > 0.0)
+        czech_mounted = any(an == CZECH_LORA_ID for _, an in parsed_mounted)
+        max_k = self.orchestrator.lora_manager.max_k
+        domain_budget = max(0, max_k - 1) if (czech_active and czech_mounted) else max_k
+        domain_selected_loras = [lid for lid in selected_loras if lid != CZECH_LORA_ID]
+
+        matched_by_idx = self._resolve_domain_adapter_matches(
+            parsed_mounted=parsed_mounted,
+            domain_selected_loras=domain_selected_loras,
+            qualified_ranked_loras=qualified_ranked_loras,
+            domain_budget=domain_budget,
+        )
+        return self._format_lora_scale_updates(
+            parsed_mounted,
+            matched_by_idx,
+            czech_active=czech_active,
+            czech_mounted=czech_mounted,
+        )
 
     @staticmethod
     def _normalize_inline_think_blocks(resp_json: dict[str, Any]) -> dict[str, Any]:
@@ -1598,6 +1749,7 @@ class SwarmGateway:
             "kvtc_decompressed": kvtc_decompressed,
             "inkling_cured": target_backend == "inkling",
             "czech_prompt_detected": bool(meta.get("czech_prompt_detected", False)),
+            "has_visual_input": bool(meta.get("has_visual_input", False)),
         }
         return final_resp
 
@@ -1660,6 +1812,7 @@ class SwarmGateway:
             return 400, _error_payload(str(exc), "invalid_request_error", 400)
 
         selected_loras = list(meta.get("selected_loras", []))
+        qualified_ranked_loras = list(meta.get("qualified_ranked_loras") or [])
         active_scales: list[dict[str, Any]] = []
         client_kwargs = {"transport": self.transport} if isinstance(self.transport, httpx.BaseTransport) else {}
 
@@ -1667,7 +1820,11 @@ class SwarmGateway:
             with httpx.Client(**client_kwargs) as client:
                 if self.supports_runtime_lora:
                     active_scales = self._apply_lora_scales(
-                        client, backend_url, selected_loras, czech_detected=bool(meta.get("czech_prompt_detected", False))
+                        client,
+                        backend_url,
+                        selected_loras,
+                        czech_detected=bool(meta.get("czech_prompt_detected", False)),
+                        qualified_ranked_loras=qualified_ranked_loras,
                     )
                 chat_resp = client.post(f"{backend_url}/v1/chat/completions", json=routed, timeout=self.request_timeout_s)
                 err_code, resp_json = self._parse_backend_chat_response(chat_resp, backend_url, target_backend)
@@ -1702,6 +1859,7 @@ class SwarmGateway:
             return 400, _error_payload(str(exc), "invalid_request_error", 400)
 
         selected_loras = list(meta.get("selected_loras", []))
+        qualified_ranked_loras = list(meta.get("qualified_ranked_loras") or [])
         active_scales: list[dict[str, Any]] = []
         client_kwargs = {"transport": self.transport} if self.transport is not None else {}
 
@@ -1709,7 +1867,11 @@ class SwarmGateway:
             async with httpx.AsyncClient(**client_kwargs) as client:
                 if self.supports_runtime_lora:
                     active_scales = await self._apply_lora_scales_async(
-                        client, backend_url, selected_loras, czech_detected=bool(meta.get("czech_prompt_detected", False))
+                        client,
+                        backend_url,
+                        selected_loras,
+                        czech_detected=bool(meta.get("czech_prompt_detected", False)),
+                        qualified_ranked_loras=qualified_ranked_loras,
                     )
                 chat_resp = await client.post(f"{backend_url}/v1/chat/completions", json=routed, timeout=self.request_timeout_s)
                 err_code, resp_json = self._parse_backend_chat_response(chat_resp, backend_url, target_backend)

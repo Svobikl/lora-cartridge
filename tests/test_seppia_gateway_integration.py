@@ -70,7 +70,7 @@ def test_start_local_swarm_dry_run_selects_seppia_by_default() -> None:
     out = proc.stdout
     assert "[DRY-RUN] BackendEngine: seppia" in out
     assert "seppia.exe" in out
-    assert "--ctx 262144" in out
+    assert "--ctx 524288" in out
     assert "--kv-disk" in out
     assert "--cuda-graphs on" in out
     assert "--backend-engine seppia" in out

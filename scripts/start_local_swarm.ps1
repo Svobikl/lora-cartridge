@@ -13,7 +13,10 @@ param(
     [string]$RepoRoot = "",
     [string]$ModelPath = "",
     [string]$PythonExe = "python",
-    [int]$MaxLogFiles = 10
+    [int]$MaxLogFiles = 10,
+    [int]$ContextSize = 524288,
+    [ValidateSet("auto", "dynamic", "resident", "on", "off")]
+    [string]$VisionMode = "dynamic"
 )
 
 $ErrorActionPreference = "Stop"
@@ -511,6 +514,34 @@ if ($ResolvedBackend -eq "seppia") {
     $SeppiaKvDiskDir = Join-Path $StateDir "seppia_kv_cartridges"
     $SeppiaDFlash2Dir = Join-Path $ResolvedRepoRoot "models\qwen4-35b-a3b-dflash2-hf"
     $RequiredFiles += @($EngineFull, $SeppiaModelFull)
+    $SeppiaCtx = $ContextSize
+    if ((-not $DryRun) -and ($SeppiaCtx -gt 262144)) {
+        try {
+            $freeMibRaw = (& nvidia-smi --query-gpu=memory.free --format=csv,noheader,nounits 2>$null | Select-Object -First 1)
+            $freeMib = 0
+            if ([int]::TryParse(($freeMibRaw -replace '[^\d]', ''), [ref]$freeMib)) {
+                if (($SeppiaCtx -ge 524288) -and ($freeMib -lt 17500)) {
+                    $SeppiaCtx = if ($freeMib -ge 14500) { 393216 } else { 262144 }
+                    Write-Host "[INFO] Free VRAM is ${freeMib} MiB (< 17500 MiB needed for 512K); stepping Seppia --ctx down to ${SeppiaCtx}." -ForegroundColor Yellow
+                } elseif (($SeppiaCtx -ge 393216) -and ($freeMib -lt 14500)) {
+                    $SeppiaCtx = 262144
+                    Write-Host "[INFO] Free VRAM is ${freeMib} MiB (< 14500 MiB needed for 384K); stepping Seppia --ctx down to ${SeppiaCtx}." -ForegroundColor Yellow
+                }
+            }
+        } catch {}
+    }
+    $SeppiaModelDir = Split-Path -Parent $SeppiaModelFull
+    $SeppiaMmprojQ8 = Join-Path $SeppiaModelDir "mmproj-Q8_0.gguf"
+    $SeppiaMmprojBf16 = Join-Path $SeppiaModelDir "mmproj-BF16.gguf"
+    $SeppiaMmprojFull = if (Test-Path -LiteralPath $SeppiaMmprojQ8 -PathType Leaf) {
+        $SeppiaMmprojQ8
+    } elseif (Test-Path -LiteralPath $SeppiaMmprojBf16 -PathType Leaf) {
+        $SeppiaMmprojBf16
+    } else {
+        ""
+    }
+    $UseSeppiaVision = ($VisionMode -ne "off") -and (-not [string]::IsNullOrWhiteSpace($SeppiaMmprojFull))
+    $SeppiaQuantArg = if ($UseSeppiaVision) { "kv=seal42,drafter=int4,vision=auto" } else { "kv=seal42,drafter=int4" }
     $ServerArgs = @(
         "serve", $SeppiaModelFull,
         "--host", "127.0.0.1",
@@ -523,12 +554,15 @@ if ($ResolvedBackend -eq "seppia") {
         "--cache-isolation", "global",
         "--kv-disk", $SeppiaKvDiskDir,
         "--min-park-tokens", "128",
-        "--ctx", "262144",
-        "--quant", "kv=seal42,drafter=int4",
+        "--ctx", "$SeppiaCtx",
+        "--quant", $SeppiaQuantArg,
         "--spill-mode", "gpu",
         "--kv-grow", "on",
         "--cuda-graphs", "on"
     )
+    if ($UseSeppiaVision) {
+        $ServerArgs += @("--vision", $VisionMode, "--vision-path", $SeppiaMmprojFull)
+    }
     if (Test-Path -LiteralPath (Join-Path $SeppiaDFlash2Dir "model.safetensors")) {
         $ServerArgs += @("--drafter", "hybrid", "--drafter-path", $SeppiaDFlash2Dir)
     } else {

@@ -1699,6 +1699,134 @@ def train_all_swarm(
     return out_receipt
 
 
+def _build_index_lora_manager(lora_entries: list[dict[str, Any]]) -> LRUCompositeLoRAManager:
+    lora_specs: list[dict[str, Any]] = []
+    for entry in lora_entries:
+        spec: dict[str, Any] = {
+            "id": entry["id"],
+            "family_id": entry.get("family_id", 0),
+            "family": entry.get("family", ""),
+            "rank": entry.get("rank", 16),
+            "keywords": entry.get("keywords", []),
+            "qwen35_path": entry.get("qwen35_path"),
+            "inkling2_path": entry.get("inkling2_path"),
+            "qwen4_35b_a3b_path": entry.get("qwen4_35b_a3b_path"),
+        }
+        if "routing_enabled" in entry:
+            spec["routing_enabled"] = entry["routing_enabled"]
+        if "superseded_by" in entry:
+            spec["superseded_by"] = entry["superseded_by"]
+        if "centroid" in entry:
+            spec["centroid"] = np.asarray(entry["centroid"], dtype=np.float64)
+        lora_specs.append(spec)
+    return LRUCompositeLoRAManager(
+        lora_specs=lora_specs,
+        max_cpu_loras=max(128, len(lora_specs) + 4),
+    )
+
+
+def _resolve_index_file(idx_dir: Path, raw_p: str) -> Path:
+    cand = Path(raw_p)
+    if cand.is_file():
+        return cand
+    rel_cand = idx_dir / raw_p.lstrip("/")
+    if rel_cand.is_file():
+        return rel_cand
+    return idx_dir / "cartridges" / Path(raw_p).name
+
+
+def _collect_available_cartridges(
+    idx_dir: Path,
+    cart_entries: list[dict[str, Any]],
+) -> list[tuple[dict[str, Any], Path, Path, Path]]:
+    available_cart_entries: list[tuple[dict[str, Any], Path, Path, Path]] = []
+    missing_first: Path | None = None
+    for c_entry in cart_entries:
+        meta_path = _resolve_index_file(idx_dir, str(c_entry["meta_path"]))
+        kvtc_path = _resolve_index_file(idx_dir, str(c_entry["kvtc_path"]))
+        codec_path = _resolve_index_file(idx_dir, str(c_entry["codec_path"]))
+        missing_part = next(
+            (p for p in (meta_path, kvtc_path, codec_path) if not p.is_file()),
+            None,
+        )
+        if missing_part is None:
+            available_cart_entries.append((c_entry, meta_path, kvtc_path, codec_path))
+        elif missing_first is None:
+            missing_first = missing_part
+
+    if cart_entries and not available_cart_entries and missing_first is not None:
+        raise FileNotFoundError(
+            f"No indexed cartridge artifacts found on disk (first missing: {missing_first.as_posix()})"
+        )
+    return available_cart_entries
+
+
+def _build_index_cartridge_specs(
+    available_cart_entries: list[tuple[dict[str, Any], Path, Path, Path]],
+) -> list[dict[str, Any]]:
+    return [
+        {
+            "id": c_entry["id"],
+            "pillar_id": c_entry.get("pillar_id", 0),
+            "pillar": c_entry.get("pillar", ""),
+            "scope": c_entry.get("scope", "commercial_clean"),
+            "licenses": [c_entry.get("license", "apache-2.0")],
+            "keywords": list(c_entry.get("keywords") or []),
+            "entity_anchors": list(c_entry.get("entity_anchors") or []),
+            "anchor_summary": str(c_entry.get("anchor_summary") or ""),
+            "datasets": [],
+        }
+        for c_entry, _, _, _ in available_cart_entries
+    ]
+
+
+def _hydrate_cartridge_metadata(
+    cart_entry: dict[str, Any],
+    meta_data: dict[str, Any],
+) -> None:
+    if "centroid" in meta_data:
+        cart_entry["centroid"] = np.asarray(meta_data["centroid"], dtype=np.float64)
+    if not cart_entry.get("entity_anchors") and meta_data.get("entity_anchors"):
+        cart_entry["entity_anchors"] = tuple(
+            str(a).strip().lower()
+            for a in (meta_data.get("entity_anchors") or [])
+            if len(str(a).strip()) >= 5
+        )
+    if int(meta_data.get("pillar_id", 0)) in (9, 10):
+        cart_entry["domain_tokens"] = frozenset(_extract_p9_domain_tokens(meta_data))
+
+
+def _register_index_cartridges(
+    gateway: SwarmGateway,
+    orchestrator: AutoOrchestratorMiddleware,
+    available_cart_entries: list[tuple[dict[str, Any], Path, Path, Path]],
+    *,
+    lazy_cartridges: bool,
+) -> None:
+    for c_entry, meta_path, kvtc_path, codec_path in available_cart_entries:
+        cid = str(c_entry["id"])
+        meta_data = json.loads(meta_path.read_text(encoding="utf-8"))
+        if cid in orchestrator._cartridges:
+            _hydrate_cartridge_metadata(orchestrator._cartridges[cid], meta_data)
+
+        domain_anchor = str(meta_data.get("anchor_summary") or c_entry.get("anchor_summary") or "")
+        if lazy_cartridges:
+            gateway.register_kvtc_cartridge(
+                cartridge_id=cid,
+                domain_anchor=domain_anchor,
+                kvtc_path=kvtc_path,
+                codec_path=codec_path,
+            )
+        else:
+            codec = SwarmGateway._load_codec_npz(codec_path)
+            gateway.register_kvtc_cartridge(
+                cartridge_id=cid,
+                kvtc_payload=kvtc_path.read_bytes(),
+                codec=codec,
+                domain_anchor=domain_anchor,
+            )
+
+
 def load_swarm_gateway_from_index(
     swarm_index_path: str | Path,
     qwen_backend_url: str | None = None,
@@ -1719,70 +1847,9 @@ def load_swarm_gateway_from_index(
     cart_entries = list(idx_data.get("cartridges", []))
     commercial_only = bool(idx_data.get("commercial_only", False))
 
-    lora_specs: list[dict[str, Any]] = []
-    for entry in lora_entries:
-        spec: dict[str, Any] = {
-            "id": entry["id"],
-            "family_id": entry.get("family_id", 0),
-            "family": entry.get("family", ""),
-            "rank": entry.get("rank", 16),
-            "keywords": entry.get("keywords", []),
-            "qwen35_path": entry.get("qwen35_path"),
-            "inkling2_path": entry.get("inkling2_path"),
-            "qwen4_35b_a3b_path": entry.get("qwen4_35b_a3b_path"),
-        }
-        if "centroid" in entry:
-            spec["centroid"] = np.asarray(entry["centroid"], dtype=np.float64)
-        lora_specs.append(spec)
-
-    lora_mgr = LRUCompositeLoRAManager(
-        lora_specs=lora_specs,
-        max_cpu_loras=max(128, len(lora_specs) + 4),
-    )
-
-    idx_dir = idx_path.resolve().parent
-
-    def _resolve_idx_file(raw_p: str) -> Path:
-        cand = Path(raw_p)
-        if cand.is_file():
-            return cand
-        rel_cand = idx_dir / raw_p.lstrip("/")
-        if rel_cand.is_file():
-            return rel_cand
-        return idx_dir / "cartridges" / Path(raw_p).name
-
-    available_cart_entries: list[tuple[dict[str, Any], Path, Path, Path]] = []
-    missing_first: Path | None = None
-    for c_entry in cart_entries:
-        meta_path = _resolve_idx_file(str(c_entry["meta_path"]))
-        kvtc_path = _resolve_idx_file(str(c_entry["kvtc_path"]))
-        codec_path = _resolve_idx_file(str(c_entry["codec_path"]))
-        if meta_path.is_file() and kvtc_path.is_file() and codec_path.is_file():
-            available_cart_entries.append((c_entry, meta_path, kvtc_path, codec_path))
-        elif missing_first is None:
-            for cand_missing in (meta_path, kvtc_path, codec_path):
-                if not cand_missing.is_file():
-                    missing_first = cand_missing
-                    break
-
-    if cart_entries and not available_cart_entries and missing_first is not None:
-        raise FileNotFoundError(f"No indexed cartridge artifacts found on disk (first missing: {missing_first.as_posix()})")
-
-    cartridge_specs: list[dict[str, Any]] = []
-    for c_entry, _, _, _ in available_cart_entries:
-        cartridge_specs.append(
-            {
-                "id": c_entry["id"],
-                "pillar_id": c_entry.get("pillar_id", 0),
-                "pillar": c_entry.get("pillar", ""),
-                "scope": c_entry.get("scope", "commercial_clean"),
-                "licenses": [c_entry.get("license", "apache-2.0")],
-                "keywords": list(c_entry.get("keywords") or []),
-                "entity_anchors": list(c_entry.get("entity_anchors") or []),
-                "anchor_summary": str(c_entry.get("anchor_summary") or ""),
-                "datasets": [],
-            }
-        )
+    lora_mgr = _build_index_lora_manager(lora_entries)
+    available_cart_entries = _collect_available_cartridges(idx_path.resolve().parent, cart_entries)
+    cartridge_specs = _build_index_cartridge_specs(available_cart_entries)
 
     orchestrator = AutoOrchestratorMiddleware(
         lora_manager=lora_mgr,
@@ -1799,46 +1866,12 @@ def load_swarm_gateway_from_index(
         default_lora_scale=default_lora_scale,
         cartridge_lru_capacity=cartridge_lru_capacity,
     )
-
-    for c_entry, meta_path, kvtc_path, codec_path in available_cart_entries:
-        cid = str(c_entry["id"])
-
-        meta_data = json.loads(meta_path.read_text(encoding="utf-8"))
-        if cid in orchestrator._cartridges:
-            if "centroid" in meta_data:
-                orchestrator._cartridges[cid]["centroid"] = np.asarray(
-                    meta_data["centroid"], dtype=np.float64
-                )
-            if not orchestrator._cartridges[cid].get("entity_anchors") and meta_data.get(
-                "entity_anchors"
-            ):
-                orchestrator._cartridges[cid]["entity_anchors"] = tuple(
-                    str(a).strip().lower()
-                    for a in (meta_data.get("entity_anchors") or [])
-                    if len(str(a).strip()) >= 5
-                )
-            if int(meta_data.get("pillar_id", 0)) in (9, 10):
-                orchestrator._cartridges[cid]["domain_tokens"] = frozenset(
-                    _extract_p9_domain_tokens(meta_data)
-                )
-
-        domain_anchor = str(meta_data.get("anchor_summary") or c_entry.get("anchor_summary") or "")
-        if lazy_cartridges:
-            gateway.register_kvtc_cartridge(
-                cartridge_id=cid,
-                domain_anchor=domain_anchor,
-                kvtc_path=kvtc_path,
-                codec_path=codec_path,
-            )
-        else:
-            codec = SwarmGateway._load_codec_npz(codec_path)
-            gateway.register_kvtc_cartridge(
-                cartridge_id=cid,
-                kvtc_payload=kvtc_path.read_bytes(),
-                codec=codec,
-                domain_anchor=domain_anchor,
-            )
-
+    _register_index_cartridges(
+        gateway,
+        orchestrator,
+        available_cart_entries,
+        lazy_cartridges=lazy_cartridges,
+    )
     gateway._swarm_index = idx_data  # type: ignore[attr-defined]
     return gateway
 

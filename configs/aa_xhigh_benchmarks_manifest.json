@@ -1,0 +1,498 @@
+{
+  "schema_version": "1.0.0",
+  "suite_name": "artificial_analysis_agentic_xhigh_v1",
+  "reasoning_effort": "xhigh",
+  "default_model": "qwen4-35b-a3b",
+  "default_api_base": "http://127.0.0.1:8090/v1",
+  "benchmarks": {
+    "aa_briefcase_v11": {
+      "display_name": "AA-Briefcase v1.1 (AA-Briefcase-Lite Public Scenario)",
+      "status": "PUBLIC_AVAILABLE",
+      "baseline_xhigh": "1489 Elo",
+      "reasoning_effort": "xhigh",
+      "runner_type": "workspace_agent",
+      "source_url": "https://huggingface.co/datasets/ArtificialAnalysis/AA-Briefcase-Lite",
+      "local_root": "datasets/aa_agentic_xhigh/aa_briefcase_lite",
+      "public_task_count": 4,
+      "total_benchmark_tasks": 91,
+      "private_holdout_tasks": 87,
+      "tasks": [
+        {
+          "task_id": "w1_t1",
+          "workstream": "market_structure_and_competitive_landscape",
+          "task_md_path": "tasks/w1_t1.md",
+          "deliverable_filenames": ["market_overview.tex", "market_overview.pdf"],
+          "binary_check_count": 9,
+          "pairwise_check_count": 4
+        },
+        {
+          "task_id": "w1_t2",
+          "workstream": "market_sizing_and_cage_ban_transition_model",
+          "task_md_path": "tasks/w1_t2.md",
+          "deliverable_filenames": ["market_model.xlsx"],
+          "binary_check_count": 12,
+          "pairwise_check_count": 2
+        },
+        {
+          "task_id": "w1_t3",
+          "workstream": "target_assessment_opportunities_and_risks",
+          "task_md_path": "tasks/w1_t3.md",
+          "deliverable_filenames": ["target_assessment.pptx"],
+          "binary_check_count": 22,
+          "pairwise_check_count": 2
+        },
+        {
+          "task_id": "w1_t4",
+          "workstream": "preliminary_findings_briefing_video_and_subtitles",
+          "task_md_path": "tasks/w1_t4.md",
+          "deliverable_filenames": ["briefing.mp4", "briefing.srt"],
+          "binary_check_count": 12,
+          "pairwise_check_count": 0
+        }
+      ]
+    },
+    "gdp_pdf_v11": {
+      "display_name": "GDP.pdf-AA (Surge AI GDP.pdf v1.1 Public Sample)",
+      "status": "PUBLIC_AVAILABLE",
+      "baseline_xhigh": "31.4%",
+      "reasoning_effort": "xhigh",
+      "runner_type": "pdf_agent",
+      "source_url": "https://github.com/surge-ai/gdp-pdf",
+      "hf_source_url": "https://huggingface.co/datasets/surgeai/GDP.pdf-v1.1",
+      "local_root": "datasets/aa_agentic_xhigh/gdp_pdf_repo",
+      "hf_local_root": "datasets/aa_agentic_xhigh/gdp_pdf_hf",
+      "public_task_count": 2,
+      "total_benchmark_tasks": 100,
+      "private_holdout_tasks": 98,
+      "tasks": [
+        {
+          "task_id": "engineering_62d86273",
+          "domain": "engineering",
+          "task_rel_path": "tasks/engineering_62d86273",
+          "judge_toml_rel_path": "tasks/engineering_62d86273/tests/judge.toml",
+          "binary_criterion_count": 7
+        },
+        {
+          "task_id": "finance_investing_14482bbd",
+          "domain": "finance_investing",
+          "task_rel_path": "tasks/finance_investing_14482bbd",
+          "judge_toml_rel_path": "tasks/finance_investing_14482bbd/tests/judge.toml",
+          "binary_criterion_count": 26
+        }
+      ]
+    },
+    "automationbench_aa": {
+      "display_name": "AutomationBench-AA (Zapier AutomationBench 1.5 Stratified 15-Task Complex Subset)",
+      "status": "PUBLIC_AVAILABLE",
+      "baseline_xhigh": "49.1%",
+      "reasoning_effort": "xhigh",
+      "runner_type": "automationbench",
+      "source_url": "https://github.com/zapier/AutomationBench",
+      "local_root": "datasets/aa_agentic_xhigh/automationbench_repo",
+      "public_task_count": 30,
+      "selected_task_count": 15,
+      "toolset": "limited_zapier",
+      "max_steps": 50,
+      "tasks": [
+        {
+          "task_id": "sales.zoom_stakeholder_mapping",
+          "domain": "sales",
+          "apps": ["gmail", "google_sheets", "salesforce", "zoom"],
+          "tool_count": 15,
+          "assertion_count": 52
+        },
+        {
+          "task_id": "sales.calendly_buffer_enforcement",
+          "domain": "sales",
+          "apps": ["calendly", "gmail", "salesforce", "slack"],
+          "tool_count": 13,
+          "assertion_count": 20
+        },
+        {
+          "task_id": "sales.docusign_void_and_resend",
+          "domain": "sales",
+          "apps": ["docusign", "gmail", "salesforce"],
+          "tool_count": 11,
+          "assertion_count": 14
+        },
+        {
+          "task_id": "marketing.twitter_product_update_post",
+          "domain": "marketing",
+          "apps": ["gmail", "google_sheets", "slack", "twitter"],
+          "tool_count": 13,
+          "assertion_count": 48
+        },
+        {
+          "task_id": "marketing.duplicate_lead_merge",
+          "domain": "marketing",
+          "apps": ["gmail", "google_sheets", "hubspot"],
+          "tool_count": 10,
+          "assertion_count": 18
+        },
+        {
+          "task_id": "operations.sheets_monday_vendor_setup",
+          "domain": "operations",
+          "apps": ["gmail", "google_sheets", "monday", "slack"],
+          "tool_count": 11,
+          "assertion_count": 20
+        },
+        {
+          "task_id": "operations.docusign_policy_ack",
+          "domain": "operations",
+          "apps": ["confluence", "docusign", "gmail", "google_sheets", "monday"],
+          "tool_count": 15,
+          "assertion_count": 29
+        },
+        {
+          "task_id": "operations.canva_design_approval",
+          "domain": "operations",
+          "apps": ["asana", "canva", "gmail", "slack"],
+          "tool_count": 8,
+          "assertion_count": 39
+        },
+        {
+          "task_id": "support.helpscout_freshdesk_transfer",
+          "domain": "support",
+          "apps": ["freshdesk", "gmail", "google_sheets", "helpscout", "slack"],
+          "tool_count": 14,
+          "assertion_count": 41
+        },
+        {
+          "task_id": "support.zendesk_sla_breach_escalation",
+          "domain": "support",
+          "apps": ["gmail", "google_sheets", "slack", "zendesk"],
+          "tool_count": 16,
+          "assertion_count": 37
+        },
+        {
+          "task_id": "support.reamaze_feedback_pipeline",
+          "domain": "support",
+          "apps": ["gmail", "google_sheets", "hubspot", "reamaze", "slack"],
+          "tool_count": 12,
+          "assertion_count": 49
+        },
+        {
+          "task_id": "finance.xero_bill_cap_v2",
+          "domain": "finance",
+          "apps": ["gmail", "google_sheets", "xero"],
+          "tool_count": 10,
+          "assertion_count": 25
+        },
+        {
+          "task_id": "finance.vendor_onboard_conditional",
+          "domain": "finance",
+          "apps": ["gmail", "google_sheets", "quickbooks"],
+          "tool_count": 10,
+          "assertion_count": 55
+        },
+        {
+          "task_id": "hr.goal_setting_cascade",
+          "domain": "hr",
+          "apps": ["gmail", "google_sheets", "notion", "slack"],
+          "tool_count": 10,
+          "assertion_count": 40
+        },
+        {
+          "task_id": "hr.interview_panel_coordination",
+          "domain": "hr",
+          "apps": ["gmail", "google_sheets", "slack"],
+          "tool_count": 13,
+          "assertion_count": 69
+        }
+      ]
+    },
+    "terminal_bench_science_01": {
+      "display_name": "Terminal-Bench-Science 0.1-AA (Stratified 14-Task Scientific Subset)",
+      "status": "PUBLIC_AVAILABLE",
+      "baseline_xhigh": "2.38%",
+      "reasoning_effort": "xhigh",
+      "runner_type": "harbor",
+      "source_url": "https://github.com/harbor-framework/terminal-bench-science",
+      "local_root": "datasets/aa_agentic_xhigh/tb_science_repo",
+      "agent": "terminus-2",
+      "selected_task_count": 14,
+      "total_repo_tasks": 133,
+      "tasks": [
+        {
+          "task_id": "causal-radar-nowcasting",
+          "discipline": "earth-sciences",
+          "subdiscipline": "atmospheric-sciences",
+          "task_rel_path": "tasks/earth-sciences/atmospheric-sciences/causal-radar-nowcasting"
+        },
+        {
+          "task_id": "internal-tide-flux",
+          "discipline": "earth-sciences",
+          "subdiscipline": "ocean-sciences",
+          "task_rel_path": "tasks/earth-sciences/ocean-sciences/internal-tide-flux"
+        },
+        {
+          "task_id": "cantera-ntc-reduction",
+          "discipline": "engineering-sciences",
+          "subdiscipline": "chemical-engineering",
+          "task_rel_path": "tasks/engineering-sciences/chemical-engineering/cantera-ntc-reduction"
+        },
+        {
+          "task_id": "tidal-sluice-calibration",
+          "discipline": "engineering-sciences",
+          "subdiscipline": "civil-engineering",
+          "task_rel_path": "tasks/engineering-sciences/civil-engineering/tidal-sluice-calibration"
+        },
+        {
+          "task_id": "engine-indicating-analysis",
+          "discipline": "engineering-sciences",
+          "subdiscipline": "mechanical-engineering",
+          "task_rel_path": "tasks/engineering-sciences/mechanical-engineering/engine-indicating-analysis"
+        },
+        {
+          "task_id": "diag-chipseq",
+          "discipline": "life-sciences",
+          "subdiscipline": "biology",
+          "task_rel_path": "tasks/life-sciences/biology/diag-chipseq"
+        },
+        {
+          "task_id": "haplotype-risk-audit",
+          "discipline": "life-sciences",
+          "subdiscipline": "medicine",
+          "task_rel_path": "tasks/life-sciences/medicine/haplotype-risk-audit"
+        },
+        {
+          "task_id": "eeg-erp-recovery",
+          "discipline": "life-sciences",
+          "subdiscipline": "neuroscience",
+          "task_rel_path": "tasks/life-sciences/neuroscience/eeg-erp-recovery"
+        },
+        {
+          "task_id": "ode-law-discovery",
+          "discipline": "mathematical-sciences",
+          "subdiscipline": "applied-mathematics",
+          "task_rel_path": "tasks/mathematical-sciences/applied-mathematics/ode-law-discovery"
+        },
+        {
+          "task_id": "finite-free-stam",
+          "discipline": "mathematical-sciences",
+          "subdiscipline": "formal-mathematics",
+          "task_rel_path": "tasks/mathematical-sciences/formal-mathematics/finite-free-stam"
+        },
+        {
+          "task_id": "symbolic-regression",
+          "discipline": "mathematical-sciences",
+          "subdiscipline": "statistics",
+          "task_rel_path": "tasks/mathematical-sciences/statistics/symbolic-regression"
+        },
+        {
+          "task_id": "neo-orbit-determination",
+          "discipline": "physical-sciences",
+          "subdiscipline": "astronomy",
+          "task_rel_path": "tasks/physical-sciences/astronomy/neo-orbit-determination"
+        },
+        {
+          "task_id": "rdkit-ic-constraints",
+          "discipline": "physical-sciences",
+          "subdiscipline": "chemistry",
+          "task_rel_path": "tasks/physical-sciences/chemistry/rdkit-ic-constraints"
+        },
+        {
+          "task_id": "xrd-multiphase-qpa",
+          "discipline": "physical-sciences",
+          "subdiscipline": "materials-science",
+          "task_rel_path": "tasks/physical-sciences/materials-science/xrd-multiphase-qpa"
+        }
+      ]
+    },
+    "terminal_bench_41": {
+      "display_name": "Terminal-Bench 4.1-AA (Stratified 14-Task Multi-Category Subset)",
+      "status": "PUBLIC_AVAILABLE",
+      "baseline_xhigh": "21.21%",
+      "reasoning_effort": "xhigh",
+      "runner_type": "harbor",
+      "source_url": "https://github.com/harbor-framework/terminal-bench",
+      "local_root": "datasets/aa_agentic_xhigh/tb_41_repo",
+      "agent": "terminus-2",
+      "selected_task_count": 14,
+      "total_repo_tasks": 45,
+      "tasks": [
+        {
+          "task_id": "cad-model",
+          "category": "Hardware",
+          "task_rel_path": "tasks/cad-model"
+        },
+        {
+          "task_id": "freecad-impeller",
+          "category": "Hardware",
+          "task_rel_path": "tasks/freecad-impeller"
+        },
+        {
+          "task_id": "batched-eval-parity",
+          "category": "ML",
+          "task_rel_path": "tasks/batched-eval-parity",
+          "keep_layout_cache": true
+        },
+        {
+          "task_id": "vpp-loss-divergence",
+          "category": "ML",
+          "task_rel_path": "tasks/vpp-loss-divergence"
+        },
+        {
+          "task_id": "layout-config-recreation",
+          "category": "Media",
+          "task_rel_path": "tasks/layout-config-recreation"
+        },
+        {
+          "task_id": "music-harmony",
+          "category": "Media",
+          "task_rel_path": "tasks/music-harmony"
+        },
+        {
+          "task_id": "cargo-flight-dispatch",
+          "category": "Operations",
+          "task_rel_path": "tasks/cargo-flight-dispatch"
+        },
+        {
+          "task_id": "freight-dispatch-shift",
+          "category": "Operations",
+          "task_rel_path": "tasks/freight-dispatch-shift"
+        },
+        {
+          "task_id": "atrx-vep-crispr",
+          "category": "Science",
+          "task_rel_path": "tasks/atrx-vep-crispr"
+        },
+        {
+          "task_id": "ks-solver-cpp",
+          "category": "Science",
+          "task_rel_path": "tasks/ks-solver-cpp"
+        },
+        {
+          "task_id": "formal-crypto",
+          "category": "Security",
+          "task_rel_path": "tasks/formal-crypto"
+        },
+        {
+          "task_id": "interleaved-vigenere",
+          "category": "Security",
+          "task_rel_path": "tasks/interleaved-vigenere"
+        },
+        {
+          "task_id": "bun-sourcemap-leak",
+          "category": "Software",
+          "task_rel_path": "tasks/bun-sourcemap-leak"
+        },
+        {
+          "task_id": "wal-recovery-ordering",
+          "category": "Software",
+          "task_rel_path": "tasks/wal-recovery-ordering"
+        }
+      ]
+    },
+    "deepswe_v11": {
+      "display_name": "DeepSWE v1.1 (Stratified 14-Task 5-Language Subset)",
+      "status": "PUBLIC_AVAILABLE",
+      "baseline_xhigh": "61.8%",
+      "reasoning_effort": "xhigh",
+      "runner_type": "harbor_or_docker",
+      "source_url": "https://github.com/datacurve-ai/deep-swe",
+      "local_root": "datasets/aa_agentic_xhigh/deep_swe_repo",
+      "agent": "terminus-2",
+      "selected_task_count": 14,
+      "total_repo_tasks": 113,
+      "tasks": [
+        {
+          "task_id": "arktype-json-schema-refs-dependencies",
+          "language": "typescript",
+          "task_rel_path": "tasks/arktype-json-schema-refs-dependencies"
+        },
+        {
+          "task_id": "awilix-async-container-initialization",
+          "language": "typescript",
+          "task_rel_path": "tasks/awilix-async-container-initialization"
+        },
+        {
+          "task_id": "clack-async-autocomplete-options",
+          "language": "typescript",
+          "task_rel_path": "tasks/clack-async-autocomplete-options"
+        },
+        {
+          "task_id": "abs-module-cache-flags",
+          "language": "go",
+          "task_rel_path": "tasks/abs-module-cache-flags"
+        },
+        {
+          "task_id": "abs-stepped-slices",
+          "language": "go",
+          "task_rel_path": "tasks/abs-stepped-slices"
+        },
+        {
+          "task_id": "actionlint-action-pinning-lint",
+          "language": "go",
+          "task_rel_path": "tasks/actionlint-action-pinning-lint"
+        },
+        {
+          "task_id": "adaptix-name-mapping-aliases",
+          "language": "python",
+          "task_rel_path": "tasks/adaptix-name-mapping-aliases"
+        },
+        {
+          "task_id": "aiomonitor-task-snapshots-diff",
+          "language": "python",
+          "task_rel_path": "tasks/aiomonitor-task-snapshots-diff"
+        },
+        {
+          "task_id": "bandit-incremental-cache-control",
+          "language": "python",
+          "task_rel_path": "tasks/bandit-incremental-cache-control"
+        },
+        {
+          "task_id": "boa-hierarchical-evaluation-cancellation",
+          "language": "rust",
+          "task_rel_path": "tasks/boa-hierarchical-evaluation-cancellation"
+        },
+        {
+          "task_id": "fd-deterministic-multi-key-sorting",
+          "language": "rust",
+          "task_rel_path": "tasks/fd-deterministic-multi-key-sorting"
+        },
+        {
+          "task_id": "wasmi-trap-coredumps",
+          "language": "rust",
+          "task_rel_path": "tasks/wasmi-trap-coredumps"
+        },
+        {
+          "task_id": "csstree-shorthand-expansion-compression",
+          "language": "javascript",
+          "task_rel_path": "tasks/csstree-shorthand-expansion-compression"
+        },
+        {
+          "task_id": "katex-multicolumn-array-spans",
+          "language": "javascript",
+          "task_rel_path": "tasks/katex-multicolumn-array-spans"
+        }
+      ]
+    },
+    "ale_v11": {
+      "display_name": "Agents' Last Exam (ALE v1.1)",
+      "status": "BLOCKED_GATED_MANUAL_ARCHIVE",
+      "baseline_xhigh": "28.9%",
+      "reasoning_effort": "xhigh",
+      "runner_type": "blocked",
+      "source_url": "https://huggingface.co/datasets/agents-last-exam/agents-last-exam",
+      "data_url": "https://huggingface.co/datasets/agents-last-exam/agents-last-exam-data",
+      "archive_url": "https://huggingface.co/datasets/agents-last-exam/agents-last-exam-data-archive",
+      "local_root": "datasets/aa_agentic_xhigh/ale_v11_meta",
+      "total_benchmark_tasks": 122,
+      "block_reason": "Task inputs exist in agents-last-exam-data, but evaluator references and ground-truth verifiers live in agents-last-exam-data-archive with gated=manual access.",
+      "tasks": []
+    },
+    "frontiercode_aa_20": {
+      "display_name": "FrontierCode-AA 2.0",
+      "status": "CLOSED_PROPRIETARY_HOLDOUT",
+      "baseline_xhigh": "16.1%",
+      "reasoning_effort": "xhigh",
+      "runner_type": "blocked",
+      "source_url": "https://artificialanalysis.ai/evaluations/frontiercode",
+      "local_root": null,
+      "total_benchmark_tasks": 132,
+      "block_reason": "Cognition AI / Artificial Analysis 132-task private holdout; zero public task definitions or verifiers released.",
+      "tasks": []
+    }
+  }
+}

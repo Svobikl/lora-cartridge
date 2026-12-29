@@ -598,3 +598,299 @@ class TestGatewayLoraGraphScaleCache:
         )
         assert st_ok == 200
         assert lora_posts == 4
+
+
+class TestScoreRankedPass2AndZeroFamilyContamination:
+    @staticmethod
+    def _make_basis_lora(
+        dim: int,
+        rank: int,
+        row_offset: int,
+    ) -> tuple[Any, Any]:
+        import numpy as np
+
+        eye = np.eye(dim, dtype=np.float32)
+        a_mat = np.ascontiguousarray(eye[row_offset : row_offset + rank], dtype=np.float32)
+        b_mat = np.zeros((dim, rank), dtype=np.float32)
+        b_mat[row_offset : row_offset + rank, :] = 0.05 * np.eye(rank, dtype=np.float32)
+        return a_mat, b_mat
+
+    @staticmethod
+    def _make_custom_gateway(
+        specs: list[dict[str, Any]],
+        *,
+        max_k: int = 3,
+        max_overlap: float = 0.15,
+        default_lora_scale: float = 0.5,
+        czech_lora_scale: float = 0.45,
+        transport: httpx.BaseTransport | None = None,
+    ) -> SwarmGateway:
+        from cartridge_forge.vllm_orchestrator import (
+            AutoOrchestratorMiddleware,
+            LRUCompositeLoRAManager,
+        )
+
+        mgr = LRUCompositeLoRAManager(
+            lora_specs=specs,
+            max_cpu_loras=max(16, len(specs) + 2),
+            max_k=max_k,
+            max_overlap=max_overlap,
+        )
+        orch = AutoOrchestratorMiddleware(
+            lora_manager=mgr,
+            cartridge_specs=[],
+            lora_min_cosine=0.20,
+        )
+        gw = SwarmGateway(
+            orchestrator=orch,
+            default_lora_scale=default_lora_scale,
+            czech_lora_scale=czech_lora_scale,
+            transport=transport,
+        )
+        gw.configure_backend(qwen4_backend_url="http://127.0.0.1:8082")
+        return gw
+
+    def test_family_id_zero_cross_domain_contamination_m1(self) -> None:
+        from cartridge_forge.vllm_orchestrator import _embed_text
+
+        specs = [
+            {
+                "id": "lora-sci-bio-chem",
+                "family_id": 10,
+                "family": "science_bio",
+                "rank": 16,
+                "keywords": ["crispr", "genomics", "polymerase"],
+                "centroid": _embed_text("crispr genomics polymerase", dim=1024),
+            },
+            {
+                "id": "lora-legal-common-law-holding-distinction",
+                "family_id": 10,
+                "family": "legal_holding",
+                "rank": 16,
+                "keywords": ["holding", "precedent", "stare decisis"],
+                "centroid": _embed_text("holding precedent stare decisis", dim=1024),
+            },
+        ]
+        gw = self._make_custom_gateway(specs, default_lora_scale=0.5)
+        adapters = [
+            {"id": 0, "path": "/opt/loras/lora-super-mini-qwen35.gguf", "scale": 0.0},
+            {
+                "id": 1,
+                "path": "/opt/loras/lora-legal-common-law-holding-distinction.gguf",
+                "scale": 0.0,
+            },
+        ]
+
+        # Even without qualified_ranked_loras and with matching family_id=10,
+        # unrelated legal adapter must stay at scale 0.0.
+        updates_no_ranked, active_no_ranked = gw._build_lora_scale_updates(
+            adapters,
+            ["lora-sci-bio-chem"],
+        )
+        by_id_no_ranked = {item["id"]: item["scale"] for item in updates_no_ranked}
+        assert by_id_no_ranked[1] == 0.0
+        assert by_id_no_ranked[0] == pytest.approx(0.4)
+        assert [a["lora_id"] for a in active_no_ranked] == ["lora-super-mini-qwen35"]
+
+        # With qualified_ranked_loras=["lora-sci-bio-chem"] (also unmounted),
+        # unrelated family_id=10 adapter still stays at scale 0.0.
+        updates, active = gw._build_lora_scale_updates(
+            adapters,
+            ["lora-sci-bio-chem"],
+            qualified_ranked_loras=["lora-sci-bio-chem"],
+        )
+        by_id = {item["id"]: item["scale"] for item in updates}
+        assert by_id[1] == 0.0
+        assert by_id[0] == pytest.approx(0.4)
+        assert [a["lora_id"] for a in active] == ["lora-super-mini-qwen35"]
+
+    def test_score_ranked_mounted_fallback_czech_slot_and_orthogonality_m2(self) -> None:
+        from cartridge_forge.vllm_orchestrator import _embed_text
+
+        a0, b0 = self._make_basis_lora(dim=64, rank=4, row_offset=0)
+        a1, b1 = self._make_basis_lora(dim=64, rank=4, row_offset=4)
+        a2, b2 = self._make_basis_lora(dim=64, rank=4, row_offset=8)
+
+        specs = [
+            {
+                "id": "lora-unmounted-top",
+                "family_id": 1,
+                "rank": 4,
+                "A": a2,
+                "B": b2,
+                "keywords": ["alpha", "quantum", "photon", "laser"],
+                "centroid": _embed_text("alpha quantum photon laser", dim=1024),
+            },
+            {
+                "id": "lora-mounted-second",
+                "family_id": 2,
+                "rank": 4,
+                "A": a0,
+                "B": b0,
+                "keywords": ["quantum", "photon", "optics"],
+                "centroid": _embed_text("quantum photon optics", dim=1024),
+            },
+            {
+                "id": "lora-mounted-conflict",
+                "family_id": 3,
+                "rank": 4,
+                "A": a0,
+                "B": b0,
+                "keywords": ["conflict", "overlap"],
+                "centroid": _embed_text("conflict overlap", dim=1024),
+            },
+            {
+                "id": "lora-mounted-third",
+                "family_id": 4,
+                "rank": 4,
+                "A": a1,
+                "B": b1,
+                "keywords": ["third", "orthogonal"],
+                "centroid": _embed_text("third orthogonal", dim=1024),
+            },
+        ]
+
+        adapters = [
+            {"id": 0, "path": "/opt/loras/lora-super-mini-qwen35.gguf", "scale": 0.0},
+            {"id": 1, "path": "/opt/loras/lora-mounted-second.gguf", "scale": 0.0},
+            {"id": 2, "path": "/opt/loras/lora-mounted-conflict.gguf", "scale": 0.0},
+            {"id": 3, "path": "/opt/loras/lora-mounted-third.gguf", "scale": 0.0},
+            {"id": 4, "path": "/opt/loras/lora-lang-cs.gguf", "scale": 0.0},
+        ]
+
+        # 1. Score-ranked fallback activates rank-2 mounted adapter; orthogonality skips conflict and selects third.
+        gw_k2 = self._make_custom_gateway(specs, max_k=2, default_lora_scale=0.5)
+        updates_k2, active_k2 = gw_k2._build_lora_scale_updates(
+            adapters,
+            ["lora-unmounted-top"],
+            czech_detected=False,
+            qualified_ranked_loras=[
+                "lora-unmounted-top",
+                "lora-mounted-second",
+                "lora-mounted-conflict",
+                "lora-mounted-third",
+            ],
+        )
+        scales_k2 = {item["id"]: item["scale"] for item in updates_k2}
+        expected_dual = round(0.5 / (2.0 ** 0.5), 4)
+        assert scales_k2[1] == pytest.approx(expected_dual)
+        assert scales_k2[2] == 0.0  # rejected by subspace orthogonality against lora-mounted-second
+        assert scales_k2[3] == pytest.approx(expected_dual)
+        assert scales_k2[4] == 0.0
+        assert scales_k2[0] == pytest.approx(0.2)
+        assert {a["lora_id"] for a in active_k2} == {
+            "lora-super-mini-qwen35",
+            "lora-mounted-second",
+            "lora-mounted-third",
+        }
+
+        # 2. Czech slot reservation with max_k=2 caps domain slots at 1
+        updates_cs2, _ = gw_k2._build_lora_scale_updates(
+            adapters,
+            ["lora-unmounted-top"],
+            czech_detected=True,
+            qualified_ranked_loras=[
+                "lora-unmounted-top",
+                "lora-mounted-second",
+                "lora-mounted-third",
+            ],
+        )
+        scales_cs2 = {item["id"]: item["scale"] for item in updates_cs2}
+        assert scales_cs2[4] == pytest.approx(0.45)
+        assert scales_cs2[1] == pytest.approx(0.5)
+        assert scales_cs2[3] == 0.0
+        assert scales_cs2[0] == pytest.approx(0.2)
+
+        # 3. Tight max_k=1 with mounted Czech LoRA reserves 1 slot -> domain_budget=0
+        gw_k1 = self._make_custom_gateway(specs, max_k=1, default_lora_scale=0.5)
+        updates_cs1, _ = gw_k1._build_lora_scale_updates(
+            adapters,
+            ["lora-mounted-second"],
+            czech_detected=True,
+            qualified_ranked_loras=["lora-mounted-second", "lora-mounted-third"],
+        )
+        scales_cs1 = {item["id"]: item["scale"] for item in updates_cs1}
+        assert scales_cs1[4] == pytest.approx(0.45)
+        assert scales_cs1[1] == 0.0
+        assert scales_cs1[3] == 0.0
+        assert scales_cs1[0] == pytest.approx(0.2)
+
+        # 4. End-to-end sync + async forwarding of qualified_ranked_loras from orchestrator_meta
+        posted_scales: list[dict[int, float]] = []
+        e2e_adapters = [
+            {"id": 0, "path": "/opt/loras/lora-super-mini-qwen35.gguf", "scale": 0.0},
+            {"id": 1, "path": "/opt/loras/lora-mounted-second.gguf", "scale": 0.0},
+        ]
+
+        def e2e_handler(request: httpx.Request) -> httpx.Response:
+            if request.url.path == "/lora-adapters" and request.method == "GET":
+                return httpx.Response(200, json=e2e_adapters)
+            if request.url.path == "/lora-adapters" and request.method == "POST":
+                body = json.loads(request.content.decode("utf-8"))
+                posted_scales.append({item["id"]: item["scale"] for item in body})
+                return httpx.Response(200, json={"ok": True})
+            if request.url.path == "/v1/chat/completions":
+                return httpx.Response(
+                    200,
+                    json={
+                        "id": "chatcmpl-ranked",
+                        "choices": [
+                            {
+                                "index": 0,
+                                "finish_reason": "stop",
+                                "message": {"role": "assistant", "content": "OK"},
+                            }
+                        ],
+                    },
+                )
+            return httpx.Response(404)
+
+        gw_e2e = self._make_custom_gateway(
+            specs[:2],
+            max_k=1,
+            default_lora_scale=0.5,
+            transport=httpx.MockTransport(e2e_handler),
+        )
+        req_payload = {
+            "model": "qwen4-35b-a3b",
+            "messages": [
+                {
+                    "role": "user",
+                    "content": "Explain alpha quantum photon laser optics.",
+                }
+            ],
+        }
+        _, _, _, routed_meta, _ = gw_e2e._prepare_routed_request(req_payload)
+        assert routed_meta["selected_loras"] == ["lora-unmounted-top"]
+        assert "lora-mounted-second" in routed_meta["qualified_ranked_loras"]
+
+        st_sync, resp_sync = gw_e2e.handle_chat_completions(req_payload)
+        assert st_sync == 200
+        assert resp_sync["_swarm_meta"]["selected_loras"] == ["lora-unmounted-top"]
+        assert {x["lora_id"]: x["scale"] for x in resp_sync["_swarm_meta"]["active_lora_scales"]}[
+            "lora-mounted-second"
+        ] == pytest.approx(0.5)
+        assert posted_scales[-1][1] == pytest.approx(0.5)
+
+        gw_e2e.invalidate_lora_scale_cache()
+        st_async, resp_async = asyncio.run(gw_e2e.ahandle_chat_completions(req_payload))
+        assert st_async == 200
+        assert resp_async["_swarm_meta"]["selected_loras"] == ["lora-unmounted-top"]
+        assert {x["lora_id"]: x["scale"] for x in resp_async["_swarm_meta"]["active_lora_scales"]}[
+            "lora-mounted-second"
+        ] == pytest.approx(0.5)
+        assert posted_scales[-1][1] == pytest.approx(0.5)
+
+    def test_zero_domain_backward_compat_when_qualified_ranked_loras_none_m3(self, tmp_path: Path) -> None:
+        idx_path = _build_test_index(tmp_path)
+        gw = load_swarm_gateway_from_index(idx_path, default_lora_scale=0.5)
+        adapters = _default_adapters()
+
+        updates, active = gw._build_lora_scale_updates(adapters, ["lora-unmounted-only"])
+        by_id = {item["id"]: item["scale"] for item in updates}
+        assert by_id[0] == pytest.approx(0.4)
+        assert by_id[1] == 0.0
+        assert by_id[2] == 0.0
+        assert [item["lora_id"] for item in active] == ["lora-super-mini-qwen35"]
+        assert active[0]["scale"] == pytest.approx(0.4)
+
